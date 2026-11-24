@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import ClassVar, Optional
 from uuid import uuid4
 
-from sqlalchemy import ForeignKeyConstraint
+from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -294,6 +294,20 @@ class MateriaPrimaPrecio(SQLModel, table=True):
     articulo_id: str = Field(default="", nullable=False, max_length=36, index=True)
     fecha_precio: date = Field(nullable=False, index=True)
     costo_neto: float = Field(default=0.0, nullable=False)
+
+
+class MateriaPrimaPrecioCliente(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "materias_primas_precios_clientes"
+    __table_args__ = (UniqueConstraint("cliente_id", "clave_materia_prima", "precio_kg"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    cliente_id: str = Field(max_length=36, index=True)
+    clave_materia_prima: str
+    codigo: str = Field(index=True)
+    nombre: str = Field(index=True)
+    precio_kg: float
+    formula: str
+    fecha_registro: datetime
 
 
 class MateriaPrimaValorNutricional(SQLModel, table=True):

@@ -1,9 +1,9 @@
 from datetime import datetime
 
-from sqlmodel import SQLModel, Session, create_engine
+from sqlmodel import SQLModel, Session, create_engine, select
 
-from app.models import Cliente, Receta, RecetaLinea
-from app.repositories.recipe_repository import CustomerRecipePrice
+from app.models import Cliente, MateriaPrimaPrecioCliente, Receta, RecetaLinea
+from app.repositories.recipe_repository import CustomerRecipePrice, RecipeRepository
 from app.services import recipe_service
 
 
@@ -59,4 +59,45 @@ def test_customer_ireks_prices_use_saved_base_prices_and_product_identity(monkey
     ]
     assert service.list_customer_ingredient_prices("ireks", 123, "OTRO", "") == []
     assert service.list_customer_ingredient_prices("std", 0, "", "") == []
+    db_engine.dispose()
+
+
+def test_raw_material_price_history_preserves_legacy_and_replaced_prices(monkeypatch):
+    db_engine = create_engine("sqlite://")
+    monkeypatch.setattr(recipe_service, "engine", db_engine)
+    history_table = MateriaPrimaPrecioCliente.__table__
+    SQLModel.metadata.create_all(db_engine, tables=[table for table in SQLModel.metadata.sorted_tables if table != history_table])
+    repo = RecipeRepository()
+
+    def material(price):
+        return RecetaLinea(
+            receta_id=1, tipo_origen="std", nombre_mostrado="Harina integral", precio_kg_snapshot=price,
+        )
+
+    with Session(db_engine) as session:
+        session.add_all([
+            Cliente(cliente_id="c1", cliente_codigo=1, cliente_nombre_comercial="Cliente A"),
+            Cliente(cliente_id="c2", cliente_codigo=2, cliente_nombre_comercial="Cliente B"),
+            Receta(id=1, cliente_id="c1", nombre="Pan integral", codigo_receta="I"),
+            material(1.25),
+        ])
+        session.commit()
+
+    SQLModel.metadata.create_all(db_engine)
+    with Session(db_engine) as session:
+        recipe = repo.get(session, 1).receta
+        repo.save(session, recipe, [material(1.50)])
+        repo.save(session, recipe, [material(1.50)])
+        repo.save(session, Receta(cliente_id="c2", nombre="Pan de molde", codigo_receta="M"), [material(1.25)])
+        rows = session.exec(select(MateriaPrimaPrecioCliente)).all()
+        assert {(row.cliente_id, row.precio_kg) for row in rows} == {("c1", 1.25), ("c1", 1.50), ("c2", 1.25)}
+        assert len(rows) == 3
+
+    service = recipe_service.RecipeService()
+    assert set(service.list_customer_ingredient_prices("std", 0, "", "Harina integral")) == {
+        CustomerRecipePrice(1.25, "Cliente A", "Pan integral"),
+        CustomerRecipePrice(1.50, "Cliente A", "Pan integral"),
+        CustomerRecipePrice(1.25, "Cliente B", "Pan de molde"),
+    }
+    assert service.list_customer_ingredient_prices("std", 0, "", "Otra harina") == []
     db_engine.dispose()
