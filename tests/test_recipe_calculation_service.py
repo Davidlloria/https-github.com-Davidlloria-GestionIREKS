@@ -55,8 +55,13 @@ def test_baking_loss_uses_final_dough_hydration_including_its_preferment():
     service = RecipeCalculationService()
     flour = RecetaLinea(receta_id=1, es_harina=True, cantidad_base_g=1000)
     water = RecetaLinea(receta_id=1, es_liquido=True, cantidad_base_g=600)
-    assert service.suggest_baking_loss([flour], "Masa final") is None
-    assert service.suggest_baking_loss([flour, water], "Masa final") == 14
+    assert service.suggest_baking_loss([flour], "Masa final", 500) is None
+    assert service.suggest_baking_loss([flour, water], "Masa final", 0) is None
+    assert service.suggest_baking_loss([flour, water], "Masa final", 500) == 14
+    assert service.suggest_baking_loss([flour, water], "Masa final", 100) == 19
+    assert service.suggest_baking_loss([flour, water], "Masa final", 1000) == 12
+    assert service.suggest_baking_loss([flour, water], "Masa final", 50) == 19
+    assert service.suggest_baking_loss([flour, water], "Masa final", 3000) == 10
 
     flour.cantidad_base_g = 800
     water.cantidad_base_g = 500
@@ -69,7 +74,8 @@ def test_baking_loss_uses_final_dough_hydration_including_its_preferment():
                     cantidad_base_g=400, cantidad_origen_g=400),
         RecetaLinea(receta_id=1, es_liquido=True, cantidad_base_g=800, proceso_nombre="Otro"),
     ]
-    assert service.suggest_baking_loss(lines, "Masa final") == 16
+    assert service.suggest_baking_loss(lines, "Masa final", 500) == 16
+    assert service.suggest_baking_loss(lines, "Masa final", 100) == 20
 
 
 def test_calculation_resolves_source_process_even_when_final_mass_is_first() -> None:

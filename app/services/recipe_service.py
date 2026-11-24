@@ -120,8 +120,8 @@ class RecipeService:
     ) -> list[RecetaLinea]:
         return self.vm.calc_service.build_process_cost_sheet(lineas, process_name)
 
-    def suggest_baking_loss(self, lineas: list[RecetaLinea], final_process: str) -> float | None:
-        return self.vm.calc_service.suggest_baking_loss(lineas, final_process)
+    def suggest_baking_loss(self, lineas: list[RecetaLinea], final_process: str, piece_weight_g: float) -> float | None:
+        return self.vm.calc_service.suggest_baking_loss(lineas, final_process, piece_weight_g)
 
     def scale_recipe(
         self,

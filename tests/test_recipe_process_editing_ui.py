@@ -120,6 +120,10 @@ def test_escandallo_piece_weights_support_auto_and_saved_manual_baking_loss(page
         combo.setCurrentIndex(index)
         combo.activated.emit(index)
 
+    def enter_weight(grams):
+        page.total_panel_peso_pieza_input.setText(str(grams))
+        page.total_panel_peso_pieza_input.editingFinished.emit()
+
     page.editor_tabs.setCurrentIndex(1)
     page.show()
     page.peso_spin.setValue(500)
@@ -131,6 +135,11 @@ def test_escandallo_piece_weights_support_auto_and_saved_manual_baking_loss(page
     assert page.total_panel_peso_pieza_input.parentWidget() is page.total_panel_peso_terminado_lbl.parentWidget()
     assert page.total_panel_peso_pieza_input.text() == "500,00"
     assert page.total_panel_peso_terminado_lbl.text() == "430,00 g"
+    enter_weight(100)
+    assert combo.currentText() == "Auto · 19 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "81,00 g"
+    assert page._build_recipe_payload().merma_pct == 19
+    enter_weight(500)
     payload = page._build_recipe_payload()
     assert payload.merma_pct == 14 and payload.escandallo_data[page.BAKING_LOSS_MODE_KEY] == "auto"
 
@@ -146,6 +155,10 @@ def test_escandallo_piece_weights_support_auto_and_saved_manual_baking_loss(page
     page._render_lines([flour, water])
     assert combo.currentText() == "20 %"
     assert page.total_panel_peso_terminado_lbl.text() == "400,00 g"
+    enter_weight(100)
+    assert combo.currentText() == "20 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "80,00 g"
+    enter_weight(500)
     assert page._build_recipe_payload().merma_pct == 20
     assert saves
 

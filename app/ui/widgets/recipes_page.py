@@ -2073,8 +2073,9 @@ class RecipesPage(QWidget):
         self.total_panel_merma_combo.setFixedWidth(100)
         self.total_panel_merma_combo.setAccessibleName("Merma de horneado")
         self.total_panel_merma_combo.setToolTip(
-            "Estimación por hidratación basada en ensayos de pan de trigo de 500 g. "
-            "Requiere cantidades de harina y líquido. El tamaño de la pieza, el horno y el enfriado influyen en la merma real."
+            "Estimación según la hidratación y el peso en masa, con referencia a pan de trigo de 500 g. "
+            "Requiere peso, harina y líquido. El ajuste por peso se limita al intervalo de 100 a 2.000 g. "
+            "La forma, el horno y el enfriado también influyen en la merma real."
         )
         self.total_panel_merma_combo.addItem("Auto", "auto")
         for percentage in range(36):
@@ -3695,7 +3696,9 @@ class RecipesPage(QWidget):
         process_names = {_normalize_process_name(line.proceso_nombre) for line in recipe_lines}
         primary = self.recipe_elaboracion_data.get("recipe_primary_process", "Masa final")
         final_process = primary if primary in process_names else active_process
-        self._suggested_baking_loss = self.recipe_service.suggest_baking_loss(recipe_lines, final_process)
+        self._suggested_baking_loss = self.recipe_service.suggest_baking_loss(
+            recipe_lines, final_process, self.peso_spin.value(),
+        )
         if final_process == active_process:
             final_mass_g = total_qty_g
         else:
