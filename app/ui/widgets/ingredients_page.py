@@ -4826,6 +4826,13 @@ class IngredientStdArticleDialog(QDialog):
         history_actions.addWidget(self.delete_price_btn)
         left_box.addLayout(history_actions)
 
+        if self.articulo_id:
+            search_price_btn = QPushButton("Buscar precios en Internet")
+            search_price_btn.setProperty("btnRole", "secondary")
+            search_price_btn.setToolTip("Abre una búsqueda de precios orientativos en el navegador")
+            search_price_btn.clicked.connect(self._search_web_prices)
+            left_box.addWidget(search_price_btn)
+
         portion_header = QHBoxLayout()
         portion_header.setContentsMargins(0, 0, 0, 0)
         portion_header.setSpacing(4)
@@ -4974,6 +4981,13 @@ class IngredientStdArticleDialog(QDialog):
             precio_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.price_history_table.setItem(i, 0, fecha_item)
             self.price_history_table.setItem(i, 1, precio_item)
+
+    def _search_web_prices(self) -> None:
+        url = self.std_service.web_price_search_url(self.name_input.text())
+        if not url:
+            QMessageBox.information(self, "Buscar precios", "Introduce el nombre del artículo para buscar precios.")
+        elif not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.warning(self, "Buscar precios", "No se pudo abrir el navegador.")
 
     def _load_nutrition_values(self) -> None:
         if not self.articulo_id:
