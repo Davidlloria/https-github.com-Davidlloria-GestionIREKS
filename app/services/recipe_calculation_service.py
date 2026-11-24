@@ -113,6 +113,16 @@ class RecipeCalculationService:
             self._compute_process_stats(process_name, lineas, stats_by_process, set())
         return stats_by_process
 
+    def suggest_baking_loss(self, lineas: list[RecetaLinea], process_name: str) -> float | None:
+        stats = self.process_stats(lineas).get(process_name)
+        if stats is None or stats.harina_g <= 0 or stats.liquido_g <= 0:
+            return None
+        hydration = stats.liquido_g / stats.harina_g * 100
+        # Rounded interpolation of the 500 g straight-dough trials, Puhr and D'Appolonia (1992), Table II.
+        # Approximate anchors: 54% hydration / 13.4% loss and 73% hydration / 16.1% loss.
+        hydration = min(73.0, max(54.0, hydration))
+        return round(13.4 + (hydration - 54) * (16.1 - 13.4) / (73 - 54))
+
     def build_process_cost_sheet(
         self,
         lineas: list[RecetaLinea],

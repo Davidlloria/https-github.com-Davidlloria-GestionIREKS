@@ -51,6 +51,27 @@ def test_calculation_service_basic() -> None:
     assert result.receta.total_porcentaje_panadero > 0
 
 
+def test_baking_loss_uses_final_dough_hydration_including_its_preferment():
+    service = RecipeCalculationService()
+    flour = RecetaLinea(receta_id=1, es_harina=True, cantidad_base_g=1000)
+    water = RecetaLinea(receta_id=1, es_liquido=True, cantidad_base_g=600)
+    assert service.suggest_baking_loss([flour], "Masa final") is None
+    assert service.suggest_baking_loss([flour, water], "Masa final") == 14
+
+    flour.cantidad_base_g = 800
+    water.cantidad_base_g = 500
+    lines = [
+        flour,
+        water,
+        RecetaLinea(receta_id=1, es_harina=True, cantidad_base_g=200, proceso_nombre="Poolish"),
+        RecetaLinea(receta_id=1, es_liquido=True, cantidad_base_g=200, proceso_nombre="Poolish"),
+        RecetaLinea(receta_id=1, tipo_linea="proceso", proceso_origen_nombre="Poolish",
+                    cantidad_base_g=400, cantidad_origen_g=400),
+        RecetaLinea(receta_id=1, es_liquido=True, cantidad_base_g=800, proceso_nombre="Otro"),
+    ]
+    assert service.suggest_baking_loss(lines, "Masa final") == 16
+
+
 def test_calculation_resolves_source_process_even_when_final_mass_is_first() -> None:
     receta = Receta(cliente_id="cliente-test", nombre="Pan", codigo_receta="P-1", numero_piezas=1)
     lineas = [

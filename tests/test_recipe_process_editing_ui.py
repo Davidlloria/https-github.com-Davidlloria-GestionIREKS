@@ -101,6 +101,80 @@ def test_main_process_selector_updates_escandallo_rows_and_totals(page, monkeypa
     assert visible_cost() == ("Harina", "2,00 €")
 
 
+def test_escandallo_piece_weights_support_auto_and_saved_manual_baking_loss(page, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.models import Receta
+
+    monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    monkeypatch.setattr(page, "_flush_autosave", lambda: None)
+    combo = page.total_panel_merma_combo
+    flour = RecetaLinea(receta_id=1, nombre_mostrado="Harina", es_harina=True, cantidad_base_g=1000)
+    water = RecetaLinea(receta_id=1, nombre_mostrado="Agua", es_liquido=True, cantidad_base_g=600)
+    saves = []
+    monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
+
+    def choose(value):
+        index = combo.findData(value)
+        assert index >= 0
+        combo.setCurrentIndex(index)
+        combo.activated.emit(index)
+
+    page.editor_tabs.setCurrentIndex(1)
+    page.show()
+    page.peso_spin.setValue(500)
+    page._render_lines([flour])
+    assert page.total_panel_peso_terminado_lbl.text() == "—"
+
+    page._render_lines([flour, water])
+    assert combo.currentText() == "Auto · 14 %"
+    assert page.total_panel_peso_pieza_input.parentWidget() is page.total_panel_peso_terminado_lbl.parentWidget()
+    assert page.total_panel_peso_pieza_input.text() == "500,00"
+    assert page.total_panel_peso_terminado_lbl.text() == "430,00 g"
+    payload = page._build_recipe_payload()
+    assert payload.merma_pct == 14 and payload.escandallo_data[page.BAKING_LOSS_MODE_KEY] == "auto"
+
+    saved_auto = Receta(id=2, nombre="Pan en automático", peso_pieza_g=500, merma_pct=payload.merma_pct,
+                       escandallo_detalle_json=json.dumps(payload.escandallo_data))
+    monkeypatch.setattr(page.recipe_service, "get_recipe",
+                        lambda *args, **kwargs: SimpleNamespace(receta=saved_auto, lineas=[flour, water]))
+    page._load_recipe(2)
+    assert combo.currentText() == "Auto · 14 %"
+
+    choose(20.0)
+    water.cantidad_base_g = 700
+    page._render_lines([flour, water])
+    assert combo.currentText() == "20 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "400,00 g"
+    assert page._build_recipe_payload().merma_pct == 20
+    assert saves
+
+    choose("auto")
+    assert combo.currentText() == "Auto · 16 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "420,00 g"
+    choose(0.0)
+    payload = page._build_recipe_payload()
+    assert payload.merma_pct == 0 and payload.escandallo_data[page.BAKING_LOSS_MODE_KEY] == "manual"
+
+    saved = Receta(id=1, nombre="Pan", peso_pieza_g=500, merma_pct=payload.merma_pct,
+                   escandallo_detalle_json=json.dumps(payload.escandallo_data))
+    monkeypatch.setattr(page.recipe_service, "get_recipe", lambda *args, **kwargs: SimpleNamespace(receta=saved, lineas=[flour, water]))
+    page._load_recipe(1)
+    assert combo.currentText() == "0 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "500,00 g"
+
+    saved.merma_pct = 17.5
+    saved.escandallo_detalle_json = ""
+    page._load_recipe(1)
+    assert combo.currentText() == "17,50 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "412,50 g"
+
+    monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (12.25, True))
+    choose("custom")
+    assert combo.currentText() == "12,25 %"
+    assert page._build_recipe_payload().merma_pct == 12.25
+
+
 @pytest.mark.parametrize("recipe_tab", [0, 1], ids=["ireks", "clientes"])
 @pytest.mark.parametrize("origin, ingredient_id", [("ireks", 42), ("std", 0)])
 def test_escandallo_price_menu_applies_only_the_clicked_ingredient(page, monkeypatch, recipe_tab, origin, ingredient_id):

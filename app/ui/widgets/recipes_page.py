@@ -1374,6 +1374,7 @@ class RecipesPage(QWidget):
     LINES_TOTALS_OFFSET = 1
     MIN_LINE_ROWS = 10
     PROCESO_RICH_HTML_KEY = "__proceso_rich_html"
+    BAKING_LOSS_MODE_KEY = "merma_horneado_modo"
 
     def __init__(self) -> None:
         super().__init__()
@@ -1387,6 +1388,7 @@ class RecipesPage(QWidget):
         self.current_recipe_is_ireks = False
         self.customer_filter_selected_id: str = ""
         self.recipe_escandallo_data: dict[str, str] = {}
+        self._suggested_baking_loss: float | None = None
         self.recipe_elaboracion_data: dict[str, str] = {}
         self._proceso_rich_html: str = ""
         self.recipe_process_names: list[str] = ["Masa final"]
@@ -1578,7 +1580,6 @@ class RecipesPage(QWidget):
         self.peso_spin.valueChanged.connect(self._refresh_escandallo_table)
         self.piezas_spin.valueChanged.connect(self._refresh_escandallo_table)
         self.merma_spin = self._double_spin(0, 100, 2)
-        self.merma_spin.valueChanged.connect(self._refresh_escandallo_table)
 
         self.customer_header_box = QGroupBox("Cliente")
         self.customer_header_box.setObjectName("customerHeaderBox")
@@ -2060,29 +2061,50 @@ class RecipesPage(QWidget):
         self.total_panel_total_masa_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.total_panel_total_masa_lbl.setStyleSheet("font-size: 18px; font-weight: 800;")
         self.total_panel_peso_pieza_input = QLineEdit()
+        self.total_panel_peso_pieza_input.setMinimumWidth(0)
+        self.total_panel_peso_pieza_input.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.total_panel_peso_pieza_input.setAccessibleName("Peso en masa por pieza")
         self.total_panel_peso_pieza_input.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.total_panel_peso_pieza_input.setStyleSheet(
-            "font-size: 18px; font-weight: 800; background-color: #FFFFFF; border: 1px solid #86EFAC; border-radius: 6px;"
+            "font-size: 14px; font-weight: 800; background-color: #FFFFFF; border: 1px solid #86EFAC; border-radius: 6px;"
         )
         self.total_panel_peso_pieza_input.editingFinished.connect(self._on_total_panel_peso_pieza_changed)
-        self.total_panel_merma_input = QLineEdit()
-        self.total_panel_merma_input.setFixedWidth(76)
-        self.total_panel_merma_input.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.total_panel_merma_input.setStyleSheet(
-            "font-size: 14px; font-weight: 700; background-color: #FFFFFF; border: 1px solid #FDA4AF; border-radius: 6px;"
+        self.total_panel_merma_combo = QComboBox()
+        self.total_panel_merma_combo.setFixedWidth(100)
+        self.total_panel_merma_combo.setAccessibleName("Merma de horneado")
+        self.total_panel_merma_combo.setToolTip(
+            "Estimación por hidratación basada en ensayos de pan de trigo de 500 g. "
+            "Requiere cantidades de harina y líquido. El tamaño de la pieza, el horno y el enfriado influyen en la merma real."
         )
-        self.total_panel_merma_input.editingFinished.connect(self._on_total_panel_merma_changed)
-        self.total_panel_peso_terminado_lbl = QLabel("0,00 g")
+        self.total_panel_merma_combo.addItem("Auto", "auto")
+        for percentage in range(36):
+            self.total_panel_merma_combo.addItem(f"{percentage} %", float(percentage))
+        self.total_panel_merma_combo.addItem("Otro…", "custom")
+        self.total_panel_merma_combo.activated.connect(self._on_total_panel_merma_changed)
+        self.total_panel_peso_terminado_lbl = QLabel("—")
+        self.total_panel_peso_terminado_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.total_panel_peso_terminado_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.total_panel_peso_terminado_lbl.setStyleSheet("font-size: 18px; font-weight: 800;")
-        peso_terminado_values = QWidget()
-        peso_terminado_values.setStyleSheet("background: transparent; border: none;")
-        peso_terminado_layout = QHBoxLayout(peso_terminado_values)
-        peso_terminado_layout.setContentsMargins(0, 0, 0, 0)
-        peso_terminado_layout.setSpacing(6)
-        peso_terminado_layout.addWidget(QLabel("Merma"))
-        peso_terminado_layout.addWidget(self.total_panel_merma_input)
-        peso_terminado_layout.addWidget(self.total_panel_peso_terminado_lbl, 1)
+        self.total_panel_peso_terminado_lbl.setStyleSheet("font-size: 15px; font-weight: 800;")
+        piece_weights = QWidget()
+        piece_weights.setStyleSheet("background: transparent; border: none;")
+        piece_layout = QGridLayout(piece_weights)
+        piece_layout.setContentsMargins(0, 2, 0, 0)
+        piece_layout.setHorizontalSpacing(5)
+        piece_layout.setVerticalSpacing(2)
+        for column, (label, widget) in enumerate((
+            ("Masa (g)", self.total_panel_peso_pieza_input),
+            ("Merma", self.total_panel_merma_combo),
+            ("Horneada", self.total_panel_peso_terminado_lbl),
+        )):
+            heading = QLabel(label)
+            heading.setStyleSheet("font-size: 12px;")
+            heading.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            piece_layout.addWidget(heading, 0, column)
+            piece_layout.addWidget(widget, 1, column)
+        piece_layout.setColumnMinimumWidth(0, 72)
+        piece_layout.setColumnMinimumWidth(2, 70)
+        piece_layout.setColumnStretch(0, 1)
+        piece_layout.setColumnStretch(2, 1)
         self.total_panel_total_piezas_lbl = QLabel("0 Uds")
         self.total_panel_total_piezas_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.total_panel_total_piezas_lbl.setStyleSheet("font-size: 18px; font-weight: 800;")
@@ -2090,8 +2112,7 @@ class RecipesPage(QWidget):
         self.total_panel_coste_unitario_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.total_panel_coste_unitario_lbl.setStyleSheet("font-size: 18px; font-weight: 800;")
         total_panel_layout.addWidget(total_panel_pill("Total masa", self.total_panel_total_masa_lbl, "#DBEAFE"))
-        total_panel_layout.addWidget(total_panel_pill("Peso por pieza en masa", self.total_panel_peso_pieza_input, "#DCFCE7"))
-        total_panel_layout.addWidget(total_panel_pill("Peso por pieza terminada", peso_terminado_values, "#FFE4E6", height=82))
+        total_panel_layout.addWidget(total_panel_pill("Peso por pieza", piece_weights, "#DCFCE7", height=96))
         total_panel_layout.addWidget(total_panel_pill("Total piezas", self.total_panel_total_piezas_lbl, "#FEF3C7"))
         total_panel_layout.addWidget(total_panel_pill("Coste unitario", self.total_panel_coste_unitario_lbl, "#F3E8FF"))
         total_panel_layout.addStretch(1)
@@ -3533,6 +3554,10 @@ class RecipesPage(QWidget):
     def _build_recipe_payload(self) -> RecipeActivePayload:
         elaboracion_payload = dict(self.recipe_elaboracion_data)
         elaboracion_payload["recipe_process_order"] = json.dumps(self.recipe_process_names, ensure_ascii=False)
+        escandallo_payload = dict(self.recipe_escandallo_data)
+        automatic_loss = self._uses_automatic_baking_loss()
+        escandallo_payload[self.BAKING_LOSS_MODE_KEY] = "auto" if automatic_loss else "manual"
+        baking_loss = self._suggested_baking_loss if automatic_loss else self.merma_spin.value()
         images_gallery = self._collect_images_gallery()
         return RecipeActivePayload(
             recipe_id=self.current_recipe_id,
@@ -3545,10 +3570,10 @@ class RecipesPage(QWidget):
             masa_final_deseada_g=self.masa_spin.value(),
             peso_pieza_g=self.peso_spin.value(),
             numero_piezas=self.piezas_spin.value(),
-            merma_pct=self.merma_spin.value(),
+            merma_pct=baking_loss if baking_loss is not None else 0.0,
             observaciones=self.observaciones_input.toPlainText().strip(),
             proceso=self.proceso_input.toPlainText().strip(),
-            escandallo_data=dict(self.recipe_escandallo_data),
+            escandallo_data=escandallo_payload,
             elaboracion_data=elaboracion_payload,
             proceso_rich_html=self._proceso_rich_html.strip(),
             images_gallery=images_gallery,
@@ -3670,6 +3695,7 @@ class RecipesPage(QWidget):
         process_names = {_normalize_process_name(line.proceso_nombre) for line in recipe_lines}
         primary = self.recipe_elaboracion_data.get("recipe_primary_process", "Masa final")
         final_process = primary if primary in process_names else active_process
+        self._suggested_baking_loss = self.recipe_service.suggest_baking_loss(recipe_lines, final_process)
         if final_process == active_process:
             final_mass_g = total_qty_g
         else:
@@ -3721,9 +3747,7 @@ class RecipesPage(QWidget):
             self.escandallo_coste_unitario_lbl.setText(f"{self._format_number(coste_unitario, 2)} €")
         if hasattr(self, "total_panel"):
             peso_pieza = float(self.peso_spin.value() or 0.0)
-            merma_pct = float(self.merma_spin.value() or 0.0)
             total_piezas = _piece_count_from_mass(final_mass_g, peso_pieza)
-            peso_terminado = peso_pieza * (1 - (merma_pct / 100.0))
             costes_adicionales = sum(
                 self._parse_decimal(self._technical_escandallo_value(key))
                 for key in ("costes_fijos", "costes_variables", "otros_costes")
@@ -3731,12 +3755,9 @@ class RecipesPage(QWidget):
             coste_unitario = (total_cost + costes_adicionales) / total_piezas if total_piezas > 0 else 0.0
             self.total_panel_total_masa_lbl.setText(f"{self._format_number(total_qty_g)} g")
             self.total_panel_peso_pieza_input.blockSignals(True)
-            self.total_panel_peso_pieza_input.setText(f"{self._format_number(peso_pieza)} g" if peso_pieza > 0 else "")
+            self.total_panel_peso_pieza_input.setText(self._format_number(peso_pieza) if peso_pieza > 0 else "")
             self.total_panel_peso_pieza_input.blockSignals(False)
-            self.total_panel_merma_input.blockSignals(True)
-            self.total_panel_merma_input.setText(f"{self._format_number(merma_pct, 2)} %")
-            self.total_panel_merma_input.blockSignals(False)
-            self.total_panel_peso_terminado_lbl.setText(f"{self._format_number(peso_terminado)} g")
+            self._refresh_baking_loss(peso_pieza)
             self.total_panel_total_piezas_lbl.setText(f"{self._format_number(total_piezas, 0)} Uds")
             self.total_panel_coste_unitario_lbl.setText(f"{self._format_number(coste_unitario, 2)} €")
 
@@ -3749,10 +3770,45 @@ class RecipesPage(QWidget):
         self._refresh_escandallo_table()
         self._schedule_autosave()
 
-    def _on_total_panel_merma_changed(self) -> None:
-        merma_pct = max(0.0, min(100.0, self._parse_decimal(self.total_panel_merma_input.text())))
-        self.merma_spin.setValue(merma_pct)
-        self._refresh_escandallo_table()
+    def _uses_automatic_baking_loss(self) -> bool:
+        mode = self.recipe_escandallo_data.get(self.BAKING_LOSS_MODE_KEY)
+        return mode == "auto" if mode else self.merma_spin.value() == 0
+
+    def _refresh_baking_loss(self, piece_weight: float) -> None:
+        combo = self.total_panel_merma_combo
+        automatic = self._uses_automatic_baking_loss()
+        suggested = self._suggested_baking_loss
+        loss = suggested if automatic else self.merma_spin.value()
+        combo.setItemText(0, f"Auto · {suggested:.0f} %" if suggested is not None else "Auto")
+        custom_role = Qt.ItemDataRole.UserRole + 1
+        custom_index = combo.count() - 2
+        if combo.itemData(custom_index, custom_role):
+            combo.removeItem(custom_index)
+        selected_index = 0 if automatic else combo.findData(loss)
+        if selected_index < 0:
+            selected_index = combo.count() - 1
+            combo.insertItem(selected_index, f"{self._format_number(loss, 2)} %", loss)
+            combo.setItemData(selected_index, True, custom_role)
+        combo.setCurrentIndex(selected_index)
+        baked_weight = piece_weight * (1 - loss / 100) if piece_weight > 0 and loss is not None else None
+        self.total_panel_peso_terminado_lbl.setText(
+            f"{self._format_number(baked_weight)} g" if baked_weight is not None else "—"
+        )
+
+    def _on_total_panel_merma_changed(self, index: int) -> None:
+        value = self.total_panel_merma_combo.itemData(index)
+        if value == "custom":
+            default = self._suggested_baking_loss if self._uses_automatic_baking_loss() else self.merma_spin.value()
+            value, accepted = QInputDialog.getDouble(self, "Merma de horneado", "Merma (%)", default or 0, 0, 100, 2)
+            if not accepted:
+                self._refresh_baking_loss(self.peso_spin.value())
+                return
+        if value == "auto":
+            self.recipe_escandallo_data[self.BAKING_LOSS_MODE_KEY] = "auto"
+        else:
+            self.recipe_escandallo_data[self.BAKING_LOSS_MODE_KEY] = "manual"
+            self.merma_spin.setValue(value)
+        self._refresh_baking_loss(self.peso_spin.value())
         self._schedule_autosave()
 
     def _show_escandallo_price_menu(self, position) -> None:
@@ -4343,6 +4399,10 @@ class RecipesPage(QWidget):
         self.peso_spin.setValue(base.peso_pieza_g)
         self.piezas_spin.setValue(base.numero_piezas)
         self.merma_spin.setValue(base.merma_pct)
+        self.recipe_escandallo_data.pop(self.BAKING_LOSS_MODE_KEY, None)
+        base_escandallo = _json_to_string_dict(base.escandallo_detalle_json)
+        if self.BAKING_LOSS_MODE_KEY in base_escandallo:
+            self.recipe_escandallo_data[self.BAKING_LOSS_MODE_KEY] = base_escandallo[self.BAKING_LOSS_MODE_KEY]
         self.proceso_input.setPlainText(base.proceso)
         self.observaciones_input.setPlainText(base.observaciones)
 
