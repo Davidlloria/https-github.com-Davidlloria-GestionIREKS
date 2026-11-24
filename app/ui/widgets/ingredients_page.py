@@ -5373,14 +5373,15 @@ class IngredientStdArticleDialog(QDialog):
 
 
 class IngredientsStdArticlesTab(_BaseIngredientsPage):
+    SEARCH_TEXT_ROLE = Qt.ItemDataRole.UserRole + 1
+
     def __init__(self) -> None:
         self._loading_active_checks = False
         self.active_filter: QComboBox | None = None
         self.std_service = IngredientStdService(IngredientStdViewModel())
         self._sort_col = 1
         self._sort_order = Qt.SortOrder.AscendingOrder
-        self._cache_rows: list[Any] | None = None
-        self._cache_active_filter = "all"
+        self._cache_active_filter: str | None = None
         self._typing_timer = QTimer()
         self._typing_timer.setSingleShot(True)
         self._typing_timer.setInterval(120)
@@ -5456,10 +5457,11 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
         return str(self.active_filter.currentData() or "all")
 
     def _invalidate_cache(self) -> None:
-        self._cache_rows = None
+        self._cache_active_filter = None
 
-    def _term_matches(self, row: Any, term: str) -> bool:
-        haystack = " ".join(
+    @staticmethod
+    def _search_text(row: Any) -> str:
+        return " ".join(
             [
                 str(row.articulo_referencia_distribuidor or ""),
                 str(row.articulo_descripcion or ""),
@@ -5473,23 +5475,36 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
                 str(row.formato_unidad or ""),
             ]
         ).lower()
-        return term in haystack
 
     def reload(self) -> None:
-        term = self.search_input.text().strip().lower()
         active_filter = self._active_filter_value()
-
-        # Pull from DB only when cache is empty or the active scope changed.
-        if self._cache_rows is None or self._cache_active_filter != active_filter:
-            self._cache_rows = self.list_fn("", "", "")
+        if self._cache_active_filter != active_filter:
+            self.rows = self.list_fn("", "", "")
+            self._render_table()
             self._cache_active_filter = active_filter
+        self._apply_search_filter()
 
-        if term:
-            self.rows = [row for row in self._cache_rows if self._term_matches(row, term)]
-        else:
-            self.rows = list(self._cache_rows)
+    def _apply_search_filter(self) -> None:
+        term = self.search_input.text().strip().lower()
+        table = self.table
+        table.setUpdatesEnabled(False)
+        try:
+            for row in range(table.rowCount()):
+                reference = table.item(row, 1)
+                hidden = bool(term) and term not in reference.data(self.SEARCH_TEXT_ROLE)
+                if table.isRowHidden(row) != hidden:
+                    table.setRowHidden(row, hidden)
+            selected = table.selectionModel().selectedRows()
+            if selected and table.isRowHidden(selected[0].row()):
+                table.clearSelection()
+        finally:
+            table.setUpdatesEnabled(True)
 
-        self._render_table()
+    def _selected_row(self) -> Any | None:
+        selected = self.table.selectionModel().selectedRows()
+        if not selected or self.table.isRowHidden(selected[0].row()):
+            return None
+        return self.table.item(selected[0].row(), 1).data(Qt.ItemDataRole.UserRole)
 
     def _render_table(self) -> None:
         self.table.setUpdatesEnabled(False)
@@ -5545,7 +5560,8 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
             self.table.setCellWidget(row_idx, 0, active_box)
 
             ref_item = QTableWidgetItem(str(getattr(item, "articulo_referencia_distribuidor", "") or ""))
-            ref_item.setData(Qt.ItemDataRole.UserRole, getattr(item, self.id_attr, None))
+            ref_item.setData(Qt.ItemDataRole.UserRole, item)
+            ref_item.setData(self.SEARCH_TEXT_ROLE, self._search_text(item))
             self.table.setItem(row_idx, 1, ref_item)
             self.table.setItem(row_idx, 2, QTableWidgetItem(str(getattr(item, "articulo_descripcion", "") or "")))
             self.table.setItem(row_idx, 3, QTableWidgetItem(str(getattr(item, "distribuidor_nombre", "") or "")))
@@ -5651,6 +5667,7 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
             self._sort_order = Qt.SortOrder.AscendingOrder
         self.table.sortItems(self._sort_col, self._sort_order)
         self.table.horizontalHeader().setSortIndicator(self._sort_col, self._sort_order)
+        self._apply_search_filter()
 
 
 class IngredientsStdPage(QWidget):
