@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import date
-from urllib.parse import urlencode
 
 from sqlalchemy import text
 from sqlmodel import Session, select
@@ -85,14 +84,6 @@ class IngredientStdService:
 
     def price_history_payload(self, articulo_id: str) -> list[MateriaPrimaPrecioRead]:
         return MateriaPrimaPrecioRead.list_from_entities(self.price_history(articulo_id))
-
-    @staticmethod
-    def web_price_search_url(product_name: str) -> str | None:
-        name = " ".join(product_name.split())
-        if not name:
-            return None
-        query = urlencode({"q": f"{name} precio €/kg España"})
-        return f"https://www.google.com/search?{query}"
 
     def nutrition(self, articulo_id: str) -> MateriaPrimaValorNutricional | None:
         clean_articulo_id = str(articulo_id or "").strip()

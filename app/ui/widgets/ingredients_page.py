@@ -72,6 +72,7 @@ from app.services.warehouse_inventory_service import compute_current_stock_rows
 from app.services.ingredient_products_import_flow_service import IngredientProductsImportFlowService
 from app.services.ingredient_nutrition_query_service import IngredientNutritionQueryService
 from app.services.ingredient_std_service import IngredientStdService
+from app.services.ingredient_web_price_service import weight_in_kg
 from app.services.fatsecret_client import FatSecretApiError
 from app.services.openai_nutrition_service import OpenAINutritionService
 from app.services.monthly_orders_service import MonthlyOrdersService
@@ -85,6 +86,7 @@ from app.services.whatsapp_share_service import WhatsAppShareService
 from app.ui.widgets.action_ribbon import create_standard_ribbon_button, create_standard_top_ribbon
 from app.ui.widgets.entity_page import EntityPage
 from app.ui.widgets.ingredient_distributors_tab import IngredientDistributorsTab
+from app.ui.widgets.ingredient_web_prices_dialog import IngredientWebPricesDialog
 from app.ui.widgets.whatsapp_share_dialog import WhatsAppShareDialog
 from app.viewmodels import IngredientIreksViewModel, IngredientStdViewModel
 
@@ -4775,8 +4777,6 @@ class IngredientStdArticleDialog(QDialog):
         self.pvp_format_input.textChanged.connect(self._recalculate_unit_price)
         self.format_qty_input.textChanged.connect(self._recalculate_unit_price)
         self.format_unit_combo.currentIndexChanged.connect(self._recalculate_unit_price)
-        self.format_unit_combo.currentIndexChanged.connect(lambda *_: self._load_price_history())
-        self.format_unit_combo.currentTextChanged.connect(lambda *_: self._load_price_history())
 
         main_panel_layout.addWidget(form_canvas)
         layout.addWidget(main_panel)
@@ -4798,7 +4798,7 @@ class IngredientStdArticleDialog(QDialog):
         right_box.setSpacing(4)
         right_box.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.price_history_table = QTableWidget(0, 2)
-        self.price_history_table.setHorizontalHeaderLabels(["Fecha", "PVP"])
+        self.price_history_table.setHorizontalHeaderLabels(["Fecha", "PVP formato"])
         self.price_history_table.verticalHeader().setVisible(False)
         self.price_history_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.price_history_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -4829,7 +4829,7 @@ class IngredientStdArticleDialog(QDialog):
         if self.articulo_id:
             search_price_btn = QPushButton("Buscar precios en Internet")
             search_price_btn.setProperty("btnRole", "secondary")
-            search_price_btn.setToolTip("Abre una búsqueda de precios orientativos en el navegador")
+            search_price_btn.setToolTip("Consulta ofertas orientativas en la ficha")
             search_price_btn.clicked.connect(self._search_web_prices)
             left_box.addWidget(search_price_btn)
 
@@ -4976,18 +4976,38 @@ class IngredientStdArticleDialog(QDialog):
             precio_txt = self._float_text(getattr(row, "costo_neto", 0.0))
             fecha_item = QTableWidgetItem(fecha_txt)
             fecha_item.setData(Qt.ItemDataRole.UserRole, int(getattr(row, "id", 0) or 0))
-            unidad = (self.format_unit_combo.currentText() or "").strip() or "ud"
-            precio_item = QTableWidgetItem(f"{precio_txt} €/ {unidad}" if precio_txt else "")
+            precio_item = QTableWidgetItem(f"{precio_txt} €" if precio_txt else "")
             precio_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.price_history_table.setItem(i, 0, fecha_item)
             self.price_history_table.setItem(i, 1, precio_item)
 
     def _search_web_prices(self) -> None:
-        url = self.std_service.web_price_search_url(self.name_input.text())
-        if not url:
+        product = " ".join(self.name_input.text().split())
+        if not product:
             QMessageBox.information(self, "Buscar precios", "Introduce el nombre del artículo para buscar precios.")
-        elif not QDesktopServices.openUrl(QUrl(url)):
-            QMessageBox.warning(self, "Buscar precios", "No se pudo abrir el navegador.")
+            return
+        quantity = self.format_qty_input.text().strip()
+        unit = self.format_unit_combo.currentText().strip()
+        product_format = " ".join(part for part in (self.format_combo.currentText().strip(), quantity, unit) if part)
+        weight = weight_in_kg(self._to_float(quantity), unit)
+        dialog = IngredientWebPricesDialog(product, product_format, weight, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        price = dialog.selected_price
+        dialog.deleteLater()
+        if not accepted or price is None:
+            return
+        amount = self._float_text(price).replace(".", ",")
+        day = self.price_date_input.date().toPython()
+        answer = QMessageBox.question(
+            self, "Registrar precio orientativo",
+            f"¿Registrar {amount} € para el formato de la ficha con fecha {day:%d/%m/%Y}?\n"
+            "Si ya hay un precio para esa fecha, se reemplazará.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._save_price_to_history(price)
+            self.pvp_format_input.setText(self._float_text(price))
 
     def _load_nutrition_values(self) -> None:
         if not self.articulo_id:
@@ -5333,6 +5353,9 @@ class IngredientStdArticleDialog(QDialog):
         if precio <= 0:
             QMessageBox.information(self, "Precios", "Introduce un PVP formato mayor que 0.")
             return
+        self._save_price_to_history(precio)
+
+    def _save_price_to_history(self, precio: float) -> None:
         q_fecha = self.price_date_input.date()
         fecha: date = date(q_fecha.year(), q_fecha.month(), q_fecha.day())
         self.std_service.upsert_price(self.articulo_id, precio, fecha)
