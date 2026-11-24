@@ -848,6 +848,11 @@ class PdfService:
         if process_text:
             story.append(Paragraph("PROCESO", section_style))
             story.append(Paragraph(escape(process_text).replace("\n", "<br/>"), body_style))
+        if not include_escandallo:
+            piece_weights = self._minimal_piece_weights(receta)
+            if any(value != "-" for _, value, _ in piece_weights):
+                story.append(Spacer(1, 3 * mm))
+                story.append(self._build_minimal_pills(piece_weights, body_style, body_right))
         if include_images:
             image_flowables = self._build_minimal_recipe_images(receta)
             if image_flowables:
@@ -1117,7 +1122,7 @@ class PdfService:
         total_masa = sum(self._pdf_quantity_g(line) for line in lineas)
         if total_masa <= 0:
             total_masa = float(receta.masa_total_g or 0.0)
-        peso_pieza = self._to_float(esc.get("peso_pieza")) or float(receta.peso_pieza_g or 0.0)
+        peso_pieza = self._minimal_dough_piece_weight(receta, esc)
         total_piezas = total_masa / peso_pieza if peso_pieza > 0 else 0.0
         coste_ingredientes = sum(self._pdf_line_cost(line) for line in lineas)
         costes_adicionales = sum(
@@ -1126,11 +1131,35 @@ class PdfService:
         coste_unitario = ((coste_ingredientes + costes_adicionales) / total_piezas) if total_piezas > 0 else 0.0
         pill_data = [
             ("TOTAL MASA", f"{self._fmt(total_masa, 2)} g", "#DBEAFE"),
-            ("PESO POR PIEZA", f"{self._fmt(peso_pieza, 2)} g", "#DCFCE7"),
+            *self._minimal_piece_weights(receta, esc),
             ("TOTAL PIEZAS", f"{self._fmt(total_piezas, 0)} Uds", "#FEF3C7"),
             ("COSTE UNITARIO", f"{self._fmt(coste_unitario, 2)} €", "#F3E8FF"),
         ]
+        return self._build_minimal_pills(pill_data, body_style, body_right)
+
+    def _minimal_dough_piece_weight(self, receta: Receta, esc: dict) -> float:
+        return self._to_float(esc.get("peso_pieza")) or float(receta.peso_pieza_g or 0.0)
+
+    def _minimal_piece_weights(self, receta: Receta, esc: dict | None = None) -> list[tuple[str, str, str]]:
+        if esc is None:
+            esc = self._json_to_dict(receta.escandallo_detalle_json)
+        dough_weight = self._minimal_dough_piece_weight(receta, esc)
+        loss = float(receta.merma_pct or 0.0)
+        loss_known = 0 <= loss <= 100 and (loss > 0 or esc.get("merma_horneado_modo") != "auto")
+        baked_weight = dough_weight * (1 - loss / 100) if dough_weight > 0 and loss_known else None
+        return [
+            ("PESO EN MASA", f"{self._fmt(dough_weight, 2)} g" if dough_weight > 0 else "-", "#DCFCE7"),
+            ("MERMA", f"{self._fmt(loss, 2)} %" if loss_known and (dough_weight > 0 or loss > 0) else "-", "#FEF3C7"),
+            ("PESO HORNEADO", f"{self._fmt(baked_weight, 2)} g" if baked_weight is not None else "-", "#DCFCE7"),
+        ]
+
+    @staticmethod
+    def _build_minimal_pills(
+        pill_data: list[tuple[str, str, str]], body_style: ParagraphStyle, body_right: ParagraphStyle,
+    ) -> Table:
         cells: list[Table] = []
+        pill_width = (176 * mm) / len(pill_data)
+        pill_label_style = ParagraphStyle("minimal_recipe_pill_label", parent=body_style, fontSize=7.5)
         pill_value_style = ParagraphStyle(
             "minimal_recipe_pill_value",
             parent=body_right,
@@ -1139,8 +1168,8 @@ class PdfService:
         )
         for label, value, background in pill_data:
             cell = Table(
-                [[Paragraph(label, body_style)], [Paragraph(f"<b>{value}</b>", pill_value_style)]],
-                colWidths=[44 * mm],
+                [[Paragraph(label, pill_label_style)], [Paragraph(f"<b>{value}</b>", pill_value_style)]],
+                colWidths=[pill_width - 2 * mm],
             )
             cell.setStyle(
                 TableStyle(
@@ -1155,7 +1184,7 @@ class PdfService:
                 )
             )
             cells.append(cell)
-        pills = Table([cells], colWidths=[44 * mm] * 4, hAlign="CENTER")
+        pills = Table([cells], colWidths=[pill_width] * len(pill_data), hAlign="CENTER")
         pills.setStyle(
             TableStyle(
                 [
