@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlmodel import SQLModel, Session, create_engine, select
 
-from app.models import Cliente, MateriaPrimaPrecioCliente, Receta, RecetaLinea
+from app.models import Cliente, IngredienteStd, MateriaPrimaPrecio, MateriaPrimaPrecioCliente, Receta, RecetaLinea
 from app.repositories.recipe_repository import CustomerRecipePrice, RecipeRepository
 from app.services import recipe_service
 
@@ -100,4 +100,43 @@ def test_raw_material_price_history_preserves_legacy_and_replaced_prices(monkeyp
         CustomerRecipePrice(1.25, "Cliente B", "Pan de molde"),
     }
     assert service.list_customer_ingredient_prices("std", 0, "", "Otra harina") == []
+    db_engine.dispose()
+
+
+def test_catalog_prices_for_cost_sheet_use_article_history_and_convert_format_to_kg(monkeypatch):
+    db_engine = create_engine("sqlite://")
+    monkeypatch.setattr(recipe_service, "engine", db_engine)
+    SQLModel.metadata.create_all(db_engine)
+    old, recent = date(2026, 11, 12), date(2026, 11, 24)
+    with Session(db_engine) as session:
+        session.add_all([
+            IngredienteStd(articulo_id="a", articulo_descripcion="Azúcar glas", articulo_referencia_distribuidor="AZ",
+                           formato_cantidad=500, formato_unidad="g"),
+            IngredienteStd(articulo_id="b", articulo_descripcion="Harina", formato_cantidad=25, formato_unidad="kg",
+                           pvp_formato=35),
+            IngredienteStd(articulo_id="c", articulo_descripcion="Aceite", formato_cantidad=2, formato_unidad="l",
+                           pvp_formato=5),
+            IngredienteStd(articulo_id="d", articulo_descripcion="Leche en polvo"),
+            IngredienteStd(articulo_id="e", articulo_descripcion="Leche en polvo"),
+            MateriaPrimaPrecio(articulo_id="a", costo_neto=2, fecha_precio=old),
+            MateriaPrimaPrecio(articulo_id="a", costo_neto=3.5, fecha_precio=recent),
+            MateriaPrimaPrecio(articulo_id="a", costo_neto=3.5, fecha_precio=date(2026, 11, 16)),
+            MateriaPrimaPrecio(articulo_id="c", costo_neto=3.5, fecha_precio=recent),
+        ])
+        session.commit()
+
+    service = recipe_service.RecipeService()
+    expected = [
+        recipe_service.CatalogIngredientPrice(7, recent, 3.5, "500 g"),
+        recipe_service.CatalogIngredientPrice(4, old, 2, "500 g"),
+    ]
+    assert service.list_catalog_ingredient_prices(" az ", "") == expected
+    assert service.list_catalog_ingredient_prices("", "AZÚCAR  GLAS") == expected
+    assert service.list_catalog_ingredient_prices("", "Harina") == [
+        recipe_service.CatalogIngredientPrice(1.4, None, 35, "25 kg"),
+    ]
+    assert service.list_catalog_ingredient_prices("", "Leche en polvo") == []
+    assert service.list_catalog_ingredient_prices("", "Aceite") == [
+        recipe_service.CatalogIngredientPrice(None, recent, 3.5, "2 l"),
+    ]
     db_engine.dispose()

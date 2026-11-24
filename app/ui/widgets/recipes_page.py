@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 import json
+from math import isfinite
 import os
 from pathlib import Path
 import re
@@ -56,7 +57,7 @@ from app.services import PdfService
 from app.services.recipe_active_flow_service import RecipeActiveFlowService, RecipeActivePayload
 from app.services.recipe_document_import_service import RecipeDocumentDraft, RecipeDocumentImportService
 from app.services.recipe_image_storage_service import resolve_recipe_image_path, store_recipe_image
-from app.services.recipe_service import RecipeService
+from app.services.recipe_service import CatalogIngredientPrice, RecipeService
 from app.services.recipe_documents_service import combine_recipe_pdf, save_pdf_bytes
 from app.services.recipe_mail_service import RecipeMailService
 from app.ui.widgets.recipe_mail_dialog import RecipeMailDialog
@@ -3766,23 +3767,43 @@ class RecipesPage(QWidget):
             return
         line = self._line_from_row(source_row)
         origin = (line.tipo_origen or "").strip().lower()
-        prices = self.recipe_service.list_customer_ingredient_prices(
+        customer_prices = self.recipe_service.list_customer_ingredient_prices(
             origin, line.ingrediente_id, line.codigo_ingrediente, line.nombre_mostrado,
         )
+        prices: list[tuple[float | CatalogIngredientPrice, str]] = []
+        if origin == "std":
+            for entry in self.recipe_service.list_catalog_ingredient_prices(line.codigo_ingrediente, line.nombre_mostrado):
+                label = f"Ficha de materia prima · {entry.price_date:%d/%m/%Y}" if entry.price_date else "Ficha de materia prima"
+                prices.append((entry if entry.price_per_kg is None else entry.price_per_kg, label))
+        prices.extend((entry.price_per_kg, f"{entry.customer_name} · {entry.recipe_name}") for entry in customer_prices)
         menu = QMenu(table)
-        for entry in prices:
-            price = entry.price_per_kg
+        for value, label in prices:
+            price = value.format_price if isinstance(value, CatalogIngredientPrice) else value
+            unit = "€ por formato · indicar peso" if isinstance(value, CatalogIngredientPrice) else "€/kg"
             price_text = self._format_number(price) if round(price, 2) == price else str(price).replace(".", ",")
-            action = menu.addAction(f"{price_text} €/kg · {entry.customer_name} · {entry.recipe_name}".replace("&", "&&"))
-            action.setData(price)
+            action = menu.addAction(f"{price_text} {unit} · {label}".replace("&", "&&"))
+            action.setData(value)
         if not prices:
             menu.addAction("Sin precios anteriores").setEnabled(False)
 
         row = item.row()
         action = menu.exec(table.viewport().mapToGlobal(position))
-        if action is not None and action.isEnabled() and table.item(row, self.ESC_COL_EUR_KG) is item:
-            self._apply_escandallo_price(source_row, action.data())
+        value = action.data() if action is not None and action.isEnabled() else None
         menu.deleteLater()
+        if value is None or table.item(row, self.ESC_COL_EUR_KG) is not item:
+            return
+        if isinstance(value, CatalogIngredientPrice):
+            label = f" ({value.format_description})" if value.format_description else ""
+            weight, accepted = QInputDialog.getDouble(
+                self, "Convertir precio a €/kg",
+                f"Introduce el peso neto en kg del formato completo{label}.",
+                0.0, 0.0, 1_000_000.0, 4,
+            )
+            if not accepted or weight <= 0:
+                return
+            value = value.format_price / weight
+        if isfinite(value) and table.item(row, self.ESC_COL_EUR_KG) is item:
+            self._apply_escandallo_price(source_row, value)
 
     def _on_escandallo_item_changed(self, item: QTableWidgetItem) -> None:
         if item.column() != self.ESC_COL_EUR_KG or self._is_loading_recipe:

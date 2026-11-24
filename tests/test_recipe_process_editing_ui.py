@@ -104,13 +104,16 @@ def test_main_process_selector_updates_escandallo_rows_and_totals(page, monkeypa
 @pytest.mark.parametrize("recipe_tab", [0, 1], ids=["ireks", "clientes"])
 @pytest.mark.parametrize("origin, ingredient_id", [("ireks", 42), ("std", 0)])
 def test_escandallo_price_menu_applies_only_the_clicked_ingredient(page, monkeypatch, recipe_tab, origin, ingredient_id):
-    from app.services.recipe_calculation_service import RecipeCalculationService
+    from datetime import date
+
+    from app.services.recipe_service import CatalogIngredientPrice
     from app.ui.widgets import recipes_page
 
     monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    calculate = page.recipe_service.calculate
     monkeypatch.setattr(
         page.recipe_service, "calculate",
-        lambda recipe, lines, **kwargs: RecipeCalculationService().calculate(recipe, lines),
+        lambda recipe, lines, **kwargs: calculate(recipe, lines),
     )
     page.recipe_tabs.blockSignals(True)
     page.recipe_tabs.setCurrentIndex(recipe_tab)
@@ -127,12 +130,14 @@ def test_escandallo_price_menu_applies_only_the_clicked_ingredient(page, monkeyp
     QApplication.processEvents()
     searches, saves = [], []
     prices = [CustomerRecipePrice(2.345, "Panadería Norte", "Pan de frutas")]
+    catalog_prices = []
 
     def lookup(origin, ingredient_id, code, name):
         searches.append((origin, ingredient_id, code, name))
         return prices
 
     monkeypatch.setattr(page.recipe_service, "list_customer_ingredient_prices", lookup)
+    monkeypatch.setattr(page.recipe_service, "list_catalog_ingredient_prices", lambda code, name: catalog_prices)
     monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
 
     options = []
@@ -167,6 +172,28 @@ def test_escandallo_price_menu_applies_only_the_clicked_ingredient(page, monkeyp
     assert options[-1] == ("Sin precios anteriores", False)
     assert not saves
     assert page._line_from_row(1).precio_kg_snapshot == 2.345
+
+    if origin == "std":
+        catalog_prices.append(CatalogIngredientPrice(3.2, date(2026, 11, 24), 1.6, "500 g"))
+        right_click(0, page.ESC_COL_EUR_KG)
+        assert options[-1] == ("3,20 €/kg · Ficha de materia prima · 24/11/2026", True)
+        assert [row.precio_kg_snapshot for row in page._build_lines()] == [1, 3.2, 0]
+        assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "3,20 €"
+        assert saves
+
+        saves.clear()
+        catalog_prices[:] = [CatalogIngredientPrice(None, date(2026, 11, 24), 9, "2 l")]
+        monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (0.0, False))
+        right_click(0, page.ESC_COL_EUR_KG)
+        assert options[-1] == ("9,00 € por formato · indicar peso · Ficha de materia prima · 24/11/2026", True)
+        assert page._line_from_row(1).precio_kg_snapshot == 3.2
+        assert not saves
+
+        monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (1.8, True))
+        right_click(0, page.ESC_COL_EUR_KG)
+        assert page._line_from_row(1).precio_kg_snapshot == 5
+        assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "5,00 €"
+        assert saves
 
 
 def test_empty_process_survives_build_and_ingredient_insertion(page):

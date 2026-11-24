@@ -12,11 +12,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from app.services.openai_settings_service import OpenAISettingsService
 
 
-def weight_in_kg(quantity: float, unit: str) -> float | None:
-    factor = {"kg": 1, "g": 0.001}.get(unit.strip().lower())
-    return quantity * factor if factor and isfinite(quantity) and quantity > 0 else None
-
-
 class WebPriceOffer(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 

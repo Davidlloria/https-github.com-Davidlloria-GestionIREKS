@@ -1,17 +1,29 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date
+from math import isfinite
 from typing import Any, cast
 
 from sqlalchemy import func
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.database import engine
+from app.core.units import weight_in_kg
 from app.models import IngredienteIreks, IngredienteStd, MateriaPrimaPrecio, MateriaPrimaValorNutricional, Receta, RecetaLinea
 from app.repositories.recipe_repository import CustomerRecipePrice, RecipeAggregate
 from app.services.customer_product_promotion_service import CustomerProductPromotionService
 from app.services.recipe_calculation_service import CalculationResult
 from app.services.recipe_scaling_service import ScaleMode, ScalingResult
 from app.viewmodels import IngredientChoice, RecipeViewModel
+
+
+@dataclass(frozen=True)
+class CatalogIngredientPrice:
+    price_per_kg: float | None
+    price_date: date | None
+    format_price: float
+    format_description: str = ""
 
 
 class RecipeService:
@@ -34,6 +46,47 @@ class RecipeService:
             return self.vm.recipe_repo.list_customer_ingredient_prices(
                 session, origin, ingredient_id, ingredient_code, ingredient_name,
             )
+
+    def list_catalog_ingredient_prices(self, ingredient_code: str, ingredient_name: str) -> list[CatalogIngredientPrice]:
+        code = ingredient_code.strip().lower()
+        name = " ".join(ingredient_name.casefold().split())
+        if not code and not name:
+            return []
+        with Session(engine) as session:
+            stmt = select(IngredienteStd)
+            if code:
+                stmt = stmt.where(func.lower(func.trim(col(IngredienteStd.articulo_referencia_distribuidor))) == code)
+            matches = list(session.exec(stmt))
+            if name and (not code or len(matches) > 1):
+                matches = [item for item in matches if " ".join(item.nombre.casefold().split()) == name]
+            if len(matches) != 1:
+                return []
+            article = matches[0]
+            weight = weight_in_kg(article.formato_cantidad, article.formato_unidad)
+            format_description = " ".join(filter(None, (
+                f"{article.formato_cantidad:g}" if article.formato_cantidad > 0 else "",
+                article.formato_unidad.strip() if article.formato_cantidad > 0 else "",
+                article.formato.strip(),
+            )))
+            history = session.exec(
+                select(MateriaPrimaPrecio)
+                .where(col(MateriaPrimaPrecio.articulo_id) == article.articulo_id, col(MateriaPrimaPrecio.costo_neto) > 0)
+                .order_by(col(MateriaPrimaPrecio.fecha_precio).desc(), col(MateriaPrimaPrecio.id).desc())
+            )
+            prices: dict[float, CatalogIngredientPrice] = {}
+            saved_prices = [(row.costo_neto, row.fecha_precio) for row in history]
+            if not saved_prices:
+                saved_prices.append((article.pvp_formato, None))
+            for format_price, day in saved_prices:
+                if not isfinite(format_price) or format_price <= 0:
+                    continue
+                if weight:
+                    price = format_price / weight
+                    if isfinite(price) and price > 0:
+                        prices.setdefault(price, CatalogIngredientPrice(price, day, format_price, format_description))
+                else:
+                    prices.setdefault(format_price, CatalogIngredientPrice(None, day, format_price, format_description))
+            return list(prices.values())
 
     def list_customers(self) -> list[Any]:
         with Session(engine) as session:
