@@ -12,7 +12,18 @@ from app.ui.widgets.ingredient_web_prices_dialog import IngredientWebPricesDialo
 
 
 @pytest.mark.parametrize("decision", ["close", "decline", "register"])
-def test_web_prices_show_inside_article_and_require_confirmation_to_register(monkeypatch, decision):
+@pytest.mark.parametrize(
+    "unit, row, initial_amount, entered_amount, expected_price",
+    [
+        ("g", 0, "1,25", None, 1.25),
+        ("g", 1, "3", "1,80", 1.80),
+        ("l", 0, "5", None, 5),
+    ],
+    ids=["equivalent", "offer-without-weight", "article-without-weight"],
+)
+def test_web_prices_show_inside_article_and_require_confirmation_to_register(
+    monkeypatch, decision, unit, row, initial_amount, entered_amount, expected_price,
+):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(IngredientStdService, "providers", lambda self: [])
     monkeypatch.setattr(IngredientStdService, "nutrition", lambda self, article_id: None)
@@ -27,9 +38,9 @@ def test_web_prices_show_inside_article_and_require_confirmation_to_register(mon
         searches.append((product, product_format, get_ident()))
         return WebPriceResult((
             WebPriceOffer(supplier="Proveedor A", format="Bolsa 2 kg", price_eur=5, weight_kg=2,
-                          vat="Incluido", canary_shipping="Consultar", url="https://ejemplo.es/oferta"),
+                          url="https://ejemplo.es/oferta"),
             WebPriceOffer(supplier="Proveedor B", format="Bolsa", price_eur=3, weight_kg=None,
-                          vat=None, canary_shipping=None, url="https://ejemplo.es/bolsa"),
+                          url="https://ejemplo.es/bolsa"),
         ))
 
     def confirm(*args):
@@ -45,15 +56,16 @@ def test_web_prices_show_inside_article_and_require_confirmation_to_register(mon
                 if self.table.rowCount() != 2:
                     return
                 timer.stop()
-                self.table.selectRow(1)
-                unavailable = not self.register_button.isEnabled()
-                self.table.selectRow(0)
+                self.table.selectRow(row)
                 displayed.append((
-                    self.table.item(0, 2).text(), self.table.item(0, 3).text(),
-                    self.table.item(0, 4).text(), self.table.item(0, 5).text(),
-                    self.table.cellWidget(0, 6).text(), self.register_button.isEnabled(), unavailable,
-                    len(writes),
+                    [self.table.horizontalHeaderItem(column).text() for column in range(self.table.columnCount())],
+                    self.table.item(0, 2).text(), self.table.item(0, 3).text(), self.table.item(1, 3).text(),
+                    self.source_link.text(), self.amount_input.text(), self.register_button.isEnabled(), len(writes),
                 ))
+                if entered_amount:
+                    self.amount_input.setText("0")
+                    displayed.append(self.register_button.isEnabled())
+                    self.amount_input.setText(entered_amount)
                 if decision == "close":
                     self.reject()
                 else:
@@ -69,29 +81,32 @@ def test_web_prices_show_inside_article_and_require_confirmation_to_register(mon
     monkeypatch.setattr(QMessageBox, "question", confirm)
     dialog = ingredients_page.IngredientStdArticleDialog("Editar artículo", initial={
         "articulo_id": "private-id", "articulo_descripcion": "Azúcar  glas & cacao",
-        "formato": "Bolsa", "formato_cantidad": 500, "formato_unidad": "g", "pvp_formato": 2.5,
+        "formato": "Bolsa", "formato_cantidad": 500, "formato_unidad": unit, "pvp_formato": 2.5,
     })
     button = next(button for button in dialog.findChildren(QPushButton) if button.text() == "Buscar precios en Internet")
     button.click()
     product, product_format, worker_thread = searches[0]
-    assert (product, product_format) == ("Azúcar glas & cacao", "Bolsa 500 g")
+    assert (product, product_format) == ("Azúcar glas & cacao", f"Bolsa 500 {unit}")
     assert worker_thread != main_thread
-    assert displayed == [(
-        "5,00 €", "2,5000", "Incluido", "Consultar", '<a href="https://ejemplo.es/oferta">Ver oferta</a>',
-        True, True, 0,
-    )]
+    path = "oferta" if row == 0 else "bolsa"
+    assert displayed[0] == (
+        ["Proveedor", "Formato", "Precio", "€/kg"], "5,00 €", "2,5000", "Sin peso",
+        f'<a href="https://ejemplo.es/{path}">Ver oferta seleccionada</a>', initial_amount, True, 0,
+    )
+    if entered_amount:
+        assert displayed[1] is False
     if decision == "register":
         article, price, date = writes[0]
-        assert (article, price, date) == ("private-id", 1.25, dialog.price_date_input.date().toPython())
+        assert (article, price, date) == ("private-id", expected_price, dialog.price_date_input.date().toPython())
         assert len(writes) == 1
-        assert dialog.get_payload()["pvp_formato"] == 1.25
-        assert dialog.price_history_table.item(0, 1).text() == "1.25 €"
+        assert dialog.get_payload()["pvp_formato"] == expected_price
+        assert dialog.price_history_table.item(0, 1).text() == f"{expected_price:g} €"
     else:
         assert not writes
         assert dialog.get_payload()["pvp_formato"] == 2.5
         assert dialog.price_history_table.rowCount() == 0
     if decision != "close":
-        assert "1,25 €" in confirmations[0]
+        assert f"{expected_price:g}".replace(".", ",") + " €" in confirmations[0]
     else:
         assert not confirmations
     dialog.close()

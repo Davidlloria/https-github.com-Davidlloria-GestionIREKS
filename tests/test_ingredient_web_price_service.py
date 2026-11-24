@@ -11,8 +11,6 @@ def test_web_price_search_keeps_only_sourced_offers_and_calculates_price_per_kg(
         "format": "Saco 500 g",
         "price_eur": 3.25,
         "weight_kg": 0.5,
-        "vat": "Incluido",
-        "canary_shipping": None,
         "url": "https://ejemplo.es/saco",
     }
     missing_weight = {**offer, "weight_kg": None, "url": "https://ejemplo.es/bolsa"}
