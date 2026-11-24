@@ -3755,7 +3755,7 @@ class RecipesPage(QWidget):
         self._schedule_autosave()
 
     def _show_escandallo_price_menu(self, position) -> None:
-        if self.recipe_tabs.currentIndex() != 0 or self._is_loading_recipe:
+        if self._is_loading_recipe:
             return
         table = self.escandallo_table
         item = table.itemAt(position)
@@ -3765,18 +3765,20 @@ class RecipesPage(QWidget):
         if source_row is None:
             return
         line = self._line_from_row(source_row)
-        if line.tipo_origen != "ireks":
-            return
-
-        prices = self.recipe_service.list_customer_ireks_prices(line.ingrediente_id, line.codigo_ingrediente)
         menu = QMenu(table)
-        for entry in prices:
-            price = entry.price_per_kg
-            price_text = self._format_number(price) if round(price, 2) == price else str(price).replace(".", ",")
-            action = menu.addAction(f"{price_text} €/kg · {entry.customer_name} · {entry.recipe_name}".replace("&", "&&"))
-            action.setData(price)
-        if not prices:
-            menu.addAction("Sin precios anteriores").setEnabled(False)
+        if (line.tipo_origen or "").strip().lower() == "ireks":
+            prices = self.recipe_service.list_customer_ireks_prices(line.ingrediente_id, line.codigo_ingrediente)
+            for entry in prices:
+                price = entry.price_per_kg
+                price_text = self._format_number(price) if round(price, 2) == price else str(price).replace(".", ",")
+                action = menu.addAction(
+                    f"{price_text} €/kg · {entry.customer_name} · {entry.recipe_name}".replace("&", "&&")
+                )
+                action.setData(price)
+            if not prices:
+                menu.addAction("Sin precios anteriores").setEnabled(False)
+        else:
+            menu.addAction("Disponible solo para productos IREKS").setEnabled(False)
 
         row = item.row()
         action = menu.exec(table.viewport().mapToGlobal(position))

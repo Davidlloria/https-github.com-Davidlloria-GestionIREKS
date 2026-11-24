@@ -3,6 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 import json
 from pathlib import Path
 import pytest
+from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QWidget
 from app.repositories.recipe_repository import CustomerRecipePrice
 from app.ui.widgets.recipes_page import RecipesPage
@@ -100,7 +101,8 @@ def test_main_process_selector_updates_escandallo_rows_and_totals(page, monkeypa
     assert visible_cost() == ("Harina", "2,00 €")
 
 
-def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeypatch):
+@pytest.mark.parametrize("recipe_tab", [0, 1], ids=["ireks", "clientes"])
+def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeypatch, recipe_tab):
     from app.services.recipe_calculation_service import RecipeCalculationService
     from app.ui.widgets import recipes_page
 
@@ -109,6 +111,9 @@ def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeyp
         page.recipe_service, "calculate",
         lambda recipe, lines, **kwargs: RecipeCalculationService().calculate(recipe, lines),
     )
+    page.recipe_tabs.blockSignals(True)
+    page.recipe_tabs.setCurrentIndex(recipe_tab)
+    page.recipe_tabs.blockSignals(False)
     page._render_lines([
         RecetaLinea(receta_id=0, nombre_mostrado="Otro proceso", cantidad_base_g=100, precio_kg_snapshot=1),
         RecetaLinea(receta_id=0, nombre_mostrado="Mezcla", proceso_nombre="Frutas", cantidad_base_g=1000,
@@ -140,11 +145,13 @@ def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeyp
     table = page.escandallo_table
 
     def right_click(row, column):
-        table.customContextMenuRequested.emit(table.visualItemRect(table.item(row, column)).center())
+        viewport = table.viewport()
+        position = table.visualItemRect(table.item(row, column)).center()
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, position, viewport.mapToGlobal(position))
+        QApplication.sendEvent(viewport, event)
 
     right_click(0, page.ESC_COL_INGREDIENTE)
-    right_click(1, page.ESC_COL_EUR_KG)
-    assert not searches and not saves
+    assert not options
     right_click(0, page.ESC_COL_EUR_KG)
     assert searches == [(42, "IREKS-42")]
     assert options == [("2,345 €/kg · Panadería Norte · Pan de frutas", True)]
@@ -152,8 +159,13 @@ def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeyp
     assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "2,35 €"
     assert saves
 
-    prices.clear()
+    searches.clear()
     saves.clear()
+    right_click(1, page.ESC_COL_EUR_KG)
+    assert options[-1] == ("Disponible solo para productos IREKS", False)
+    assert not searches and not saves
+
+    prices.clear()
     right_click(0, page.ESC_COL_EUR_KG)
     assert options[-1] == ("Sin precios anteriores", False)
     assert not saves
