@@ -27,11 +27,13 @@ class RecipeService:
         with Session(engine) as session:
             return self.vm.list_recipes(session, term=term, cliente_id=cliente_id, es_base=es_base)
 
-    def list_customer_ireks_prices(
-        self, ingredient_id: int | None, ingredient_code: str,
+    def list_customer_ingredient_prices(
+        self, origin: str, ingredient_id: int | None, ingredient_code: str, ingredient_name: str,
     ) -> list[CustomerRecipePrice]:
         with Session(engine) as session:
-            return self.vm.recipe_repo.list_customer_ireks_prices(session, ingredient_id, ingredient_code)
+            return self.vm.recipe_repo.list_customer_ingredient_prices(
+                session, origin, ingredient_id, ingredient_code, ingredient_name,
+            )
 
     def list_customers(self) -> list[Any]:
         with Session(engine) as session:

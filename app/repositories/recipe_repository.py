@@ -24,44 +24,60 @@ class CustomerRecipePrice:
 
 
 class RecipeRepository:
-    def list_customer_ireks_prices(
-        self, session: Session, ingredient_id: int | None, ingredient_code: str,
+    def list_customer_ingredient_prices(
+        self, session: Session, origin: str, ingredient_id: int | None, ingredient_code: str, ingredient_name: str,
     ) -> list[CustomerRecipePrice]:
         code = ingredient_code.strip().lower()
-        if not ingredient_id and not code:
+        name = " ".join(ingredient_name.casefold().split())
+        if origin not in {"ireks", "std"}:
             return []
-
-        matching_code = func.lower(func.trim(col(RecetaLinea.codigo_ingrediente))) == code
-        matching_product = matching_code
-        if ingredient_id:
-            stored_id = col(RecetaLinea.ingrediente_id)
-            matching_product = stored_id == ingredient_id
-            if code:
-                missing_id = or_(stored_id.is_(None), stored_id == 0)
-                matching_product = or_(matching_product, matching_code & missing_id)
+        if not code and not (ingredient_id if origin == "ireks" else name):
+            return []
 
         stmt = (
             select(
                 RecetaLinea.precio_kg_snapshot,
+                Cliente.cliente_id,
                 Cliente.cliente_nombre_comercial,
                 Cliente.cliente_nombre_fiscal,
                 Receta.nombre,
+                RecetaLinea.codigo_ingrediente,
+                RecetaLinea.nombre_mostrado,
             )
             .join(Receta, col(Receta.id) == col(RecetaLinea.receta_id))
             .join(Cliente, col(Cliente.cliente_id) == col(Receta.cliente_id))
             .where(
                 col(Receta.es_base).is_(False),
-                col(RecetaLinea.tipo_origen) == "ireks",
+                col(RecetaLinea.tipo_origen) == origin,
                 col(RecetaLinea.tipo_linea) == "ingrediente",
                 col(RecetaLinea.precio_kg_snapshot) > 0,
-                matching_product,
             )
             .order_by(col(Receta.updated_at).desc(), col(Receta.id).desc(), col(RecetaLinea.orden))
         )
-        prices: dict[float, CustomerRecipePrice] = {}
-        for price, commercial_name, legal_name, recipe_name in session.exec(stmt):
-            if price not in prices:
-                prices[price] = CustomerRecipePrice(
+        if origin == "ireks":
+            matching_code = func.lower(func.trim(col(RecetaLinea.codigo_ingrediente))) == code
+            matching_product = matching_code
+            if ingredient_id:
+                stored_id = col(RecetaLinea.ingrediente_id)
+                matching_product = stored_id == ingredient_id
+                if code:
+                    missing_id = or_(stored_id.is_(None), stored_id == 0)
+                    matching_product = or_(matching_product, matching_code & missing_id)
+            stmt = stmt.where(matching_product)
+
+        prices: dict[tuple[float, str], CustomerRecipePrice] = {}
+        for price, customer_id, commercial_name, legal_name, recipe_name, stored_code, stored_name in session.exec(stmt):
+            if origin == "std":
+                stored_code = stored_code.strip().lower()
+                if code and stored_code:
+                    matches = code == stored_code
+                else:
+                    matches = bool(name) and name == " ".join(stored_name.casefold().split())
+                if not matches:
+                    continue
+            key = (price, customer_id if origin == "std" else "")
+            if key not in prices:
+                prices[key] = CustomerRecipePrice(
                     price, commercial_name.strip() or legal_name.strip() or "Cliente sin nombre", recipe_name,
                 )
         return list(prices.values())

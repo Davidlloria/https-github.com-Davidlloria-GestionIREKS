@@ -102,7 +102,8 @@ def test_main_process_selector_updates_escandallo_rows_and_totals(page, monkeypa
 
 
 @pytest.mark.parametrize("recipe_tab", [0, 1], ids=["ireks", "clientes"])
-def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeypatch, recipe_tab):
+@pytest.mark.parametrize("origin, ingredient_id", [("ireks", 42), ("std", 0)])
+def test_escandallo_price_menu_applies_only_the_clicked_ingredient(page, monkeypatch, recipe_tab, origin, ingredient_id):
     from app.services.recipe_calculation_service import RecipeCalculationService
     from app.ui.widgets import recipes_page
 
@@ -114,10 +115,11 @@ def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeyp
     page.recipe_tabs.blockSignals(True)
     page.recipe_tabs.setCurrentIndex(recipe_tab)
     page.recipe_tabs.blockSignals(False)
+    code = "P42" if origin == "ireks" else ""
     page._render_lines([
         RecetaLinea(receta_id=0, nombre_mostrado="Otro proceso", cantidad_base_g=100, precio_kg_snapshot=1),
         RecetaLinea(receta_id=0, nombre_mostrado="Mezcla", proceso_nombre="Frutas", cantidad_base_g=1000,
-                    tipo_origen="ireks", ingrediente_id=42, codigo_ingrediente="IREKS-42"),
+                    tipo_origen=origin, ingrediente_id=ingredient_id, codigo_ingrediente=code),
         RecetaLinea(receta_id=0, nombre_mostrado="Sal", proceso_nombre="Frutas", cantidad_base_g=100),
     ])
     page.editor_tabs.setCurrentIndex(1)
@@ -126,11 +128,11 @@ def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeyp
     searches, saves = [], []
     prices = [CustomerRecipePrice(2.345, "Panadería Norte", "Pan de frutas")]
 
-    def lookup(ingredient_id, code):
-        searches.append((ingredient_id, code))
+    def lookup(origin, ingredient_id, code, name):
+        searches.append((origin, ingredient_id, code, name))
         return prices
 
-    monkeypatch.setattr(page.recipe_service, "list_customer_ireks_prices", lookup)
+    monkeypatch.setattr(page.recipe_service, "list_customer_ingredient_prices", lookup)
     monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
 
     options = []
@@ -153,18 +155,13 @@ def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeyp
     right_click(0, page.ESC_COL_INGREDIENTE)
     assert not options
     right_click(0, page.ESC_COL_EUR_KG)
-    assert searches == [(42, "IREKS-42")]
+    assert searches == [(origin, ingredient_id, code, "Mezcla")]
     assert options == [("2,345 €/kg · Panadería Norte · Pan de frutas", True)]
     assert [row.precio_kg_snapshot for row in page._build_lines()] == [1, 2.345, 0]
     assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "2,35 €"
     assert saves
 
-    searches.clear()
     saves.clear()
-    right_click(1, page.ESC_COL_EUR_KG)
-    assert options[-1] == ("Disponible solo para productos IREKS", False)
-    assert not searches and not saves
-
     prices.clear()
     right_click(0, page.ESC_COL_EUR_KG)
     assert options[-1] == ("Sin precios anteriores", False)

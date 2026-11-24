@@ -32,6 +32,11 @@ def test_customer_ireks_prices_use_saved_base_prices_and_product_identity(monkey
             line(1, 3.75, ingrediente_id=None, codigo_ingrediente=" p42 "),
             line(2, 9, ingrediente_id=99),
             line(2, 8, tipo_origen="std"),
+            line(1, 8, tipo_origen="std", ingrediente_id=0, codigo_ingrediente=" p42 "),
+            line(1, 8, tipo_origen="std", ingrediente_id=0),
+            line(2, 13, tipo_origen="std", ingrediente_id=0, codigo_ingrediente="P99", nombre_mostrado="AZÚCAR GLAS"),
+            line(1, 3.25, tipo_origen="std", ingrediente_id=0, codigo_ingrediente="", nombre_mostrado=" Azúcar  glas "),
+            line(2, 20, tipo_origen="std", ingrediente_id=0, codigo_ingrediente="", nombre_mostrado="Otro azúcar"),
             line(2, 7, tipo_linea="proceso"),
             line(2, 0),
             line(3, 10),
@@ -40,10 +45,18 @@ def test_customer_ireks_prices_use_saved_base_prices_and_product_identity(monkey
         session.commit()
 
     service = recipe_service.RecipeService()
-    assert service.list_customer_ireks_prices(42, "P42") == [
+    assert service.list_customer_ingredient_prices("ireks", 42, "P42", "") == [
         CustomerRecipePrice(4.125, "Panadería Sur", "Pan nuevo"),
         CustomerRecipePrice(3.75, "Panadería Norte", "Pan antiguo"),
     ]
-    assert service.list_customer_ireks_prices(123, "OTRO") == []
-    assert service.list_customer_ireks_prices(None, "") == []
+    assert service.list_customer_ingredient_prices("std", 0, "P42", "AZÚCAR GLAS") == [
+        CustomerRecipePrice(8, "Panadería Sur", "Pan nuevo"),
+        CustomerRecipePrice(8, "Panadería Norte", "Pan antiguo"),
+        CustomerRecipePrice(3.25, "Panadería Norte", "Pan antiguo"),
+    ]
+    assert service.list_customer_ingredient_prices("std", 0, "", " Otro azúcar ") == [
+        CustomerRecipePrice(20, "Panadería Sur", "Pan nuevo"),
+    ]
+    assert service.list_customer_ingredient_prices("ireks", 123, "OTRO", "") == []
+    assert service.list_customer_ingredient_prices("std", 0, "", "") == []
     db_engine.dispose()
