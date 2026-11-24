@@ -3,7 +3,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 import json
 from pathlib import Path
 import pytest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QWidget
+from app.repositories.recipe_repository import CustomerRecipePrice
 from app.ui.widgets.recipes_page import RecipesPage
 from app.models import RecetaLinea
 from app.viewmodels import IngredientChoice
@@ -53,7 +54,7 @@ def test_escandallo_price_survives_refresh_and_save(page, monkeypatch, source_ro
         RecetaLinea(receta_id=0, orden=1, nombre_mostrado="Harina de trigo Media Fuerza", es_harina=True, cantidad_base_g=1000),
         RecetaLinea(receta_id=0, orden=2, nombre_mostrado="Otra harina", es_harina=True, cantidad_base_g=500),
     ])
-    page.escandallo_process_combo.setCurrentText("Masa final")
+    page.active_process_combo.setCurrentText("Masa final")
     saves = []
     monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
     page.escandallo_table.item(source_row, page.ESC_COL_EUR_KG).setText("1,25")
@@ -74,6 +75,89 @@ def test_escandallo_price_survives_refresh_and_save(page, monkeypatch, source_ro
         assert page.escandallo_table.item(source_row, page.ESC_COL_EUR_KG).text() == "1,25 €"
     finally:
         engine.dispose()
+
+
+def test_main_process_selector_updates_escandallo_rows_and_totals(page, monkeypatch):
+    monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    page._render_lines([
+        RecetaLinea(receta_id=0, nombre_mostrado="Harina", cantidad_base_g=1000, precio_kg_snapshot=2),
+        RecetaLinea(receta_id=0, nombre_mostrado="Pasas", proceso_nombre="Frutas", cantidad_base_g=500,
+                    precio_kg_snapshot=4.5),
+    ])
+    page.editor_tabs.setCurrentIndex(1)
+    page.show()
+    assert page.active_process_combo.isVisible() and page.active_process_combo.isEnabled()
+    assert not hasattr(page, "escandallo_process_combo")
+
+    def visible_cost():
+        return (
+            page.escandallo_table.item(0, page.ESC_COL_INGREDIENTE).text(),
+            page.escandallo_totals_table.item(0, page.ESC_COL_EUR_LINEA + page.ESC_TOTALS_OFFSET).text(),
+        )
+
+    assert visible_cost() == ("Pasas", "2,25 €")
+    page.active_process_combo.setCurrentText("Masa final")
+    assert visible_cost() == ("Harina", "2,00 €")
+
+
+def test_escandallo_price_menu_applies_only_the_clicked_ireks_line(page, monkeypatch):
+    from app.services.recipe_calculation_service import RecipeCalculationService
+    from app.ui.widgets import recipes_page
+
+    monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    monkeypatch.setattr(
+        page.recipe_service, "calculate",
+        lambda recipe, lines, **kwargs: RecipeCalculationService().calculate(recipe, lines),
+    )
+    page._render_lines([
+        RecetaLinea(receta_id=0, nombre_mostrado="Otro proceso", cantidad_base_g=100, precio_kg_snapshot=1),
+        RecetaLinea(receta_id=0, nombre_mostrado="Mezcla", proceso_nombre="Frutas", cantidad_base_g=1000,
+                    tipo_origen="ireks", ingrediente_id=42, codigo_ingrediente="IREKS-42"),
+        RecetaLinea(receta_id=0, nombre_mostrado="Sal", proceso_nombre="Frutas", cantidad_base_g=100),
+    ])
+    page.editor_tabs.setCurrentIndex(1)
+    page.show()
+    QApplication.processEvents()
+    searches, saves = [], []
+    prices = [CustomerRecipePrice(2.345, "Panadería Norte", "Pan de frutas")]
+
+    def lookup(ingredient_id, code):
+        searches.append((ingredient_id, code))
+        return prices
+
+    monkeypatch.setattr(page.recipe_service, "list_customer_ireks_prices", lookup)
+    monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
+
+    options = []
+
+    class TestMenu(QMenu):
+        def exec(self, _position):
+            action, = self.actions()
+            options.append((action.text(), action.isEnabled()))
+            return action if action.isEnabled() else None
+
+    monkeypatch.setattr(recipes_page, "QMenu", TestMenu)
+    table = page.escandallo_table
+
+    def right_click(row, column):
+        table.customContextMenuRequested.emit(table.visualItemRect(table.item(row, column)).center())
+
+    right_click(0, page.ESC_COL_INGREDIENTE)
+    right_click(1, page.ESC_COL_EUR_KG)
+    assert not searches and not saves
+    right_click(0, page.ESC_COL_EUR_KG)
+    assert searches == [(42, "IREKS-42")]
+    assert options == [("2,345 €/kg · Panadería Norte · Pan de frutas", True)]
+    assert [row.precio_kg_snapshot for row in page._build_lines()] == [1, 2.345, 0]
+    assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "2,35 €"
+    assert saves
+
+    prices.clear()
+    saves.clear()
+    right_click(0, page.ESC_COL_EUR_KG)
+    assert options[-1] == ("Sin precios anteriores", False)
+    assert not saves
+    assert page._line_from_row(1).precio_kg_snapshot == 2.345
 
 
 def test_empty_process_survives_build_and_ingredient_insertion(page):

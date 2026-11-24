@@ -1971,17 +1971,6 @@ class RecipesPage(QWidget):
         escandallo_layout.setContentsMargins(0, 0, 0, 0)
         escandallo_layout.setSpacing(4)
 
-        escandallo_filter_row = QHBoxLayout()
-        escandallo_filter_row.setContentsMargins(0, 0, 0, 4)
-        escandallo_filter_row.addWidget(QLabel("Escandallo del proceso"))
-        self.escandallo_process_combo = QComboBox()
-        self.escandallo_process_combo.setMinimumWidth(180)
-        self.escandallo_process_combo.addItems(self.recipe_process_names)
-        self.escandallo_process_combo.currentTextChanged.connect(self._on_escandallo_process_changed)
-        escandallo_filter_row.addWidget(self.escandallo_process_combo)
-        escandallo_filter_row.addStretch(1)
-        escandallo_layout.addLayout(escandallo_filter_row)
-
         escandallo_group = QGroupBox()
         escandallo_group.setObjectName("escandalloGroup")
         escandallo_group_layout = QVBoxLayout(escandallo_group)
@@ -2007,6 +1996,8 @@ class RecipesPage(QWidget):
             self.escandallo_table.setColumnWidth(column, width)
         self.escandallo_table.setColumnHidden(self.ESC_COL_PCT, True)
         self.escandallo_table.itemChanged.connect(self._on_escandallo_item_changed)
+        self.escandallo_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.escandallo_table.customContextMenuRequested.connect(self._show_escandallo_price_menu)
         escandallo_header.sectionResized.connect(lambda *_args: self._refresh_escandallo_table())
         escandallo_header.geometriesChanged.connect(self._refresh_escandallo_table)
         escandallo_group_layout.addWidget(self.escandallo_table, 1)
@@ -2824,11 +2815,6 @@ class RecipesPage(QWidget):
     def _current_active_process(self) -> str:
         return _normalize_process_name(self.active_process_combo.currentText() if hasattr(self, "active_process_combo") else "")
 
-    def _current_escandallo_process(self) -> str:
-        if hasattr(self, "escandallo_process_combo"):
-            return _normalize_process_name(self.escandallo_process_combo.currentText())
-        return self._current_active_process()
-
     def _refresh_process_controls(self, process_names: list[str] | None = None, preserve_active: bool = True) -> None:
         if process_names is None:
             process_names = self.recipe_process_names
@@ -2843,20 +2829,10 @@ class RecipesPage(QWidget):
         idx = self.active_process_combo.findText(current)
         self.active_process_combo.setCurrentIndex(idx if idx >= 0 else 0)
         self.active_process_combo.blockSignals(False)
-        if hasattr(self, "escandallo_process_combo"):
-            escandallo_current = self._current_escandallo_process() if preserve_active else "Masa final"
-            self.escandallo_process_combo.blockSignals(True)
-            self.escandallo_process_combo.clear()
-            self.escandallo_process_combo.addItems(self.recipe_process_names)
-            escandallo_idx = self.escandallo_process_combo.findText(escandallo_current)
-            self.escandallo_process_combo.setCurrentIndex(escandallo_idx if escandallo_idx >= 0 else 0)
-            self.escandallo_process_combo.blockSignals(False)
         self._apply_process_filter()
 
     def _on_active_process_changed(self) -> None:
         self._apply_process_filter()
-
-    def _on_escandallo_process_changed(self) -> None:
         self._refresh_escandallo_table()
 
     def _apply_process_filter(self) -> None:
@@ -3641,7 +3617,8 @@ class RecipesPage(QWidget):
         table = self.escandallo_table
         table.blockSignals(True)
         recipe_lines = self._build_lines()
-        cost_sheet = self.recipe_service.build_process_cost_sheet(recipe_lines, self._current_escandallo_process())
+        active_process = self._current_active_process()
+        cost_sheet = self.recipe_service.build_process_cost_sheet(recipe_lines, active_process)
         rows = [(max(int(line.orden or 1) - 1, 0), line) for line in cost_sheet]
         table.setRowCount(len(rows))
         total_qty_g = 0.0
@@ -3691,8 +3668,8 @@ class RecipesPage(QWidget):
             total_cost += cost
         process_names = {_normalize_process_name(line.proceso_nombre) for line in recipe_lines}
         primary = self.recipe_elaboracion_data.get("recipe_primary_process", "Masa final")
-        final_process = primary if primary in process_names else self._current_escandallo_process()
-        if final_process == self._current_escandallo_process():
+        final_process = primary if primary in process_names else active_process
+        if final_process == active_process:
             final_mass_g = total_qty_g
         else:
             final_mass_g = sum(
@@ -3767,7 +3744,7 @@ class RecipesPage(QWidget):
         self.peso_spin.setValue(peso_pieza)
         peso_pieza_text = self._format_number(peso_pieza, 2) if peso_pieza > 0 else ""
         self.recipe_escandallo_data["peso_pieza"] = peso_pieza_text
-        self.recipe_escandallo_data[f"proceso::{self._current_escandallo_process()}::peso_pieza"] = peso_pieza_text
+        self.recipe_escandallo_data[f"proceso::{self._current_active_process()}::peso_pieza"] = peso_pieza_text
         self._refresh_escandallo_table()
         self._schedule_autosave()
 
@@ -3777,15 +3754,46 @@ class RecipesPage(QWidget):
         self._refresh_escandallo_table()
         self._schedule_autosave()
 
+    def _show_escandallo_price_menu(self, position) -> None:
+        if self.recipe_tabs.currentIndex() != 0 or self._is_loading_recipe:
+            return
+        table = self.escandallo_table
+        item = table.itemAt(position)
+        if item is None or item.column() != self.ESC_COL_EUR_KG or not (item.flags() & Qt.ItemFlag.ItemIsEditable):
+            return
+        source_row = item.data(Qt.ItemDataRole.UserRole)
+        if source_row is None:
+            return
+        line = self._line_from_row(source_row)
+        if line.tipo_origen != "ireks":
+            return
+
+        prices = self.recipe_service.list_customer_ireks_prices(line.ingrediente_id, line.codigo_ingrediente)
+        menu = QMenu(table)
+        for entry in prices:
+            price = entry.price_per_kg
+            price_text = self._format_number(price) if round(price, 2) == price else str(price).replace(".", ",")
+            action = menu.addAction(f"{price_text} €/kg · {entry.customer_name} · {entry.recipe_name}".replace("&", "&&"))
+            action.setData(price)
+        if not prices:
+            menu.addAction("Sin precios anteriores").setEnabled(False)
+
+        row = item.row()
+        action = menu.exec(table.viewport().mapToGlobal(position))
+        if action is not None and action.isEnabled() and table.item(row, self.ESC_COL_EUR_KG) is item:
+            self._apply_escandallo_price(source_row, action.data())
+        menu.deleteLater()
+
     def _on_escandallo_item_changed(self, item: QTableWidgetItem) -> None:
         if item.column() != self.ESC_COL_EUR_KG or self._is_loading_recipe:
             return
-        source_row_data = item.data(Qt.ItemDataRole.UserRole)
-        source_row = int(source_row_data) if source_row_data is not None else -1
-        if source_row < 0:
+        source_row = item.data(Qt.ItemDataRole.UserRole)
+        if source_row is None:
             return
+        self._apply_escandallo_price(source_row, self._parse_decimal(item.text()))
+
+    def _apply_escandallo_price(self, source_row: int, price: float) -> None:
         line = self._line_from_row(source_row)
-        price = self._parse_decimal(item.text())
         line.precio_kg_snapshot = price
         ingredient_item = self.lines_table.item(source_row, self.COL_INGREDIENTE)
         if ingredient_item is not None:
@@ -3810,7 +3818,7 @@ class RecipesPage(QWidget):
         return peso_pieza if peso_pieza > 0 else fallback
 
     def _technical_escandallo_value(self, key: str) -> str:
-        process_key = f"proceso::{self._current_escandallo_process()}::{key}"
+        process_key = f"proceso::{self._current_active_process()}::{key}"
         return self.recipe_escandallo_data.get(process_key) or self.recipe_escandallo_data.get(key, "")
 
     def _on_line_item_changed(self, item: QTableWidgetItem) -> None:

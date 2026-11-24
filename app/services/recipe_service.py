@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from app.core.database import engine
 from app.models import IngredienteIreks, IngredienteStd, MateriaPrimaPrecio, MateriaPrimaValorNutricional, Receta, RecetaLinea
-from app.repositories.recipe_repository import RecipeAggregate
+from app.repositories.recipe_repository import CustomerRecipePrice, RecipeAggregate
 from app.services.customer_product_promotion_service import CustomerProductPromotionService
 from app.services.recipe_calculation_service import CalculationResult
 from app.services.recipe_scaling_service import ScaleMode, ScalingResult
@@ -26,6 +26,12 @@ class RecipeService:
     def list_recipes(self, term: str = "", cliente_id: str | None = None, es_base: bool | None = None) -> list[Receta]:
         with Session(engine) as session:
             return self.vm.list_recipes(session, term=term, cliente_id=cliente_id, es_base=es_base)
+
+    def list_customer_ireks_prices(
+        self, ingredient_id: int | None, ingredient_code: str,
+    ) -> list[CustomerRecipePrice]:
+        with Session(engine) as session:
+            return self.vm.recipe_repo.list_customer_ireks_prices(session, ingredient_id, ingredient_code)
 
     def list_customers(self) -> list[Any]:
         with Session(engine) as session:

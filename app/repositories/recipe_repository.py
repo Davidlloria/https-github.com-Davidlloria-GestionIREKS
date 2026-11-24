@@ -4,10 +4,10 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 from sqlmodel import Session, col, delete, or_, select
 
-from app.models import Receta, RecetaLinea, RecetaVersion
+from app.models import Cliente, Receta, RecetaLinea, RecetaVersion
 
 
 @dataclass
@@ -16,7 +16,56 @@ class RecipeAggregate:
     lineas: list[RecetaLinea]
 
 
+@dataclass(frozen=True)
+class CustomerRecipePrice:
+    price_per_kg: float
+    customer_name: str
+    recipe_name: str
+
+
 class RecipeRepository:
+    def list_customer_ireks_prices(
+        self, session: Session, ingredient_id: int | None, ingredient_code: str,
+    ) -> list[CustomerRecipePrice]:
+        code = ingredient_code.strip().lower()
+        if not ingredient_id and not code:
+            return []
+
+        matching_code = func.lower(func.trim(col(RecetaLinea.codigo_ingrediente))) == code
+        matching_product = matching_code
+        if ingredient_id:
+            stored_id = col(RecetaLinea.ingrediente_id)
+            matching_product = stored_id == ingredient_id
+            if code:
+                missing_id = or_(stored_id.is_(None), stored_id == 0)
+                matching_product = or_(matching_product, matching_code & missing_id)
+
+        stmt = (
+            select(
+                RecetaLinea.precio_kg_snapshot,
+                Cliente.cliente_nombre_comercial,
+                Cliente.cliente_nombre_fiscal,
+                Receta.nombre,
+            )
+            .join(Receta, col(Receta.id) == col(RecetaLinea.receta_id))
+            .join(Cliente, col(Cliente.cliente_id) == col(Receta.cliente_id))
+            .where(
+                col(Receta.es_base).is_(False),
+                col(RecetaLinea.tipo_origen) == "ireks",
+                col(RecetaLinea.tipo_linea) == "ingrediente",
+                col(RecetaLinea.precio_kg_snapshot) > 0,
+                matching_product,
+            )
+            .order_by(col(Receta.updated_at).desc(), col(Receta.id).desc(), col(RecetaLinea.orden))
+        )
+        prices: dict[float, CustomerRecipePrice] = {}
+        for price, commercial_name, legal_name, recipe_name in session.exec(stmt):
+            if price not in prices:
+                prices[price] = CustomerRecipePrice(
+                    price, commercial_name.strip() or legal_name.strip() or "Cliente sin nombre", recipe_name,
+                )
+        return list(prices.values())
+
     def list(
         self,
         session: Session,

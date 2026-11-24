@@ -107,7 +107,7 @@ def test_process_line_uses_visible_scaled_quantity_as_source_quantity() -> None:
 
 def test_technical_escandallo_value_prefers_the_filtered_process_value() -> None:
     page = RecipesPage.__new__(RecipesPage)
-    page.escandallo_process_combo = SimpleNamespace(currentText=lambda: "Primera Masa")
+    page.active_process_combo = SimpleNamespace(currentText=lambda: "Primera Masa")
     page.recipe_escandallo_data = {
         "costes_fijos": "2,00",
         "proceso::Primera Masa::costes_fijos": "3,50",
