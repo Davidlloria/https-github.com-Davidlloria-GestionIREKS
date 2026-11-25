@@ -74,6 +74,12 @@ class WarehouseManualMoveFlowService:
         if clean_mode not in {"in", "out"}:
             return WarehouseManualMoveFlowResult(status="invalid_payload", message="Modo de movimiento no valido.")
 
+        # Editing keeps the movement's original warehouse. New entries and
+        # withdrawals use the distributor ID for both validation and storage.
+        clean_almacen_id = (
+            existing.almacen_id if existing is not None
+            else self.movement_service.manual_move_warehouse_id(clean_almacen_id)
+        )
         quantity_signed = cantidad_abs if clean_mode == "in" else -cantidad_abs
         stock = 0.0
         if clean_mode == "out":

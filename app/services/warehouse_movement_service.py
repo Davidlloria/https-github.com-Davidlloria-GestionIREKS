@@ -100,11 +100,25 @@ class WarehouseMovementService:
             total += float(getattr(row, "cantidad", 0.0) or 0.0)
         return total
 
+    def manual_move_warehouse_id(self, almacen_id: str) -> str:
+        if not almacen_id:
+            return almacen_id
+        with Session(engine) as session:
+            aliases = warehouse_filter_ids(session, almacen_id)
+        return next(iter(aliases - {almacen_id}), almacen_id)
+
     def article_options(self, almacen_id: str = "") -> list[tuple[str, str, str]]:
         with Session(engine) as session:
             stmt = select(IngredienteIreks)
             if almacen_id:
-                stmt = stmt.where(IngredienteIreks.almacen_id == almacen_id)
+                warehouse_ids = warehouse_filter_ids(session, almacen_id)
+                moved_articles = select(AlmacenMovimiento.articulo_id).where(
+                    _col(AlmacenMovimiento.almacen_id).in_(warehouse_ids)
+                )
+                stmt = stmt.where(
+                    _col(IngredienteIreks.almacen_id).in_(warehouse_ids)
+                    | _col(IngredienteIreks.articulo_id).in_(moved_articles)
+                )
             items = list(
                 session.exec(
                     stmt.order_by(IngredienteIreks.articulo_referencia_corta, IngredienteIreks.articulo_descripcion)
