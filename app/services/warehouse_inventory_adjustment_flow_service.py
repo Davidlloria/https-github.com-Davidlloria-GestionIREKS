@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Iterable
 
@@ -22,6 +22,8 @@ class WarehouseInventoryAdjustmentFlowResult:
     applied_count: int = 0
     contador: str = ""
     aprobador: str = ""
+    selected_warehouse_id: str = ""
+    adjustment_warehouse_id: str = ""
 
 
 class WarehouseInventoryAdjustmentFlowService:
@@ -47,12 +49,18 @@ class WarehouseInventoryAdjustmentFlowService:
         almacen_id: str,
         today: date | None = None,
     ) -> WarehouseInventoryAdjustmentFlowResult:
+        selected_id = str(almacen_id or "").strip()
+        target_id = self.inventory_service.adjustment_warehouse_id(selected_id)
         prepared = self.preparation_service.prepare_adjustments(
             self.build_row_inputs(rows),
-            almacen_id=almacen_id,
+            almacen_id=target_id,
             today=today,
         )
-        return self._from_preparation(prepared)
+        return replace(
+            self._from_preparation(prepared),
+            selected_warehouse_id=selected_id,
+            adjustment_warehouse_id=target_id,
+        )
 
     def apply_adjustments(
         self,
@@ -65,12 +73,17 @@ class WarehouseInventoryAdjustmentFlowService:
         validation = self.validate_application(preparation, contador=contador, aprobador=aprobador)
         if validation.status != "ready":
             return validation
+        if str(almacen_id or "").strip() != validation.selected_warehouse_id:
+            return WarehouseInventoryAdjustmentFlowResult(
+                status="error",
+                message="El almacén seleccionado ha cambiado. Vuelve a preparar los ajustes.",
+            )
         clean_contador = validation.contador
         clean_aprobador = validation.aprobador
         try:
             applied = self.inventory_service.apply_adjustments(
                 pending=list(preparation.pending),
-                almacen_id=str(almacen_id or "").strip(),
+                almacen_id=validation.adjustment_warehouse_id,
                 contador=clean_contador,
                 aprobador=clean_aprobador,
             )
@@ -119,15 +132,7 @@ class WarehouseInventoryAdjustmentFlowService:
                 inventory_code=preparation.inventory_code,
                 prepared_count=preparation.prepared_count,
             )
-        return WarehouseInventoryAdjustmentFlowResult(
-            status="ready",
-            message=preparation.message,
-            pending=list(preparation.pending),
-            inventory_code=preparation.inventory_code,
-            prepared_count=preparation.prepared_count,
-            contador=clean_contador,
-            aprobador=clean_aprobador,
-        )
+        return replace(preparation, contador=clean_contador, aprobador=clean_aprobador)
 
     @staticmethod
     def _from_preparation(prepared: WarehouseInventoryAdjustmentPreparationResult) -> WarehouseInventoryAdjustmentFlowResult:

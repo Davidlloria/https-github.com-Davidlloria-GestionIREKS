@@ -6,14 +6,16 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication
-from sqlmodel import Session, SQLModel, create_engine
+from PySide6.QtWidgets import QApplication, QMessageBox
+from sqlmodel import Session, SQLModel, create_engine, select
 from sqlalchemy.pool import StaticPool
 
-from app.models import AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, Pedido, PedidoItem
+from app.models import AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, InventarioCabecera, InventarioDetalle, Pedido, PedidoItem
 from app.services import monthly_orders_service, warehouse_movement_service
 from app.services import warehouse_inventory_service as inventory_module
 from app.services.warehouse_inventory_service import WarehouseInventoryService, compute_current_stock_rows
+from app.services.warehouse_inventory_adjustment_flow_service import WarehouseInventoryAdjustmentFlowService
+from app.services.warehouse_history_flow_service import WarehouseHistoryFlowService
 from app.ui.widgets.warehouse_page import InventariosTab, StockTab, WarehouseSettingsService
 
 
@@ -147,6 +149,60 @@ def test_stock_tab_filters_igsa_using_all_its_movements(inventory, monkeypatch):
         assert tab.table.rowCount() == 0
         tab.set_almacen_filter("")
         assert tab.table.rowCount() == 2
+    finally:
+        tab.close()
+        tab.deleteLater()
+        app.processEvents()
+
+def test_inventory_adjustment_uses_distributor_for_all_saved_rows(inventory):
+    service, engine = inventory
+    flow = WarehouseInventoryAdjustmentFlowService(inventory_service=service)
+    prepared = flow.prepare_adjustments([
+        {"articulo_id": "product", "articulo_lote": "LOT", "articulo_caducidad_iso": "2027-01-01",
+         "teorico_text": "519", "conteo_text": "522", "peso": 2},
+    ], almacen_id="client-igsa")
+    assert prepared.status == "ready"
+    assert prepared.pending[0]["mov"].almacen_id == "legacy-igsa"
+    assert flow.apply_adjustments(prepared, almacen_id="other", contador="A", aprobador="B").status == "error"
+    with Session(engine) as session:
+        assert list(session.exec(select(InventarioCabecera))) == []
+
+    result = flow.apply_adjustments(prepared, almacen_id="client-igsa", contador="A", aprobador="B")
+    assert (result.status, result.applied_count) == ("success", 1)
+    with Session(engine) as session:
+        header = session.exec(select(InventarioCabecera)).one()
+        detail = session.exec(select(InventarioDetalle)).one()
+        move = session.exec(select(AlmacenMovimiento).where(
+            AlmacenMovimiento.pedido_numero == header.inventario_id,
+        )).one()
+        assert header.almacen_id == detail.almacen_id == move.almacen_id == "legacy-igsa"
+        assert detail.diferencia_uds == move.cantidad == 3
+        assert detail.inventario_id == header.inventario_id
+    history = WarehouseHistoryFlowService(inventory_service=service).load_history("client-igsa")
+    assert history.selected_id == header.inventario_id
+    assert [row.inventario_id for row in history.export_payload.headers] == [header.inventario_id]
+    assert service.history_payload("client-igsa").total == 0
+
+
+def test_switching_warehouse_discards_prepared_inventory_adjustment(inventory, monkeypatch):
+    _, engine = inventory
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: pytest.fail("No debe pedir aprobación tras cambiar de almacén"))
+    app = QApplication.instance() or QApplication([])
+    tab = InventariosTab()
+    try:
+        tab.set_almacen_filter("client-igsa")
+        tab.table.item(0, 5).setText("521")
+        tab._prepare_adjustments()
+        assert tab._adjustment_flow_result.status == "ready"
+        assert tab.pending_label.text() == "Pendientes: 1"
+        tab.set_almacen_filter("other")
+        tab.set_almacen_filter("client-igsa")
+        assert tab._adjustment_flow_result.status == "idle"
+        assert tab.pending_label.text() == tab.view.pending_label
+        tab._apply_adjustments()
+        with Session(engine) as session:
+            assert list(session.exec(select(InventarioCabecera))) == []
     finally:
         tab.close()
         tab.deleteLater()

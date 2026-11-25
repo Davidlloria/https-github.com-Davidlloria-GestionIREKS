@@ -44,7 +44,8 @@ class _FakeInventoryService:
         self._details = details or []
         self._items = items or []
 
-    def history(self, almacen_id: str):
+    def history(self, almacen_id: str, *, match_warehouse_aliases: bool):
+        assert match_warehouse_aliases
         assert almacen_id == "warehouse-1"
         return self._headers
 
@@ -52,7 +53,8 @@ class _FakeInventoryService:
         assert inventario_id == "inv-1"
         return type("Payload", (), {"details": self._details, "items": self._items})()
 
-    def export_payload(self, *, almacen_id: str = "", selected_id: str = ""):
+    def export_payload(self, *, almacen_id: str = "", selected_id: str = "", match_warehouse_aliases: bool):
+        assert match_warehouse_aliases
         assert almacen_id == "warehouse-1"
         assert selected_id in {"", "inv-1"}
         return type("Payload", (), {"headers": self._headers, "details": self._details, "items": self._items})()

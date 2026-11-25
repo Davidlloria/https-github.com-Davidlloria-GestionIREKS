@@ -3,9 +3,23 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+import pytest
+from sqlmodel import SQLModel, create_engine
+
+from app.services import warehouse_inventory_service
+
 from app.services.warehouse_inventory_adjustment_flow_service import (
     WarehouseInventoryAdjustmentFlowService,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_inventory_engine(monkeypatch):
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr(warehouse_inventory_service, "engine", engine)
+    yield
+    engine.dispose()
 
 
 class _FakeWarehouseInventoryService:
@@ -13,6 +27,9 @@ class _FakeWarehouseInventoryService:
         self.applied = applied
         self.error = error
         self.calls: list[dict[str, Any]] = []
+
+    def adjustment_warehouse_id(self, almacen_id: str) -> str:
+        return almacen_id
 
     def apply_adjustments(self, *, pending: list[dict[str, Any]], almacen_id: str, contador: str, aprobador: str) -> int:
         self.calls.append(

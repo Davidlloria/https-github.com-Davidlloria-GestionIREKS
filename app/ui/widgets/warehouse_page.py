@@ -2446,7 +2446,11 @@ class InventariosTab(QWidget):
         layout.addWidget(self.inner_tabs, 1)
 
     def set_almacen_filter(self, almacen_id: str) -> None:
-        self._almacen_id = str(almacen_id or "").strip()
+        selected_id = str(almacen_id or "").strip()
+        if selected_id != self._almacen_id:
+            self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
+            self.pending_label.setText(self.view.pending_label)
+        self._almacen_id = selected_id
         self.reload()
 
     def reload(self) -> None:

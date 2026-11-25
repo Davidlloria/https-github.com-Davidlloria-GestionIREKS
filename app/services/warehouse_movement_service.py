@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.core.database import engine
 from app.models import AlmacenMovimiento, Fabricante, Familia, IngredienteIreks, Subfamilia
 from app.schemas.warehouse import WarehouseManualMovementCreate, WarehouseMovementRead
-from app.services.warehouse_scope import warehouse_filter_ids
+from app.services.warehouse_scope import warehouse_filter_ids, warehouse_write_id
 
 
 def _col(expr: object) -> Any:
@@ -104,8 +104,7 @@ class WarehouseMovementService:
         if not almacen_id:
             return almacen_id
         with Session(engine) as session:
-            aliases = warehouse_filter_ids(session, almacen_id)
-        return next(iter(aliases - {almacen_id}), almacen_id)
+            return warehouse_write_id(session, almacen_id)
 
     def article_options(self, almacen_id: str = "") -> list[tuple[str, str, str]]:
         with Session(engine) as session:

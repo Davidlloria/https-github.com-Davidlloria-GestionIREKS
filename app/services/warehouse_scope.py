@@ -33,3 +33,9 @@ def warehouse_filter_ids(session: Session, almacen_id: str) -> set[str]:
     if len(matches) == 1:
         warehouse_ids.update(matches)
     return warehouse_ids
+
+
+def warehouse_write_id(session: Session, almacen_id: str) -> str:
+    """Prefer the linked distributor for newly recorded warehouse movements."""
+    aliases = warehouse_filter_ids(session, almacen_id)
+    return next(iter(aliases - {almacen_id}), almacen_id)

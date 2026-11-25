@@ -22,7 +22,7 @@ from app.schemas.warehouse import (
     WarehouseStockListResponse,
     WarehouseStockRead,
 )
-from app.services.warehouse_scope import warehouse_filter_ids
+from app.services.warehouse_scope import warehouse_filter_ids, warehouse_write_id
 
 
 def _col(expr: object) -> Any:
@@ -148,6 +148,12 @@ class WarehouseInventoryService:
             offset=offset,
         )
 
+    def adjustment_warehouse_id(self, almacen_id: str) -> str:
+        if not almacen_id:
+            return almacen_id
+        with Session(engine) as session:
+            return warehouse_write_id(session, almacen_id)
+
     def apply_adjustments(self, *, pending: list[dict[str, Any]], almacen_id: str, contador: str, aprobador: str) -> int:
         return self._persist_adjustments(pending=pending, almacen_id=almacen_id, contador=contador, aprobador=aprobador).lineas
 
@@ -221,6 +227,8 @@ class WarehouseInventoryService:
                     continue
                 mov.pedido_numero = inv_id
                 mov.pedido_albaran_numero = f"INV-AJUSTE|CONT:{clean_contador}|APROB:{clean_aprobador}"
+                if mov.almacen_id != clean_almacen_id:
+                    raise ValueError("El almacén del movimiento no coincide con el del inventario.")
                 session.add(mov)
                 if abs(float(getattr(mov, "cantidad", 0.0) or 0.0)) > 0.0001:
                     total_ajustes += 1
@@ -253,11 +261,13 @@ class WarehouseInventoryService:
             session.refresh(header)
             return InventoryHeaderRead.from_entity(header)
 
-    def history(self, almacen_id: str = "", limit: int = 50, offset: int = 0) -> list[InventarioCabecera]:
+    def history(self, almacen_id: str = "", limit: int = 50, offset: int = 0, *,
+                match_warehouse_aliases: bool = False) -> list[InventarioCabecera]:
         with Session(engine) as session:
             stmt = select(InventarioCabecera)
             if almacen_id:
-                stmt = stmt.where(InventarioCabecera.almacen_id == almacen_id)
+                ids = warehouse_filter_ids(session, almacen_id) if match_warehouse_aliases else {almacen_id}
+                stmt = stmt.where(_col(InventarioCabecera.almacen_id).in_(ids))
             return list(
                 session.exec(
                     stmt.order_by(
@@ -298,11 +308,13 @@ class WarehouseInventoryService:
     def history_detail_payload(self, inventario_id: str) -> list[InventoryDetailRead]:
         return InventoryDetailRead.list_from_entities(self.history_detail(inventario_id).details)
 
-    def export_payload(self, *, almacen_id: str = "", selected_id: str = "") -> InventoryExportPayload:
+    def export_payload(self, *, almacen_id: str = "", selected_id: str = "",
+                       match_warehouse_aliases: bool = False) -> InventoryExportPayload:
         with Session(engine) as session:
             head_stmt = select(InventarioCabecera)
             if almacen_id:
-                head_stmt = head_stmt.where(InventarioCabecera.almacen_id == almacen_id)
+                ids = warehouse_filter_ids(session, almacen_id) if match_warehouse_aliases else {almacen_id}
+                head_stmt = head_stmt.where(_col(InventarioCabecera.almacen_id).in_(ids))
             if selected_id:
                 head_stmt = head_stmt.where(InventarioCabecera.inventario_id == selected_id)
             headers = list(
