@@ -6,7 +6,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlalchemy.pool import StaticPool
 
@@ -339,6 +339,63 @@ def test_stock_change_discards_preparation_even_when_display_rounding_hides_it(i
         assert tab.pending_label.text() == tab.view.pending_label
         with Session(engine) as session:
             assert list(session.exec(select(InventarioCabecera))) == []
+    finally:
+        tab.close()
+        tab.deleteLater()
+        app.processEvents()
+
+def test_refresh_keeps_counts_by_lot_and_expiry_within_the_selected_warehouse(inventory, monkeypatch):
+    _, engine = inventory
+    first_expiry = date(2027, 1, 1)
+    second_expiry = date(2028, 1, 1)
+    with Session(engine) as session:
+        product = session.exec(select(IngredienteIreks)).one()
+        product.articulo_envase_peso_total = 2
+        session.add_all([
+            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT",
+                              articulo_caducidad=second_expiry, cantidad=9),
+            AlmacenMovimiento(almacen_id="other", articulo_id="product", articulo_lote="LOT",
+                              articulo_caducidad=first_expiry, cantidad=7),
+        ])
+        session.commit()
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: pytest.fail("A refresh must invalidate the prepared adjustment"))
+    app = QApplication.instance() or QApplication([])
+    tab = InventariosTab()
+
+    def row_for(expiry):
+        return next(i for i in range(tab.table.rowCount()) if tab.table.item(i, 3).text() == expiry.strftime("%d/%m/%Y"))
+
+    try:
+        tab.set_almacen_filter("client-igsa")
+        tab.table.item(row_for(first_expiry), 5).setText("0")
+        tab.table.item(row_for(second_expiry), 5).setText("7")
+        tab._prepare_adjustments()
+        assert tab._adjustment_flow_result.status == "ready"
+        with Session(engine) as session:
+            session.add(AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT",
+                                         articulo_caducidad=second_expiry, cantidad=3))
+            session.commit()
+
+        refresh = next(button for button in tab.findChildren(QPushButton) if button.text() == tab.view.refresh_button_label)
+        refresh.click()
+        first, second = row_for(first_expiry), row_for(second_expiry)
+        assert tab.table.item(first, 5).text() == "0"
+        assert [tab.table.item(second, i).text() for i in range(4, 8)] == ["12.00", "7", "-5.00", "-10.00 kg"]
+        assert tab._adjustment_flow_result.status == "idle"
+        tab._apply_adjustments()
+        with Session(engine) as session:
+            assert list(session.exec(select(InventarioCabecera))) == []
+
+        tab._prepare_adjustments()
+        assert {item["articulo_caducidad"]: item["diferencia_uds"] for item in tab._adjustment_flow_result.pending} == {
+            first_expiry: -519, second_expiry: -5,
+        }
+        tab.set_almacen_filter("other")
+        assert tab.table.item(row_for(first_expiry), 5).text() == ""
+        tab.set_almacen_filter("client-igsa")
+        assert tab.table.item(row_for(first_expiry), 5).text() == ""
+        assert tab.table.item(row_for(second_expiry), 5).text() == ""
     finally:
         tab.close()
         tab.deleteLater()
