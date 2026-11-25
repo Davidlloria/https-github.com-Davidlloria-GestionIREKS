@@ -2446,14 +2446,11 @@ class InventariosTab(QWidget):
         layout.addWidget(self.inner_tabs, 1)
 
     def set_almacen_filter(self, almacen_id: str) -> None:
-        selected_id = str(almacen_id or "").strip()
-        if selected_id != self._almacen_id:
-            self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
-            self.pending_label.setText(self.view.pending_label)
-        self._almacen_id = selected_id
+        self._almacen_id = str(almacen_id or "").strip()
         self.reload()
 
     def reload(self) -> None:
+        self._invalidate_prepared_adjustments()
         payload = self.inventory_service.inventory_stock_payload(self._almacen_id)
         moves = payload.moves
         items = payload.items
@@ -2508,9 +2505,14 @@ class InventariosTab(QWidget):
         self.table.blockSignals(False)
         self._reload_history()
 
+    def _invalidate_prepared_adjustments(self) -> None:
+        self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
+        self.pending_label.setText(self.view.pending_label)
+
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if item.column() != 5:
             return
+        self._invalidate_prepared_adjustments()
         row = item.row()
         teorico_txt = str(self.table.item(row, 4).text() if self.table.item(row, 4) else "0").replace(",", ".")
         conteo_txt = str(self.table.item(row, 5).text() if self.table.item(row, 5) else "").strip().replace(",", ".")
@@ -2561,8 +2563,7 @@ class InventariosTab(QWidget):
         if result.status == "error":
             QMessageBox.warning(self, "Inventarios", result.message or "No se pudieron aplicar los ajustes.")
             return
-        self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
-        self.pending_label.setText(self.view.pending_label)
+        self._invalidate_prepared_adjustments()
         QMessageBox.information(self, "Inventarios", result.message)
         self.reload()
 
@@ -2813,7 +2814,7 @@ class InventariosTab(QWidget):
             QMessageBox.warning(self, "Inventarios", result.message)
             return
 
-        loaded = 0
+        loaded: list[QTableWidgetItem] = []
         self.table.blockSignals(True)
         for i in range(self.table.rowCount()):
             key_item = self.table.item(i, 0)
@@ -2821,14 +2822,13 @@ class InventariosTab(QWidget):
             key = (str(art_id or "").strip(), str(lote or "").strip())
             if key not in result.mapping:
                 continue
-            self.table.item(i, 5).setText(str(result.mapping[key]))
-            loaded += 1
-        self.table.blockSignals(False)
-        for i in range(self.table.rowCount()):
             cell = self.table.item(i, 5)
-            if cell and str(cell.text() or "").strip():
-                self._on_item_changed(cell)
-        QMessageBox.information(self, "Inventarios", f"Conteos cargados: {loaded}")
+            cell.setText(str(result.mapping[key]))
+            loaded.append(cell)
+        self.table.blockSignals(False)
+        for cell in loaded:
+            self._on_item_changed(cell)
+        QMessageBox.information(self, "Inventarios", f"Conteos cargados: {len(loaded)}")
 
 
 class AnnualMonthlyOrdersTab(QWidget):

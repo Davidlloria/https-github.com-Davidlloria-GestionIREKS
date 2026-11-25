@@ -6,7 +6,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlalchemy.pool import StaticPool
 
@@ -16,6 +16,7 @@ from app.services import warehouse_inventory_service as inventory_module
 from app.services.warehouse_inventory_service import WarehouseInventoryService, compute_current_stock_rows
 from app.services.warehouse_inventory_adjustment_flow_service import WarehouseInventoryAdjustmentFlowService
 from app.services.warehouse_history_flow_service import WarehouseHistoryFlowService
+from app.services.warehouse_count_template_flow_service import WarehouseCountTemplateFlowResult
 from app.ui.widgets.warehouse_page import InventariosTab, StockTab, WarehouseSettingsService
 
 
@@ -203,6 +204,57 @@ def test_switching_warehouse_discards_prepared_inventory_adjustment(inventory, m
         tab._apply_adjustments()
         with Session(engine) as session:
             assert list(session.exec(select(InventarioCabecera))) == []
+    finally:
+        tab.close()
+        tab.deleteLater()
+        app.processEvents()
+
+
+@pytest.mark.parametrize("change", ["edit", "import"])
+def test_changed_count_requires_preparing_again_before_applying(inventory, monkeypatch, change):
+    _, engine = inventory
+    notices = []
+    approvals = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _parent, _title, message: notices.append(message))
+
+    def approve(*args):
+        approvals.append(args)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", approve)
+    app = QApplication.instance() or QApplication([])
+    tab = InventariosTab()
+    try:
+        tab.set_almacen_filter("client-igsa")
+        tab.counter_input.setText("Contador")
+        tab.approver_input.setText("Aprobador")
+        tab.table.item(0, 5).setText("521")
+        tab._prepare_adjustments()
+        assert tab.pending_label.text() == "Pendientes: 1"
+
+        if change == "edit":
+            tab.table.item(0, 5).setText("523")
+        else:
+            monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: ("conteo.xlsx", ""))
+            monkeypatch.setattr(tab.count_template_flow_service, "read_import_file", lambda _path:
+                WarehouseCountTemplateFlowResult(status="ready", mapping={("product", "LOT"): "523"}))
+            tab._import_count_template()
+        assert tab.table.item(0, 5).text() == "523"
+        assert tab.table.item(0, 6).text() == "4.00"
+        assert tab.pending_label.text() == tab.view.pending_label
+
+        tab._apply_adjustments()
+        assert not approvals
+        assert "Preparar ajustes" in notices[-1]
+        with Session(engine) as session:
+            assert list(session.exec(select(InventarioCabecera))) == []
+
+        tab._prepare_adjustments()
+        tab._apply_adjustments()
+        assert len(approvals) == 1
+        with Session(engine) as session:
+            detail = session.exec(select(InventarioDetalle)).one()
+            assert (detail.conteo_uds, detail.diferencia_uds) == (523, 4)
     finally:
         tab.close()
         tab.deleteLater()
