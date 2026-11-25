@@ -451,9 +451,9 @@ def test_orders_ui_shows_original_lots_actual_receipts_and_open_shortage(context
     page._reload_incidents("p", key)
     index = next(r for r in range(page.albaran_items_table.rowCount())
         if page.albaran_items_table.item(r, 0).data(Qt.ItemDataRole.UserRole) == "second")
-    assert page.albaran_items_table.item(index, 3).text() == "24,00"
-    assert page.albaran_items_table.item(index, 5).text() == "60690267"
-    assert page.albaran_items_table.item(index, 6).text() == "18,00"
+    assert page.albaran_items_table.item(index, 2).text() == "24,00"
+    assert page.albaran_items_table.item(index, 4).text() == "60690267"
+    assert page.albaran_items_table.item(index, 5).text() == "18,00"
     assert page.edit_incident_btn.text() == "Seguimiento"
     assert not page.delete_incident_btn.isEnabled()
     assert page.findChild(QTabWidget, "ordersTabs").tabText(2) == "Incidencias (1)"

@@ -9,7 +9,8 @@ import tempfile
 from typing import Any, Callable, cast
 
 from PySide6.QtCore import QDate, QSize, QTimer, Qt, QUrl
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -1841,7 +1842,20 @@ class OrdersPage(QWidget):
         self.confirm_albaran_btn = QPushButton("Confirmar recepción")
         self.confirm_albaran_btn.setEnabled(False)
         self.confirm_albaran_btn.clicked.connect(self._confirm_selected_delivery)
-        albaran_actions_layout.insertWidget(1, self.confirm_albaran_btn)
+        self.confirm_albaran_btn.setProperty("btnRole", "success")
+        receipt_icon = QPixmap(28, 28)
+        receipt_icon.fill(Qt.GlobalColor.transparent)
+        renderer = QSvgRenderer(str(BASE_DIR / "assets" / "icons" / "package-check.svg"))
+        painter = QPainter(receipt_icon)
+        renderer.render(painter)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        painter.fillRect(receipt_icon.rect(), QColor("#166534"))
+        painter.end()
+        receipt_icon.setDevicePixelRatio(2)
+        self.confirm_albaran_btn.setIcon(QIcon(receipt_icon))
+        self.confirm_albaran_btn.setIconSize(self.import_albaran_btn.iconSize())
+        self.confirm_albaran_btn.setFixedHeight(self.import_albaran_btn.height())
+        albaran_actions_layout.addWidget(self.confirm_albaran_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self.albaranes_table = QTableWidget(0, 4)
         self.albaranes_table.setHorizontalHeaderLabels(
             ["Albarán", "Fecha del documento", "Estado de recepción", "Fecha de llegada"]
@@ -1849,6 +1863,8 @@ class OrdersPage(QWidget):
         self.albaranes_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.albaranes_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.albaranes_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.albaranes_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.albaranes_table.setStyleSheet("QTableWidget { outline: 0; } QTableWidget::item:focus { border: none; }")
         self.albaranes_table.verticalHeader().hide()
         delivery_header = self.albaranes_table.horizontalHeader()
         delivery_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -1864,7 +1880,7 @@ class OrdersPage(QWidget):
         self.albaranes_table.itemSelectionChanged.connect(self._on_albaran_selection_changed)
         albaran_tab_layout.addWidget(self.albaranes_table)
 
-        self.albaran_items_table = QTableWidget(0, 7)
+        self.albaran_items_table = QTableWidget(0, 6)
         self.albaran_items_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.albaran_items_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.albaran_items_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1875,25 +1891,22 @@ class OrdersPage(QWidget):
         self.albaran_items_table.customContextMenuRequested.connect(self._show_albaran_items_context_menu)
         albaran_items_header = self.albaran_items_table.horizontalHeader()
         albaran_items_header.setSectionsClickable(True)
-        albaran_items_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        albaran_items_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        albaran_items_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        albaran_items_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
-        albaran_items_header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
-        self.albaran_items_table.setHorizontalHeaderLabels(["Cod.", "Nº albarán", "Nombre", "Uds.", "Kg", "Lote", "Uds. recibidas"])
-        for column, width in ((5, 90), (6, 75)):
+        self.albaran_items_table.setHorizontalHeaderLabels(["Cod.", "Nombre", "Uds.", "Kg", "Lote", "Recib."])
+        self._albaran_numeric_widths = {2: 96, 3: 126, 5: 92}
+        for column, width in {0: 85, 4: 100, **self._albaran_numeric_widths}.items():
             albaran_items_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.albaran_items_table.setColumnWidth(column, width)
-        self.albaran_items_table.setColumnWidth(0, 85)
-        self.albaran_items_table.setColumnWidth(1, 105)
-        self.albaran_items_table.setColumnWidth(3, 65)
-        self.albaran_items_table.setColumnWidth(4, 85)
-        self.albaran_items_table.horizontalHeaderItem(6).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        albaran_items_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for column in self._albaran_numeric_widths:
+            self.albaran_items_table.horizontalHeaderItem(column).setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+        self.albaran_items_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.albaran_items_table.setWordWrap(False)
         self.albaran_items_table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.albaran_items_table.setSortingEnabled(True)
         albaran_tab_layout.addWidget(self.albaran_items_table, 1)
-        self.albaran_items_totals_table = QTableWidget(1, 7)
+        self.albaran_items_totals_table = QTableWidget(1, 6)
         self.albaran_items_totals_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.albaran_items_totals_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.albaran_items_totals_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1902,19 +1915,24 @@ class OrdersPage(QWidget):
         self.albaran_items_totals_table.verticalHeader().setVisible(False)
         self.albaran_items_totals_table.horizontalHeader().setVisible(False)
         albaran_totals_header = self.albaran_items_totals_table.horizontalHeader()
-        albaran_totals_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        albaran_totals_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        albaran_totals_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        albaran_totals_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
-        albaran_totals_header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
+        albaran_totals_header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.albaran_items_totals_table.setFixedHeight(30)
-        self.albaran_items_totals_table.setColumnWidth(0, 85)
-        self.albaran_items_totals_table.setColumnWidth(1, 105)
-        self.albaran_items_totals_table.setColumnWidth(3, 65)
-        self.albaran_items_totals_table.setColumnWidth(4, 85)
-        for column, width in ((5, 90), (6, 75)):
-            albaran_totals_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
-            self.albaran_items_totals_table.setColumnWidth(column, width)
+        self.albaran_items_totals_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.albaran_items_totals_table.setWordWrap(False)
+        for column in range(self.albaran_items_table.columnCount()):
+            self.albaran_items_totals_table.setColumnWidth(column, self.albaran_items_table.columnWidth(column))
+        albaran_items_header.sectionResized.connect(
+            lambda column, _previous, width: self.albaran_items_totals_table.setColumnWidth(column, width)
+        )
+        details_scroll = self.albaran_items_table.horizontalScrollBar()
+        total_scroll = self.albaran_items_totals_table.horizontalScrollBar()
+
+        def sync_totals_scroll() -> None:
+            total_scroll.setRange(details_scroll.minimum(), details_scroll.maximum())
+            total_scroll.setValue(details_scroll.value())
+
+        details_scroll.rangeChanged.connect(sync_totals_scroll)
+        details_scroll.valueChanged.connect(sync_totals_scroll)
         albaran_tab_layout.addWidget(self.albaran_items_totals_table)
         tabs.addTab(albaran_tab, "Albarán")
 
@@ -2578,7 +2596,6 @@ class OrdersPage(QWidget):
                 nombre = cod
             values = [
                 cod,
-                str(getattr(item, "albaran_numero", "") or "").strip(),
                 nombre,
                 self._format_number_es(cantidad, 2),
                 self._format_number_es(kg, 2, " kg"),
@@ -2586,9 +2603,9 @@ class OrdersPage(QWidget):
                 "—" if item.recepcion_fisica_pendiente else self._format_number_es(item.cantidad_operativa, 2),
             ]
             for col_idx, value in enumerate(values):
-                if col_idx == 3:
+                if col_idx == 2:
                     cell = NumericTableWidgetItem(value, cantidad)
-                elif col_idx == 4:
+                elif col_idx == 3:
                     cell = NumericTableWidgetItem(value, kg)
                 else:
                     cell = QTableWidgetItem(value)
@@ -2599,9 +2616,9 @@ class OrdersPage(QWidget):
                     cell.setForeground(QBrush(QColor("#c62828")))
                 if str(getattr(item, "articulo_id", "") or "").strip() in excess_article_ids:
                     cell.setForeground(QBrush(QColor("#2e7d32")))
-                if col_idx in (3, 4, 6):
+                if col_idx in (2, 3, 5):
                     cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                if col_idx == 2:
+                if col_idx == 1:
                     cell.setToolTip(nombre)
                 if item.item_id in incident_line_ids:
                     cell.setForeground(QBrush(QColor("#7E22CE")))
@@ -3400,26 +3417,31 @@ class OrdersPage(QWidget):
         values = [
             "TOTAL",
             "",
-            "",
             self._format_number_es(total_cantidad, 2),
             self._format_number_es(total_kg, 2, " kg"),
             "",
             self._format_number_es(total_recibida, 2),
         ]
         for col_idx, value in enumerate(values):
-            if col_idx == 3:
+            if col_idx == 2:
                 cell = NumericTableWidgetItem(value, total_cantidad)
-            elif col_idx == 4:
+            elif col_idx == 3:
                 cell = NumericTableWidgetItem(value, total_kg)
             else:
                 cell = QTableWidgetItem(value)
             cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            if col_idx in (3, 4, 6):
+            if col_idx in (2, 3, 5):
                 cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             font = cell.font()
             font.setBold(True)
             cell.setFont(font)
             self.albaran_items_totals_table.setItem(0, col_idx, cell)
+        for column, minimum in self._albaran_numeric_widths.items():
+            self.albaran_items_table.setColumnWidth(column, max(
+                minimum,
+                self.albaran_items_table.sizeHintForColumn(column) + 4,
+                self.albaran_items_totals_table.sizeHintForColumn(column) + 4,
+            ))
 
     def _set_factura_items_totals(self, total_cantidad: float, total_kg: float, total_importe: float) -> None:
         values = [
