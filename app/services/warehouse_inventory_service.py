@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 from app.core.database import engine
 from app.core.pagination import DEFAULT_PAGE_LIMIT
-from app.models import AlmacenMovimiento, AlmacenStock, Cliente, Distribuidor, IngredienteIreks, InventarioCabecera, InventarioDetalle
+from app.models import AlmacenMovimiento, AlmacenStock, IngredienteIreks, InventarioCabecera, InventarioDetalle
 from app.schemas.warehouse import (
     InventoryAdjustmentPayload,
     InventoryDetailRead,
@@ -22,6 +22,7 @@ from app.schemas.warehouse import (
     WarehouseStockListResponse,
     WarehouseStockRead,
 )
+from app.services.warehouse_scope import warehouse_filter_ids
 
 
 def _col(expr: object) -> Any:
@@ -107,41 +108,10 @@ class WarehouseInventoryService:
         with Session(engine) as session:
             stmt = select(AlmacenMovimiento)
             if almacen_id:
-                warehouse_ids = self._inventory_warehouse_ids(session, almacen_id)
+                warehouse_ids = warehouse_filter_ids(session, almacen_id)
                 stmt = stmt.where(_col(AlmacenMovimiento.almacen_id).in_(warehouse_ids))
             moves = list(session.exec(stmt.order_by(_col(AlmacenMovimiento.id).desc())))
             return InventoryStockPayload(moves=moves, items=self._items_for_records(session, moves))
-
-    @staticmethod
-    def _inventory_warehouse_ids(session: Session, almacen_id: str) -> set[str]:
-        warehouse_ids = {almacen_id}
-        client = session.get(Cliente, almacen_id)
-        if client is None or str(client.cliente_tipo or "").strip().casefold() != "distribuidor":
-            return warehouse_ids
-        linked_id = str(client.distribuidor_id or "").strip()
-        if linked_id:
-            warehouse_ids.add(linked_id)
-            return warehouse_ids
-
-        # Legacy distributor clients may not have an explicit link. Only accept
-        # one exact, non-empty name match; never guess from a partial name.
-        names = {
-            str(value or "").strip().casefold()
-            for value in (client.cliente_nombre_comercial, client.cliente_nombre_fiscal)
-            if str(value or "").strip()
-        }
-        matches = {
-            distributor.distribuidor_id
-            for distributor in session.exec(select(Distribuidor))
-            if names.intersection(
-                str(value or "").strip().casefold()
-                for value in (distributor.distribuidor_nombre_comercial, distributor.distribuidor_razon_social)
-                if str(value or "").strip()
-            )
-        }
-        if len(matches) == 1:
-            warehouse_ids.update(matches)
-        return warehouse_ids
 
     def stock_payload(
         self,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -9,10 +10,11 @@ from PySide6.QtWidgets import QApplication
 from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
-from app.models import AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks
+from app.models import AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, Pedido, PedidoItem
+from app.services import monthly_orders_service, warehouse_movement_service
 from app.services import warehouse_inventory_service as inventory_module
 from app.services.warehouse_inventory_service import WarehouseInventoryService, compute_current_stock_rows
-from app.ui.widgets.warehouse_page import InventariosTab
+from app.ui.widgets.warehouse_page import InventariosTab, StockTab, WarehouseSettingsService
 
 
 @pytest.fixture
@@ -20,18 +22,20 @@ def inventory(monkeypatch):
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr(inventory_module, "engine", engine)
+    monkeypatch.setattr(warehouse_movement_service, "engine", engine)
+    monkeypatch.setattr(monthly_orders_service, "engine", engine)
     with Session(engine) as session:
         session.add_all([
             Cliente(cliente_id="client-igsa", cliente_codigo=1, cliente_nombre_comercial=" IGSA ", cliente_tipo="distribuidor"),
             Cliente(cliente_id="direct", cliente_codigo=2, cliente_nombre_comercial="IGSA", cliente_tipo="directo", distribuidor_id="legacy-igsa"),
             Distribuidor(distribuidor_id="legacy-igsa", distribuidor_nombre_comercial="igsa"),
             IngredienteIreks(articulo_id="product", articulo_referencia_corta="REF", articulo_descripcion="Product"),
-            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT", cantidad=1500),
-            AlmacenMovimiento(almacen_id="client-igsa", articulo_id="product", articulo_lote="LOT", cantidad=20),
+            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT", cantidad=1500, fecha_pedido=date(2026, 1, 1), articulo_caducidad=date(2027, 1, 1)),
+            AlmacenMovimiento(almacen_id="client-igsa", articulo_id="product", articulo_lote="LOT", cantidad=20, fecha_pedido=date(2026, 1, 1), articulo_caducidad=date(2027, 1, 1)),
             AlmacenMovimiento(almacen_id="other", articulo_id="product", articulo_lote="OTHER", cantidad=7),
         ])
         session.add_all([
-            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT", cantidad=-1)
+            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT", cantidad=-1, fecha_pedido=date(2026, 1, 1), articulo_caducidad=date(2027, 1, 1))
             for _ in range(1001)
         ])
         session.commit()
@@ -98,6 +102,48 @@ def test_count_tab_shows_complete_igsa_stock_when_filter_changes(inventory):
         assert tab.table.rowCount() == 1
         assert tab.table.item(0, 4).text() == "7.00"
         tab.set_almacen_filter("missing")
+        assert tab.table.rowCount() == 0
+        tab.set_almacen_filter("")
+        assert tab.table.rowCount() == 2
+    finally:
+        tab.close()
+        tab.deleteLater()
+        app.processEvents()
+
+
+def test_warehouse_read_filters_share_igsa_scope(inventory):
+    _, engine = inventory
+    movements = warehouse_movement_service.WarehouseMovementService()
+    for mode, count in (("in", 2), ("out", 1001), ("all", 1003)):
+        rows = movements.movement_payload(almacen_id="client-igsa", mode=mode)[0]
+        assert len(rows) == count
+        assert {row.articulo_lote for row in rows} == {"LOT"}
+    assert len(movements.movement_payload(mode="all")[0]) == 1004
+    assert movements.movement_payload(almacen_id="direct")[0] == []
+    assert len(movements.expiration_payload("client-igsa")[0]) == 1003
+
+    with Session(engine) as session:
+        for warehouse in ("legacy-igsa", "client-igsa", "other"):
+            session.add(Pedido(pedido_id=warehouse, almacen_id=warehouse, pedido_numero=warehouse))
+            session.add(PedidoItem(pedido_id=warehouse, articulo_id="product", articulo_cantidad=2))
+        session.commit()
+    monthly = monthly_orders_service.MonthlyOrdersService()
+    assert monthly.available_years_for(almacen_id="client-igsa") == [2026]
+    assert {row.pedido_id for row in monthly.product_order_details_for(
+        articulo_id="product", almacen_id="client-igsa",
+    )} == {"legacy-igsa", "client-igsa"}
+
+
+def test_stock_tab_filters_igsa_using_all_its_movements(inventory, monkeypatch):
+    monkeypatch.setattr(WarehouseSettingsService, "load", lambda self: {})
+    app = QApplication.instance() or QApplication([])
+    tab = StockTab()
+    try:
+        assert tab.table.rowCount() == 2
+        tab.set_almacen_filter("client-igsa")
+        assert tab.table.rowCount() == 1
+        assert tab.stock_units_summary.text() == "519 uds"
+        tab.set_almacen_filter("direct")
         assert tab.table.rowCount() == 0
         tab.set_almacen_filter("")
         assert tab.table.rowCount() == 2
