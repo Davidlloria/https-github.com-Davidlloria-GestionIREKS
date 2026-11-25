@@ -2455,10 +2455,15 @@ class InventariosTab(QWidget):
 
     def reload(self) -> None:
         self._invalidate_prepared_adjustments()
-        payload = self.inventory_service.inventory_stock_payload(self._almacen_id)
-        moves = payload.moves
+        counted_lots = {
+            (article, lot, date.fromisoformat(expiry) if expiry else None)
+            for article, lot, expiry in self._count_by_lot
+        }
+        payload = self.inventory_service.inventory_stock_payload(
+            self._almacen_id, counted_article_ids={article for article, _, _ in counted_lots},
+        )
         items = payload.items
-        rows = _compute_current_stock_rows(moves)
+        rows = _compute_current_stock_rows(payload.moves, counted_lots=counted_lots)
         ref_by_articulo = {str(getattr(x, "articulo_id", "") or "").strip(): str(getattr(x, "articulo_referencia_corta", "") or "").strip() for x in items}
         nombre_by_articulo = {str(getattr(x, "articulo_id", "") or "").strip(): str(getattr(x, "articulo_descripcion", "") or "").strip() for x in items}
         peso_by_articulo = {str(getattr(x, "articulo_id", "") or "").strip(): float(getattr(x, "articulo_envase_peso_total", 0.0) or 0.0) for x in items}

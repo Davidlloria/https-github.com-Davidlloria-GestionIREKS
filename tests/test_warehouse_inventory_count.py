@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton
 from sqlmodel import Session, SQLModel, create_engine, select
+from sqlalchemy import delete
 from sqlalchemy.pool import StaticPool
 
 from app.models import AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, InventarioCabecera, InventarioDetalle, Pedido, PedidoItem
@@ -396,6 +397,58 @@ def test_refresh_keeps_counts_by_lot_and_expiry_within_the_selected_warehouse(in
         tab.set_almacen_filter("client-igsa")
         assert tab.table.item(row_for(first_expiry), 5).text() == ""
         assert tab.table.item(row_for(second_expiry), 5).text() == ""
+    finally:
+        tab.close()
+        tab.deleteLater()
+        app.processEvents()
+
+@pytest.mark.parametrize(("stock_change", "theoretical"), [(-519, 0), (-522, -3), (None, 0)])
+def test_refresh_keeps_counted_lot_when_theoretical_is_not_positive(
+    inventory, monkeypatch, stock_change, theoretical,
+):
+    service, engine = inventory
+    expiry = date(2027, 1, 1)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    app = QApplication.instance() or QApplication([])
+    tab = InventariosTab()
+    try:
+        tab.set_almacen_filter("client-igsa")
+        tab.counter_input.setText("Contador")
+        tab.approver_input.setText("Aprobador")
+        tab.table.item(0, 5).setText("3")
+        tab._prepare_adjustments()
+        assert tab._adjustment_flow_result.status == "ready"
+
+        with Session(engine) as session:
+            if stock_change is None:
+                session.exec(delete(AlmacenMovimiento).where(AlmacenMovimiento.articulo_lote == "LOT"))
+            else:
+                session.add(AlmacenMovimiento(
+                    almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT",
+                    articulo_caducidad=expiry, cantidad=stock_change,
+                ))
+            session.add(AlmacenMovimiento(
+                almacen_id="legacy-igsa", articulo_id="product", articulo_lote="UNCOUNTED", cantidad=-5,
+            ))
+            session.commit()
+
+        assert compute_current_stock_rows(service.inventory_stock_payload("client-igsa").moves) == []
+        tab.reload()
+        assert tab.table.rowCount() == 1
+        assert [tab.table.item(0, col).text() for col in (0, 2, 3, 4, 5, 6)] == [
+            "REF", "LOT", "01/01/2027", f"{theoretical:.2f}", "3", f"{3 - theoretical:.2f}",
+        ]
+        assert tab._adjustment_flow_result.status == "idle"
+
+        tab._prepare_adjustments()
+        assert tab._adjustment_flow_result.pending[0]["teorico_uds"] == theoretical
+        tab._apply_adjustments()
+        with Session(engine) as session:
+            detail = session.exec(select(InventarioDetalle)).one()
+            assert (detail.teorico_uds, detail.conteo_uds, detail.diferencia_uds) == (theoretical, 3, 3 - theoretical)
+        rows = compute_current_stock_rows(service.inventory_stock_payload("client-igsa").moves)
+        assert [(row["lote"], row["cantidad"]) for row in rows] == [("LOT", 3)]
     finally:
         tab.close()
         tab.deleteLater()

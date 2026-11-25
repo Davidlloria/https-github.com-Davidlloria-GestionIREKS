@@ -49,10 +49,18 @@ class InventoryExportPayload:
     items: list[IngredienteIreks]
 
 
-def compute_current_stock_rows(moves: list[AlmacenMovimiento]) -> list[dict[str, Any]]:
-    """Return positive lot balances; callers select the warehouse before grouping."""
-    return [row for row in _stock_rows_by_lot(moves).values() if row["cantidad"] > 0]
-
+def compute_current_stock_rows(
+    moves: list[AlmacenMovimiento], *, counted_lots: set[tuple[str, str, date | None]] | None = None,
+) -> list[dict[str, Any]]:
+    """Return positive balances and retain explicitly counted lots, if supplied."""
+    grouped = _stock_rows_by_lot(moves)
+    counted = counted_lots or set()
+    for key in counted:
+        article, lot, expiry = key
+        grouped.setdefault(key, {
+            "articulo_id": article, "lote": lot, "caducidad": expiry, "cantidad": 0.0, "last_date": None,
+        })
+    return [row for key, row in grouped.items() if row["cantidad"] > 0 or key in counted]
 
 def _stock_rows_by_lot(moves: list[AlmacenMovimiento]) -> dict[tuple[str, str, date | None], dict[str, Any]]:
     grouped: dict[tuple[str, str, date | None], dict[str, Any]] = {}
@@ -112,11 +120,14 @@ class WarehouseInventoryService:
             offset=offset,
         )
 
-    def inventory_stock_payload(self, almacen_id: str = "") -> InventoryStockPayload:
+    def inventory_stock_payload(
+        self, almacen_id: str = "", *, counted_article_ids: set[str] | None = None,
+    ) -> InventoryStockPayload:
         """Load the complete movement ledger for the desktop inventory count."""
         with Session(engine) as session:
             moves = self._inventory_movements(session, almacen_id)
-            return InventoryStockPayload(moves=moves, items=self._items_for_records(session, moves))
+            items = self._items_for_records(session, moves, additional_ids=counted_article_ids)
+            return InventoryStockPayload(moves=moves, items=items)
 
     @staticmethod
     def _inventory_movements(session: Session, almacen_id: str) -> list[AlmacenMovimiento]:
@@ -399,14 +410,12 @@ class WarehouseInventoryService:
             details=InventoryDetailRead.list_from_entities(payload.details),
         )
 
-    def _items_for_records(self, session: Session, records: list[Any]) -> list[IngredienteIreks]:
-        articulo_ids = sorted(
-            {
-                str(getattr(x, "articulo_id", "") or "").strip()
-                for x in records
-                if str(getattr(x, "articulo_id", "") or "").strip()
-            }
-        )
-        if not articulo_ids:
+    def _items_for_records(
+        self, session: Session, records: list[Any], *, additional_ids: set[str] | None = None,
+    ) -> list[IngredienteIreks]:
+        article_ids = {str(getattr(record, "articulo_id", "") or "").strip() for record in records}
+        article_ids.update(additional_ids or ())
+        article_ids.discard("")
+        if not article_ids:
             return []
-        return list(session.exec(select(IngredienteIreks).where(_col(IngredienteIreks.articulo_id).in_(articulo_ids))))
+        return list(session.exec(select(IngredienteIreks).where(_col(IngredienteIreks.articulo_id).in_(article_ids))))
