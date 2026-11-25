@@ -641,6 +641,8 @@ class AlbaranItem(SQLModel, table=True):
     articulo_codigo: str = Field(default="", nullable=False, max_length=100, index=True)
     articulo_id: str = Field(default="", nullable=False, max_length=36, index=True)
     articulo_cantidad: float = Field(default=0.0, nullable=False)
+    recepcion_fisica_pendiente: bool = Field(default=False, nullable=False)
+    fecha_recepcion_fisica: Optional[date] = Field(default=None)
     cantidad_recibida_confirmada: Optional[float] = Field(default=None, nullable=True)
     articulo_lote: str = Field(default="", max_length=100, index=True)
     articulo_caducidad: Optional[date] = Field(default=None, nullable=True, index=True)

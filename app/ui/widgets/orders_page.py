@@ -2530,7 +2530,7 @@ class OrdersPage(QWidget):
                 self._format_number_es(cantidad, 2),
                 self._format_number_es(kg, 2, " kg"),
                 str(item.articulo_lote or ""),
-                self._format_number_es(item.cantidad_operativa, 2),
+                "Pendiente" if item.recepcion_fisica_pendiente else self._format_number_es(item.cantidad_operativa, 2),
             ]
             for col_idx, value in enumerate(values):
                 if col_idx == 3:
@@ -2541,6 +2541,7 @@ class OrdersPage(QWidget):
                     cell = QTableWidgetItem(value)
                 if col_idx == 0:
                     cell.setData(Qt.ItemDataRole.UserRole, str(getattr(item, "item_id", "") or "").strip())
+                    cell.setData(Qt.ItemDataRole.UserRole + 1, item.recepcion_fisica_pendiente)
                 if col_idx == 0 and self._is_article_pending(article):
                     cell.setForeground(QBrush(QColor("#c62828")))
                 if str(getattr(item, "articulo_id", "") or "").strip() in excess_article_ids:
@@ -2559,7 +2560,7 @@ class OrdersPage(QWidget):
                 sort_col if sort_col >= 0 else 1,
                 sort_order if sort_col >= 0 else Qt.SortOrder.DescendingOrder,
             )
-        self._set_albaran_items_totals(total_cantidad, total_kg, sum(item.cantidad_operativa for item, _ in rows))
+        self._set_albaran_items_totals(total_cantidad, total_kg, sum(item.cantidad_operativa for item, _ in rows if not item.recepcion_fisica_pendiente))
 
     def _on_albaran_selector_changed(self, _index: int) -> None:
         selected = self._selected_row()
@@ -2958,18 +2959,39 @@ class OrdersPage(QWidget):
         menu = QMenu(self)
         refresh_action = menu.addAction("Refrescar")
         refresh_action.setEnabled(self.order_document_import_service.is_albaran_item_pending(albaran_item_id))
+        pending_receipt = bool(id_cell.data(Qt.ItemDataRole.UserRole + 1))
+        confirm_action = menu.addAction("Confirmar llegada física de la línea")
+        confirm_action.setEnabled(pending_receipt)
         shortage_action = menu.addAction("Registrar faltante de recepción")
+        shortage_action.setEnabled(not pending_receipt)
         incident_action = menu.addAction("Registrar otra incidencia")
         delete_action = menu.addAction("Eliminar")
         chosen = _exec_context_menu(menu, self.albaran_items_table.viewport().mapToGlobal(pos))
         if chosen == refresh_action:
             self._refresh_albaran_item_mapping(albaran_item_id)
+        elif chosen == confirm_action:
+            self._confirm_physical_receipt(albaran_item_id)
         elif chosen == delete_action:
             self._delete_albaran_line(albaran_item_id)
         elif chosen == shortage_action:
             self._new_shortage(albaran_item_id)
         elif chosen == incident_action:
             self._new_incident(albaran_item_id)
+
+    def _confirm_physical_receipt(self, item_id: str) -> None:
+        value, accepted = QInputDialog.getText(
+            self, "Confirmar llegada física",
+            "Confirma solo si llegaron todas las unidades de esta línea. Fecha real (AAAA-MM-DD):",
+            text=date.today().isoformat(),
+        )
+        if not accepted:
+            return
+        try:
+            self.order_document_import_service.confirm_physical_receipt(item_id, date.fromisoformat(value.strip()))
+        except Exception as exc:
+            QMessageBox.warning(self, "Recepción física", str(exc))
+            return
+        self.reload()
 
     def _refresh_albaran_item_mapping(self, albaran_item_id: str) -> None:
         try:

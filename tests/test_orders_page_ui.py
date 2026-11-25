@@ -669,6 +669,7 @@ def test_albaran_import_opens_pending_receipt_confirmation(monkeypatch):
     monkeypatch.setattr(page.orders_documents_import_ui_service, "run_import_document_flow", lambda *args, **kwargs:
                         SimpleNamespace(ok=True, title="Albaran", message="Imported"))
     monkeypatch.setattr(page.receipt_assignment_service, "pending_count", lambda **kwargs: 1)
+    monkeypatch.setattr(page.receipt_assignment_service, "summary", lambda pedido_id: "Pendiente")
     opened = []
     monkeypatch.setattr(page, "_review_receipts", lambda pedido_id: opened.append(pedido_id))
     monkeypatch.setattr(orders_page_module.QMessageBox, "information", lambda *args: None)
@@ -818,3 +819,19 @@ def test_receipt_integer_editors_fit_styled_rows_and_arrow_clicks_work():
             dialog.deleteLater()
         app.setStyleSheet(previous_style)
         QApplication.processEvents()
+
+def test_confirm_physical_receipt_uses_date_entered_by_user(monkeypatch):
+    from datetime import date
+
+    _application()
+    monkeypatch.setattr(OrdersPage, "reload", lambda self: None)
+    page = OrdersPage()
+    posted = []
+    monkeypatch.setattr(page.order_document_import_service, "confirm_physical_receipt",
+                        lambda item_id, received_on: posted.append((item_id, received_on)))
+    monkeypatch.setattr(orders_page_module.QInputDialog, "getText", lambda *args, **kwargs: ("2026-11-25", False))
+    page._confirm_physical_receipt("line")
+    assert posted == []
+    monkeypatch.setattr(orders_page_module.QInputDialog, "getText", lambda *args, **kwargs: ("2026-11-25", True))
+    page._confirm_physical_receipt("line")
+    assert posted == [("line", date(2026, 11, 25))]

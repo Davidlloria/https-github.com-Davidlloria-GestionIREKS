@@ -379,6 +379,50 @@ class OrderDocumentImportService:
                 return True
         return False
 
+    def confirm_physical_receipt(self, item_id: str, received_on: date) -> bool:
+        """Post one complete delivery line, atomically and at most once."""
+        with Session(engine) as session:
+            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            item = session.get(AlbaranItem, item_id)
+            if item is None:
+                raise ValueError("Línea de albarán no encontrada.")
+            pedido = session.get(Pedido, item.pedido_id)
+            if pedido is None or not pedido.almacen_id:
+                raise ValueError("El pedido no tiene almacén.")
+            existing = session.exec(select(AlmacenMovimiento).where(
+                AlmacenMovimiento.albaran_item_id == item_id,
+            )).first()
+            if existing is not None or not item.recepcion_fisica_pendiente:
+                return False
+            legacy = session.exec(select(AlmacenMovimiento).where(
+                AlmacenMovimiento.almacen_id == pedido.almacen_id,
+                AlmacenMovimiento.pedido_albaran_numero == item.albaran_numero,
+                AlmacenMovimiento.albaran_item_id == "",
+            )).first()
+            if legacy is not None:
+                raise ValueError("El albarán tiene entradas sin vincular. Revísalas antes de confirmar.")
+            if received_on < item.albaran_fecha or received_on > date.today():
+                raise ValueError("La recepción debe estar entre la fecha del albarán y hoy.")
+            quantity = item.articulo_cantidad
+            if not isfinite(quantity) or quantity <= 0 or not session.exec(select(IngredienteIreks.id).where(IngredienteIreks.articulo_id == item.articulo_id)).first():
+                raise ValueError("La línea requiere un artículo identificado y una cantidad válida.")
+            session.add(AlmacenMovimiento(
+                almacen_id=pedido.almacen_id,
+                articulo_id=item.articulo_id,
+                pedido_numero=pedido.pedido_numero,
+                pedido_albaran_numero=item.albaran_numero,
+                cantidad=quantity,
+                articulo_lote=item.articulo_lote,
+                articulo_caducidad=item.articulo_caducidad,
+                fecha_pedido=received_on,
+                albaran_item_id=item_id,
+            ))
+            item.fecha_recepcion_fisica = received_on
+            item.recepcion_fisica_pendiente = False
+            session.add(item)
+            session.commit()
+            return True
+
     def import_albaran(
         self,
         pedido_id: str,
@@ -488,6 +532,7 @@ class OrderDocumentImportService:
                     articulo_codigo=articulo_codigo,
                     articulo_id=articulo_id,
                     articulo_cantidad=float(cantidad),
+                    recepcion_fisica_pendiente=True,
                     articulo_lote=lote,
                     articulo_caducidad=caducidad,
                 )
@@ -495,20 +540,6 @@ class OrderDocumentImportService:
                 session.flush()
                 from app.services.order_receipt_assignment_service import track_receipt
                 track_receipt(session, albaran_item)
-                if article is not None and articulo_id:
-                    session.add(
-                        AlmacenMovimiento(
-                            almacen_id=str(pedido.almacen_id or "").strip(),
-                            articulo_id=articulo_id,
-                            pedido_numero=str(pedido.pedido_numero or "").strip(),
-                            pedido_albaran_numero=str(albaran_header.albaran_numero or "").strip(),
-                            cantidad=float(cantidad),
-                            articulo_lote=lote,
-                            articulo_caducidad=caducidad,
-                            fecha_pedido=albaran_fecha,
-                            albaran_item_id=str(albaran_item.item_id or "").strip(),
-                        )
-                    )
                 session.commit() if _session is None else session.flush()
                 imported_rows += 1
 
@@ -594,6 +625,8 @@ class OrderDocumentImportService:
                     (PedidoFaltante.albaran_item_id == item.item_id) |
                     (PedidoFaltante.reposicion_item_id == item.item_id))).first():
                 raise ValueError("La línea tiene un faltante o una reposición vinculada. Se conserva el documento original.")
+            if not item.recepcion_fisica_pendiente:
+                raise ValueError("La línea ya está contabilizada o es histórica. Revisa la recepción antes de cambiarla.")
             track_receipt(session, item)
             review = session.get(PedidoRecepcionRevision, item.item_id)
             review.version += 1
@@ -602,22 +635,6 @@ class OrderDocumentImportService:
             for key, value in values.items():
                 setattr(item, key, value)
             session.add(item)
-            movements = list(session.exec(select(AlmacenMovimiento).where(AlmacenMovimiento.albaran_item_id == item.item_id)))
-            if item.articulo_id and not movements:
-                order = session.get(Pedido, pedido_id)
-                movements.append(AlmacenMovimiento(almacen_id=header.almacen_id,
-                    pedido_numero=order.pedido_numero, pedido_albaran_numero=header.albaran_numero,
-                    albaran_item_id=item.item_id))
-            for movement in movements:
-                if not item.articulo_id:
-                    session.delete(movement)
-                    continue
-                movement.articulo_id = item.articulo_id
-                movement.cantidad = item.articulo_cantidad
-                movement.articulo_lote = item.articulo_lote
-                movement.articulo_caducidad = item.articulo_caducidad
-                movement.fecha_pedido = item.albaran_fecha
-                session.add(movement)
             session.add(PedidoRecepcionCambio(albaran_item_id=item.item_id, detalle=json.dumps({
                 "tipo": "Datos actualizados: requiere revisión", "despues": [], "excedente": 0,
             })))
@@ -819,7 +836,7 @@ class OrderDocumentImportService:
         changed = False
         for albaran_item in rows:
             current_articulo_id = str(getattr(albaran_item, "articulo_id", "") or "").strip()
-            article = session.get(IngredienteIreks, current_articulo_id) if current_articulo_id else None
+            article = session.exec(select(IngredienteIreks).where(IngredienteIreks.articulo_id == current_articulo_id)).first() if current_articulo_id else None
             if article is None:
                 codigo = str(getattr(albaran_item, "articulo_codigo", "") or "").strip()
                 article = self.find_article_by_code(session, codigo, pedido_id=pedido_id)
@@ -830,30 +847,6 @@ class OrderDocumentImportService:
                 session.add(albaran_item)
                 changed = True
 
-            item_id = str(getattr(albaran_item, "item_id", "") or "").strip()
-            already_moved = (
-                session.exec(select(AlmacenMovimiento).where(AlmacenMovimiento.albaran_item_id == item_id)).first()
-                is not None
-            )
-            cantidad = float(getattr(albaran_item, "articulo_cantidad", 0.0) or 0.0)
-            if not already_moved and cantidad > 0 and current_articulo_id:
-                albaran = session.get(Albaran, str(getattr(albaran_item, "albaran_id", "") or "").strip())
-                session.add(
-                    AlmacenMovimiento(
-                        almacen_id=str(getattr(pedido, "almacen_id", "") or "").strip(),
-                        articulo_id=current_articulo_id,
-                        pedido_numero=str(getattr(pedido, "pedido_numero", "") or "").strip(),
-                        pedido_albaran_numero=str(getattr(albaran, "albaran_numero", "") or "").strip()
-                        if albaran is not None
-                        else str(getattr(albaran_item, "albaran_numero", "") or "").strip(),
-                        cantidad=cantidad,
-                        articulo_lote=str(getattr(albaran_item, "articulo_lote", "") or "").strip(),
-                        articulo_caducidad=getattr(albaran_item, "articulo_caducidad", None),
-                        fecha_pedido=self.parse_date(getattr(albaran_item, "albaran_fecha", None)),
-                        albaran_item_id=item_id,
-                    )
-                )
-                changed = True
             touched_albaran_id = str(getattr(albaran_item, "albaran_id", "") or "").strip()
             if touched_albaran_id:
                 touched_albaran_ids.add(touched_albaran_id)
@@ -883,33 +876,6 @@ class OrderDocumentImportService:
                 session.add(albaran_item)
                 session.flush()
 
-            already_moved = (
-                session.exec(
-                    select(AlmacenMovimiento).where(AlmacenMovimiento.albaran_item_id == str(albaran_item.item_id or "").strip())
-                ).first()
-                is not None
-            )
-            if not already_moved:
-                pedido = session.get(Pedido, str(getattr(albaran_item, "pedido_id", "") or "").strip())
-                albaran = session.get(Albaran, str(getattr(albaran_item, "albaran_id", "") or "").strip())
-                if pedido is None or albaran is None:
-                    raise ValueError("No se encontro el pedido/albaran relacionado.")
-                cantidad = float(getattr(albaran_item, "articulo_cantidad", 0.0) or 0.0)
-                if cantidad <= 0:
-                    raise ValueError("El item no tiene cantidad valida para entrada en almacen.")
-                session.add(
-                    AlmacenMovimiento(
-                        almacen_id=str(pedido.almacen_id or "").strip(),
-                        articulo_id=articulo_id,
-                        pedido_numero=str(pedido.pedido_numero or "").strip(),
-                        pedido_albaran_numero=str(albaran.albaran_numero or "").strip(),
-                        cantidad=cantidad,
-                        articulo_lote=str(getattr(albaran_item, "articulo_lote", "") or "").strip(),
-                        articulo_caducidad=getattr(albaran_item, "articulo_caducidad", None),
-                        fecha_pedido=self.parse_date(getattr(albaran, "albaran_fecha", None)),
-                        albaran_item_id=str(albaran_item.item_id or "").strip(),
-                    )
-                )
             self.rebuild_order_pendientes(
                 session,
                 str(getattr(albaran_item, "pedido_id", "") or "").strip(),

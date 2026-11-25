@@ -40,7 +40,9 @@ class OrderShortageService:
             item = session.get(AlbaranItem, item_id)
             if item is None or item.pedido_id != pedido_id:
                 raise ValueError("Selecciona una línea del albarán de este pedido.")
-            if incident_date < item.albaran_fecha:
+            if item.recepcion_fisica_pendiente:
+                raise ValueError("La línea está pendiente de recepción física.")
+            if incident_date < (item.fecha_recepcion_fisica or item.albaran_fecha):
                 raise ValueError("La fecha del recuento no puede ser anterior al albarán.")
             if session.exec(select(PedidoFaltante).where(PedidoFaltante.albaran_item_id == item_id)).first():
                 raise ValueError("Esta línea ya tiene un faltante registrado. Abre su seguimiento.")
@@ -163,7 +165,7 @@ class OrderShortageService:
         movement = AlmacenMovimiento(almacen_id=order.almacen_id, articulo_id=item.articulo_id,
             pedido_numero=order.pedido_numero, pedido_albaran_numero=item.albaran_numero,
             cantidad=delta, articulo_lote=item.articulo_lote, articulo_caducidad=item.articulo_caducidad,
-            fecha_pedido=item.albaran_fecha, albaran_item_id=item.item_id)
+            fecha_pedido=item.fecha_recepcion_fisica or item.albaran_fecha, albaran_item_id=item.item_id)
         session.add(movement)
         session.flush()
         session.add(PedidoFaltanteMovimiento(movimiento_id=movement.id, incidencia_id=incident.incidencia_id))
