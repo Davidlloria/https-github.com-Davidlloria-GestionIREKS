@@ -1838,12 +1838,22 @@ class OrdersPage(QWidget):
         albaran_actions_layout.addWidget(self.delete_albaran_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         albaran_actions_layout.addStretch(1)
         albaran_tab_layout.addWidget(albaran_actions_ribbon)
-        albaran_filter_row = QHBoxLayout()
-        albaran_filter_row.addWidget(QLabel("Albaran"))
-        self.albaran_selector = QComboBox()
-        self.albaran_selector.currentIndexChanged.connect(self._on_albaran_selector_changed)
-        albaran_filter_row.addWidget(self.albaran_selector, 1)
-        albaran_tab_layout.addLayout(albaran_filter_row)
+        self.confirm_albaran_btn = QPushButton("Confirmar recepción")
+        self.confirm_albaran_btn.setEnabled(False)
+        self.confirm_albaran_btn.clicked.connect(self._confirm_selected_delivery)
+        albaran_actions_layout.insertWidget(1, self.confirm_albaran_btn)
+        self.albaranes_table = QTableWidget(0, 4)
+        self.albaranes_table.setHorizontalHeaderLabels(
+            ["Albarán", "Fecha del documento", "Estado de recepción", "Fecha de llegada"]
+        )
+        self.albaranes_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.albaranes_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.albaranes_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.albaranes_table.verticalHeader().hide()
+        self.albaranes_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.albaranes_table.setMaximumHeight(155)
+        self.albaranes_table.itemSelectionChanged.connect(self._on_albaran_selection_changed)
+        albaran_tab_layout.addWidget(self.albaranes_table)
 
         self.albaran_items_table = QTableWidget(0, 7)
         self.albaran_items_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -1861,7 +1871,7 @@ class OrdersPage(QWidget):
         albaran_items_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         albaran_items_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
         albaran_items_header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
-        self.albaran_items_table.setHorizontalHeaderLabels(["Cod.", "Nº albarán", "Nombre", "Uds.", "Kg", "Lote", "Recib."])
+        self.albaran_items_table.setHorizontalHeaderLabels(["Cod.", "Nº albarán", "Nombre", "Uds.", "Kg", "Lote", "Uds. recibidas"])
         for column, width in ((5, 90), (6, 75)):
             albaran_items_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.albaran_items_table.setColumnWidth(column, width)
@@ -2472,24 +2482,58 @@ class OrdersPage(QWidget):
         elif chosen == delete_action:
             self._delete_order_line()
 
-    def _load_albaran_selector(self, pedido_id: str | None) -> None:
-        self.albaran_selector.blockSignals(True)
-        self.albaran_selector.clear()
-        self.albaran_selector.addItem("Todos", "")
-        if pedido_id:
-            rows = self.order_query_service.list_albaranes(pedido_id)
-            for row in rows:
-                albaran_id = str(getattr(row, "albaran_id", "") or "").strip()
-                if not albaran_id:
-                    continue
-                numero = str(getattr(row, "albaran_numero", "") or "").strip()
-                fecha = self._parse_date(getattr(row, "albaran_fecha", None))
-                label = f"{numero} ({fecha.strftime('%d/%m/%Y')})" if numero else fecha.strftime("%d/%m/%Y")
-                self.albaran_selector.addItem(label, albaran_id)
-        self.albaran_selector.setCurrentIndex(0)
-        self.albaran_selector.blockSignals(False)
-        if hasattr(self, "delete_albaran_btn"):
-            self.delete_albaran_btn.setEnabled(self.albaran_selector.count() > 1)
+    def _selected_albaran_cell(self) -> QTableWidgetItem | None:
+        selected = self.albaranes_table.selectedItems()
+        return self.albaranes_table.item(selected[0].row(), 0) if selected else None
+
+    def _selected_albaran_id(self) -> str:
+        cell = self._selected_albaran_cell()
+        return str(cell.data(Qt.ItemDataRole.UserRole) or "") if cell else ""
+
+    def _load_albaranes(self, pedido_id: str | None) -> None:
+        previous = self._selected_albaran_id()
+        deliveries = self.order_query_service.list_albaranes(pedido_id) if pedido_id else []
+        rows, _ = self.order_query_service.list_albaran_items(pedido_id) if deliveries else ([], set())
+        lines_by_delivery: dict[str, dict[str, AlbaranItem]] = {}
+        for item, _ in rows:
+            lines_by_delivery.setdefault(item.albaran_id, {})[item.item_id] = item
+        table = self.albaranes_table
+        table.blockSignals(True)
+        table.setRowCount(len(deliveries))
+        selected_row = 0
+        for index, delivery in enumerate(deliveries):
+            lines = list(lines_by_delivery.get(delivery.albaran_id, {}).values())
+            pending = any(line.recepcion_fisica_pendiente for line in lines)
+            arrivals = [line.fecha_recepcion_fisica for line in lines if line.fecha_recepcion_fisica]
+            if pending:
+                status = "Recepción parcial" if arrivals else "Pendiente de recepción"
+            elif not lines:
+                status = "Sin líneas"
+            elif len(arrivals) != len(lines):
+                status = "Contabilizado · recepción sin verificar"
+            elif any(line.cantidad_operativa != line.articulo_cantidad for line in lines):
+                status = "Recibido con incidencias"
+            else:
+                status = "Recibido"
+            values = (delivery.albaran_numero, delivery.albaran_fecha.strftime("%d/%m/%Y"),
+                      status, max(arrivals).strftime("%d/%m/%Y") if arrivals else "—")
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                if column == 0:
+                    cell.setData(Qt.ItemDataRole.UserRole, delivery.albaran_id)
+                    cell.setData(Qt.ItemDataRole.UserRole + 1, pending)
+                table.setItem(index, column, cell)
+            if delivery.albaran_id == previous:
+                selected_row = index
+        if deliveries:
+            table.selectRow(selected_row)
+        table.blockSignals(False)
+        self._update_albaran_actions()
+
+    def _update_albaran_actions(self) -> None:
+        cell = self._selected_albaran_cell()
+        self.delete_albaran_btn.setEnabled(cell is not None)
+        self.confirm_albaran_btn.setEnabled(bool(cell and cell.data(Qt.ItemDataRole.UserRole + 1)))
 
     def _reload_albaran_items_table(self, pedido_id: str | None, albaran_id: str | None = None) -> None:
         header = self.albaran_items_table.horizontalHeader()
@@ -2530,7 +2574,7 @@ class OrdersPage(QWidget):
                 self._format_number_es(cantidad, 2),
                 self._format_number_es(kg, 2, " kg"),
                 str(item.articulo_lote or ""),
-                "Pendiente" if item.recepcion_fisica_pendiente else self._format_number_es(item.cantidad_operativa, 2),
+                "—" if item.recepcion_fisica_pendiente else self._format_number_es(item.cantidad_operativa, 2),
             ]
             for col_idx, value in enumerate(values):
                 if col_idx == 3:
@@ -2562,10 +2606,11 @@ class OrdersPage(QWidget):
             )
         self._set_albaran_items_totals(total_cantidad, total_kg, sum(item.cantidad_operativa for item, _ in rows if not item.recepcion_fisica_pendiente))
 
-    def _on_albaran_selector_changed(self, _index: int) -> None:
+    def _on_albaran_selection_changed(self) -> None:
         selected = self._selected_row()
         pedido_id = str(getattr(selected, "pedido_id", "") or "").strip() if selected else ""
-        albaran_id = str(self.albaran_selector.currentData() or "").strip()
+        albaran_id = self._selected_albaran_id()
+        self._update_albaran_actions()
         self._reload_albaran_items_table(pedido_id, albaran_id)
 
     def _reload_incidents(self, pedido_id: str | None, selected_incident_id: str = "") -> None:
@@ -2960,8 +3005,6 @@ class OrdersPage(QWidget):
         refresh_action = menu.addAction("Refrescar")
         refresh_action.setEnabled(self.order_document_import_service.is_albaran_item_pending(albaran_item_id))
         pending_receipt = bool(id_cell.data(Qt.ItemDataRole.UserRole + 1))
-        confirm_action = menu.addAction("Confirmar llegada física de la línea")
-        confirm_action.setEnabled(pending_receipt)
         shortage_action = menu.addAction("Registrar faltante de recepción")
         shortage_action.setEnabled(not pending_receipt)
         incident_action = menu.addAction("Registrar otra incidencia")
@@ -2969,8 +3012,6 @@ class OrdersPage(QWidget):
         chosen = _exec_context_menu(menu, self.albaran_items_table.viewport().mapToGlobal(pos))
         if chosen == refresh_action:
             self._refresh_albaran_item_mapping(albaran_item_id)
-        elif chosen == confirm_action:
-            self._confirm_physical_receipt(albaran_item_id)
         elif chosen == delete_action:
             self._delete_albaran_line(albaran_item_id)
         elif chosen == shortage_action:
@@ -2978,20 +3019,67 @@ class OrdersPage(QWidget):
         elif chosen == incident_action:
             self._new_incident(albaran_item_id)
 
-    def _confirm_physical_receipt(self, item_id: str) -> None:
-        value, accepted = QInputDialog.getText(
-            self, "Confirmar llegada física",
-            "Confirma solo si llegaron todas las unidades de esta línea. Fecha real (AAAA-MM-DD):",
-            text=date.today().isoformat(),
-        )
-        if not accepted:
+    def _confirm_selected_delivery(self) -> None:
+        order = self._selected_row()
+        cell = self._selected_albaran_cell()
+        if order is None or cell is None or not cell.data(Qt.ItemDataRole.UserRole + 1):
             return
-        try:
-            self.order_document_import_service.confirm_physical_receipt(item_id, date.fromisoformat(value.strip()))
-        except Exception as exc:
-            QMessageBox.warning(self, "Recepción física", str(exc))
+        albaran_id = self._selected_albaran_id()
+        rows, _ = self.order_query_service.list_albaran_items(order.pedido_id, albaran_id)
+        pending = {item.item_id: (item, product) for item, product in rows if item.recepcion_fisica_pendiente}
+        if not pending:
             return
-        self.reload()
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Confirmar recepción · {cell.text()}")
+        dialog.resize(690, 400)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        arrival = QDateEdit(QDate.currentDate())
+        arrival.setCalendarPopup(True)
+        arrival.setMaximumDate(QDate.currentDate())
+        form.addRow("Fecha real de llegada", arrival)
+        layout.addLayout(form)
+        layout.addWidget(QLabel("Corrige las unidades recibidas solo en las líneas con diferencias."))
+        table = QTableWidget(len(pending), 5)
+        table.setHorizontalHeaderLabels(["Artículo", "Lote", "Caducidad", "Uds. albarán", "Uds. recibidas"])
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for index, (item, product) in enumerate(pending.values()):
+            name = f"{item.articulo_codigo} · {product.articulo_descripcion}" if product else item.articulo_codigo
+            expiry = item.articulo_caducidad.strftime("%d/%m/%Y") if item.articulo_caducidad else "—"
+            quantity = format(item.articulo_cantidad, ".15g")
+            for column, value in enumerate((name, item.articulo_lote, expiry, quantity, quantity)):
+                field = QTableWidgetItem(value)
+                if column != 4:
+                    field.setFlags(field.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                table.setItem(index, column, field)
+        layout.addWidget(table)
+        buttons = QDialogButtonBox()
+        confirm = buttons.addButton("Confirmar recepción", QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton("Cancelar", QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        def post() -> None:
+            try:
+                corrections = {}
+                for index, item_id in enumerate(pending):
+                    entered = table.item(index, 4).text()
+                    if entered != table.item(index, 3).text():
+                        qty = float(entered.strip().replace(",", "."))
+                        corrections[item_id] = qty
+                self.order_document_import_service.confirm_delivery(
+                    order.pedido_id, albaran_id, arrival.date().toPython(), corrections,
+                )
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Recepción física", str(exc))
+                return
+            dialog.accept()
+
+        confirm.clicked.connect(post)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.reload()
+            self._select_by_id(order.pedido_id)
+            self._show_selected_details()
 
     def _refresh_albaran_item_mapping(self, albaran_item_id: str) -> None:
         try:
@@ -3124,33 +3212,11 @@ class OrdersPage(QWidget):
         if selected is None:
             QMessageBox.warning(self, "Albaran", "Selecciona un pedido.")
             return
-        rows = self.order_query_service.list_albaranes(selected.pedido_id)
-        if not rows:
-            QMessageBox.warning(self, "Albaran", "El pedido no tiene albaranes.")
+        cell = self._selected_albaran_cell()
+        if cell is None:
             return
-        target = rows[0]
-        if len(rows) > 1:
-            labels: list[str] = []
-            by_label: dict[str, Albaran] = {}
-            for idx, row in enumerate(rows, start=1):
-                numero = str(getattr(row, "albaran_numero", "") or "").strip()
-                fecha = self._parse_date(getattr(row, "albaran_fecha", None))
-                label = f"{idx}. {numero or 'Sin numero'} ({fecha.strftime('%d/%m/%Y')})"
-                labels.append(label)
-                by_label[label] = row
-            chosen, ok = QInputDialog.getItem(
-                self,
-                "Eliminar albaran",
-                "Selecciona el albaran a eliminar:",
-                labels,
-                0,
-                False,
-            )
-            if not ok or not chosen:
-                return
-            target = by_label[chosen]
-        albaran_id = str(getattr(target, "albaran_id", "") or "").strip()
-        numero = str(getattr(target, "albaran_numero", "") or "").strip()
+        albaran_id = self._selected_albaran_id()
+        numero = cell.text()
         answer = QMessageBox.question(
             self,
             "Eliminar albaran",
@@ -3409,15 +3475,14 @@ class OrdersPage(QWidget):
         self.detail_fecha.setDate(QDate(row.pedido_fecha.year, row.pedido_fecha.month, row.pedido_fecha.day))
         self._update_estimated_arrival()
         self.detail_pedido_numero.setText(row.pedido_numero)
-        self._load_albaran_selector(row.pedido_id)
+        self._load_albaranes(row.pedido_id)
         self._load_factura_selector(row.pedido_id)
         self._reload_pedido_items_table(row.pedido_id)
-        self._reload_albaran_items_table(row.pedido_id, str(self.albaran_selector.currentData() or "").strip())
+        self._reload_albaran_items_table(row.pedido_id, self._selected_albaran_id())
         self._reload_incidents(row.pedido_id)
         self._reload_factura_items_table(row.pedido_id, self._selected_factura_id())
         self._reload_pendientes_table(row.pedido_id)
         self.import_albaran_btn.setEnabled(True)
-        self.delete_albaran_btn.setEnabled(self.albaran_selector.count() > 1)
         self.import_factura_btn.setEnabled(True)
         self.delete_factura_btn.setEnabled(bool(self._selected_factura_id()))
         self.edit_factura_line_btn.setEnabled(bool(self._selected_factura_item_id()))
@@ -3429,7 +3494,7 @@ class OrdersPage(QWidget):
         self.detail_fecha.setDate(QDate(today.year, today.month, today.day))
         self.detail_llegada_estimada.setText("-")
         self.detail_pedido_numero.clear()
-        self._load_albaran_selector(None)
+        self._load_albaranes(None)
         self._load_factura_selector(None)
         self._reload_pedido_items_table(None)
         self._reload_albaran_items_table(None)

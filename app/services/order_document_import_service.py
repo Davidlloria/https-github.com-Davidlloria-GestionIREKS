@@ -380,48 +380,82 @@ class OrderDocumentImportService:
         return False
 
     def confirm_physical_receipt(self, item_id: str, received_on: date) -> bool:
-        """Post one complete delivery line, atomically and at most once."""
         with Session(engine) as session:
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
             item = session.get(AlbaranItem, item_id)
             if item is None:
                 raise ValueError("Línea de albarán no encontrada.")
-            pedido = session.get(Pedido, item.pedido_id)
-            if pedido is None or not pedido.almacen_id:
-                raise ValueError("El pedido no tiene almacén.")
-            existing = session.exec(select(AlmacenMovimiento).where(
-                AlmacenMovimiento.albaran_item_id == item_id,
-            )).first()
-            if existing is not None or not item.recepcion_fisica_pendiente:
+            if not item.recepcion_fisica_pendiente:
                 return False
-            legacy = session.exec(select(AlmacenMovimiento).where(
-                AlmacenMovimiento.almacen_id == pedido.almacen_id,
-                AlmacenMovimiento.pedido_albaran_numero == item.albaran_numero,
-                AlmacenMovimiento.albaran_item_id == "",
+            return self._post_physical_receipt(session, [item], received_on, {})
+
+    def confirm_delivery(self, pedido_id: str, albaran_id: str, received_on: date,
+                         corrections: dict[str, float]) -> bool:
+        """Confirm all remaining lines in one transaction."""
+        with Session(engine) as session:
+            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            delivery = session.get(Albaran, albaran_id)
+            if delivery is None or delivery.pedido_id != pedido_id:
+                raise ValueError("Selecciona un albarán de este pedido.")
+            lines = list(session.exec(select(AlbaranItem).where(
+                AlbaranItem.albaran_id == albaran_id,
+                AlbaranItem.pedido_id == pedido_id,
+                AlbaranItem.recepcion_fisica_pendiente == True,  # noqa: E712
+            )))
+            if not lines:
+                return False
+            if corrections.keys() - {line.item_id for line in lines}:
+                raise ValueError("Las líneas pendientes han cambiado. Vuelve a abrir la recepción.")
+            return self._post_physical_receipt(session, lines, received_on, corrections)
+
+    def _post_physical_receipt(self, session: Session, lines: list[AlbaranItem],
+                               received_on: date, corrections: dict[str, float]) -> bool:
+        pedido = session.get(Pedido, lines[0].pedido_id)
+        if pedido is None or not pedido.almacen_id:
+            raise ValueError("El pedido no tiene almacén.")
+        for item in lines:
+            existing = session.exec(select(AlmacenMovimiento.id).where(
+                (AlmacenMovimiento.albaran_item_id == item.item_id) |
+                ((AlmacenMovimiento.almacen_id == pedido.almacen_id) &
+                 (AlmacenMovimiento.pedido_albaran_numero == item.albaran_numero) &
+                 (AlmacenMovimiento.albaran_item_id == "")),
             )).first()
-            if legacy is not None:
-                raise ValueError("El albarán tiene entradas sin vincular. Revísalas antes de confirmar.")
+            if existing is not None:
+                raise ValueError("El albarán tiene entradas previas incompatibles con la recepción pendiente.")
             if received_on < item.albaran_fecha or received_on > date.today():
                 raise ValueError("La recepción debe estar entre la fecha del albarán y hoy.")
-            quantity = item.articulo_cantidad
-            if not isfinite(quantity) or quantity <= 0 or not session.exec(select(IngredienteIreks.id).where(IngredienteIreks.articulo_id == item.articulo_id)).first():
-                raise ValueError("La línea requiere un artículo identificado y una cantidad válida.")
-            session.add(AlmacenMovimiento(
-                almacen_id=pedido.almacen_id,
-                articulo_id=item.articulo_id,
-                pedido_numero=pedido.pedido_numero,
-                pedido_albaran_numero=item.albaran_numero,
-                cantidad=quantity,
-                articulo_lote=item.articulo_lote,
-                articulo_caducidad=item.articulo_caducidad,
-                fecha_pedido=received_on,
-                albaran_item_id=item_id,
-            ))
+            quantity = corrections.get(item.item_id, item.articulo_cantidad)
+            if (not isfinite(quantity) or quantity < 0
+                    or not isfinite(item.articulo_cantidad) or item.articulo_cantidad <= 0):
+                raise ValueError(f"Cantidad inválida para {item.articulo_codigo}, lote {item.articulo_lote}.")
+            if quantity > 0:
+                product = session.exec(select(IngredienteIreks.id).where(
+                    IngredienteIreks.articulo_id == item.articulo_id,
+                )).first()
+                if product is None:
+                    raise ValueError(f"Identifica el artículo {item.articulo_codigo} antes de confirmar.")
+                session.add(AlmacenMovimiento(
+                    almacen_id=pedido.almacen_id,
+                    articulo_id=item.articulo_id,
+                    pedido_numero=pedido.pedido_numero,
+                    pedido_albaran_numero=item.albaran_numero,
+                    cantidad=quantity,
+                    articulo_lote=item.articulo_lote,
+                    articulo_caducidad=item.articulo_caducidad,
+                    fecha_pedido=received_on,
+                    albaran_item_id=item.item_id,
+                ))
+            if quantity != item.articulo_cantidad:
+                item.cantidad_recibida_confirmada = quantity
             item.fecha_recepcion_fisica = received_on
             item.recepcion_fisica_pendiente = False
             session.add(item)
-            session.commit()
-            return True
+        if corrections:
+            from app.services.order_receipt_assignment_service import sync_receipt_pending
+            session.flush()
+            sync_receipt_pending(session, pedido.pedido_id)
+        session.commit()
+        return True
 
     def import_albaran(
         self,

@@ -86,17 +86,19 @@ class WarehouseEntryRepairService:
         return int(row[0] if row else 0)
 
     @staticmethod
-    def _physical_receipt_columns(conn: Connection) -> tuple[str, str]:
+    def _historical_line_filter(conn: Connection) -> str:
+        # Physical receipts are authoritative, including documented lines
+        # confirmed with zero units. Never regenerate them from the albarán.
         columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(albaranes_items)")}
-        pending = "ai.recepcion_fisica_pendiente=0" if "recepcion_fisica_pendiente" in columns else "1=1"
-        received_on = (
-            "COALESCE(ai.fecha_recepcion_fisica, ai.albaran_fecha)"
-            if "fecha_recepcion_fisica" in columns else "ai.albaran_fecha"
-        )
-        return pending, received_on
+        conditions = ["1=1"]
+        if "recepcion_fisica_pendiente" in columns:
+            conditions.append("ai.recepcion_fisica_pendiente=0")
+        if "fecha_recepcion_fisica" in columns:
+            conditions.append("ai.fecha_recepcion_fisica IS NULL")
+        return " AND ".join(conditions)
 
     def _audit(self, conn: Connection) -> WarehouseEntryIntegrityAudit:
-        confirmed, _ = self._physical_receipt_columns(conn)
+        historical = self._historical_line_filter(conn)
         return WarehouseEntryIntegrityAudit(
             orphan_albaranes=self._scalar(
                 conn,
@@ -108,7 +110,7 @@ class WarehouseEntryRepairService:
             ),
             valid_items_missing_entry=self._scalar(
                 conn,
-                f"""SELECT COUNT(*) FROM albaranes_items ai JOIN pedidos p ON p.pedido_id=ai.pedido_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN productos_ireks pr ON pr.articulo_id=ai.articulo_id LEFT JOIN almacen_movimientos m ON m.albaran_item_id=ai.item_id AND m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) WHERE {confirmed} AND ai.articulo_cantidad>0 AND m.id IS NULL""",
+                f"""SELECT COUNT(*) FROM albaranes_items ai JOIN pedidos p ON p.pedido_id=ai.pedido_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN productos_ireks pr ON pr.articulo_id=ai.articulo_id LEFT JOIN almacen_movimientos m ON m.albaran_item_id=ai.item_id AND m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) WHERE {historical} AND ai.articulo_cantidad>0 AND m.id IS NULL""",
             ),
             entry_links_without_item=self._scalar(
                 conn,
@@ -124,7 +126,7 @@ class WarehouseEntryRepairService:
             ),
             mismatched_entries=self._scalar(
                 conn,
-                """SELECT COUNT(*) FROM almacen_movimientos m JOIN albaranes_items ai ON ai.item_id=m.albaran_item_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN pedidos p ON p.pedido_id=ai.pedido_id WHERE m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND (m.articulo_id<>ai.articulo_id OR ABS(m.cantidad-ai.articulo_cantidad)>0.000001 OR COALESCE(m.articulo_lote,'')<>COALESCE(ai.articulo_lote,'') OR COALESCE(m.articulo_caducidad,'')<>COALESCE(ai.articulo_caducidad,'') OR COALESCE(m.fecha_pedido,'')<>COALESCE(ai.albaran_fecha,'') OR COALESCE(m.pedido_albaran_numero,'')<>COALESCE(a.albaran_numero,'') OR COALESCE(m.pedido_numero,'')<>COALESCE(p.pedido_numero,'') OR COALESCE(m.almacen_id,'')<>COALESCE(p.almacen_id,''))""",
+                f"""SELECT COUNT(*) FROM almacen_movimientos m JOIN albaranes_items ai ON ai.item_id=m.albaran_item_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN pedidos p ON p.pedido_id=ai.pedido_id WHERE {historical} AND m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND (m.articulo_id<>ai.articulo_id OR ABS(m.cantidad-ai.articulo_cantidad)>0.000001 OR COALESCE(m.articulo_lote,'')<>COALESCE(ai.articulo_lote,'') OR COALESCE(m.articulo_caducidad,'')<>COALESCE(ai.articulo_caducidad,'') OR COALESCE(m.fecha_pedido,'')<>COALESCE(ai.albaran_fecha,'') OR COALESCE(m.pedido_albaran_numero,'')<>COALESCE(a.albaran_numero,'') OR COALESCE(m.pedido_numero,'')<>COALESCE(p.pedido_numero,'') OR COALESCE(m.almacen_id,'')<>COALESCE(p.almacen_id,''))""",
             ),
             stock_mismatches=self._scalar(
                 conn,
@@ -212,9 +214,9 @@ class WarehouseEntryRepairService:
 
     @staticmethod
     def _create_missing_entries(conn: Connection) -> int:
-        confirmed, received_on = WarehouseEntryRepairService._physical_receipt_columns(conn)
+        historical = WarehouseEntryRepairService._historical_line_filter(conn)
         rows = conn.exec_driver_sql(
-            f"""SELECT ai.item_id,p.almacen_id,ai.articulo_id,p.pedido_numero,a.albaran_numero,ai.articulo_cantidad,ai.articulo_lote,ai.articulo_caducidad,{received_on} FROM albaranes_items ai JOIN pedidos p ON p.pedido_id=ai.pedido_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN productos_ireks pr ON pr.articulo_id=ai.articulo_id LEFT JOIN almacen_movimientos m ON m.albaran_item_id=ai.item_id AND m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) WHERE {confirmed} AND ai.articulo_cantidad>0 AND m.id IS NULL"""
+            f"""SELECT ai.item_id,p.almacen_id,ai.articulo_id,p.pedido_numero,a.albaran_numero,ai.articulo_cantidad,ai.articulo_lote,ai.articulo_caducidad,ai.albaran_fecha FROM albaranes_items ai JOIN pedidos p ON p.pedido_id=ai.pedido_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN productos_ireks pr ON pr.articulo_id=ai.articulo_id LEFT JOIN almacen_movimientos m ON m.albaran_item_id=ai.item_id AND m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) WHERE {historical} AND ai.articulo_cantidad>0 AND m.id IS NULL"""
         ).fetchall()
         for row in rows:
             conn.exec_driver_sql(
@@ -256,9 +258,9 @@ class WarehouseEntryRepairService:
 
     @staticmethod
     def _synchronize_linked_entries(conn: Connection) -> int:
-        _, received_on = WarehouseEntryRepairService._physical_receipt_columns(conn)
+        historical = WarehouseEntryRepairService._historical_line_filter(conn)
         rows = conn.exec_driver_sql(
-            f"""SELECT m.id,m.almacen_id,p.almacen_id,m.articulo_id,ai.articulo_id,m.pedido_numero,p.pedido_numero,m.pedido_albaran_numero,a.albaran_numero,m.cantidad,ai.articulo_cantidad,m.articulo_lote,ai.articulo_lote,m.articulo_caducidad,ai.articulo_caducidad,m.fecha_pedido,{received_on} FROM almacen_movimientos m JOIN albaranes_items ai ON ai.item_id=m.albaran_item_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN pedidos p ON p.pedido_id=ai.pedido_id WHERE m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos)"""
+            f"""SELECT m.id,m.almacen_id,p.almacen_id,m.articulo_id,ai.articulo_id,m.pedido_numero,p.pedido_numero,m.pedido_albaran_numero,a.albaran_numero,m.cantidad,ai.articulo_cantidad,m.articulo_lote,ai.articulo_lote,m.articulo_caducidad,ai.articulo_caducidad,m.fecha_pedido,ai.albaran_fecha FROM almacen_movimientos m JOIN albaranes_items ai ON ai.item_id=m.albaran_item_id JOIN albaranes a ON a.albaran_id=ai.albaran_id JOIN pedidos p ON p.pedido_id=ai.pedido_id WHERE {historical} AND m.cantidad>0 AND m.id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos)"""
         ).fetchall()
         updated = 0
         for row in rows:

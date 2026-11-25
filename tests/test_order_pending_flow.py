@@ -601,3 +601,43 @@ def test_historical_ambiguity_preserves_documented_units_until_confirmation(rece
     assert query.list_order_items("source")[2] == {article: 4}
     assert query.list_order_items("old")[2] == {article: 3}
     assert query.list_order_items("older")[2] == {}
+
+def test_confirm_delivery_posts_only_actual_quantities_atomically(receipt_engine):
+    from app.models import AlmacenMovimiento
+    from app.services.warehouse_entry_repair_service import WarehouseEntryRepairService
+
+    with Session(receipt_engine) as session:
+        article = _seed_catalog(session)
+        _seed_order(session, "order", date(2026, 8, 1), "P0", article, 30)
+        session.add(Albaran(albaran_id="legacy", pedido_id="order", albaran_numero="OLD"))
+        session.add(AlbaranItem(albaran_id="legacy", pedido_id="order", articulo_cantidad=5))
+        session.commit()
+    row = {"albaran_numero": "NEW", "albaran_fecha": "2026-09-01",
+           "articulo_codigo": "REF-1", "articulo_cantidad": "10"}
+    service = OrderDocumentImportService()
+    assert service.import_albaran("order", row, [{**row, "articulo_lote": lot} for lot in ("A", "B", "C")]).imported == 3
+    with Session(receipt_engine) as session:
+        lines = {line.articulo_lote: line.item_id for line in session.exec(
+            select(AlbaranItem).where(AlbaranItem.albaran_numero == "NEW"))}
+        delivery = session.get(AlbaranItem, lines["A"]).albaran_id
+    arrival = date(2026, 9, 3)
+    assert not service.confirm_delivery("order", "legacy", arrival, {})
+    with pytest.raises(ValueError, match="Cantidad inválida"):
+        service.confirm_delivery("order", delivery, arrival, {lines["C"]: -1})
+    with Session(receipt_engine) as session:
+        assert list(session.exec(select(AlmacenMovimiento))) == []
+        assert all(session.get(AlbaranItem, item_id).recepcion_fisica_pendiente for item_id in lines.values())
+    assert service.confirm_delivery("order", delivery, arrival, {lines["B"]: 6, lines["C"]: 0})
+    assert not service.confirm_delivery("order", delivery, arrival, {})
+    with receipt_engine.begin() as conn:
+        assert WarehouseEntryRepairService._create_missing_entries(conn) == 0
+        assert WarehouseEntryRepairService._synchronize_linked_entries(conn) == 0
+    with Session(receipt_engine) as session:
+        moves = list(session.exec(select(AlmacenMovimiento)))
+        assert {m.articulo_lote: m.cantidad for m in moves} == {"A": 10, "B": 6}
+        assert {m.fecha_pedido for m in moves} == {arrival}
+        for lot, expected in {"A": 10, "B": 6, "C": 0}.items():
+            line = session.get(AlbaranItem, lines[lot])
+            assert (line.articulo_cantidad, line.cantidad_operativa) == (10, expected)
+            assert line.fecha_recepcion_fisica == arrival
+            assert not line.recepcion_fisica_pendiente
