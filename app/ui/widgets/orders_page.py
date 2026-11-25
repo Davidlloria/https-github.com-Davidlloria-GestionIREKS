@@ -1851,7 +1851,6 @@ class OrdersPage(QWidget):
         self.albaranes_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.albaranes_table.verticalHeader().hide()
         self.albaranes_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.albaranes_table.setMaximumHeight(155)
         self.albaranes_table.itemSelectionChanged.connect(self._on_albaran_selection_changed)
         albaran_tab_layout.addWidget(self.albaranes_table)
 
@@ -2500,6 +2499,12 @@ class OrdersPage(QWidget):
         table = self.albaranes_table
         table.blockSignals(True)
         table.setRowCount(len(deliveries))
+        visible_rows = min(len(deliveries), 2)
+        table.setFixedHeight(
+            table.horizontalHeader().sizeHint().height()
+            + sum(table.rowHeight(index) for index in range(visible_rows))
+            + 2 * table.frameWidth()
+        )
         selected_row = 0
         for index, delivery in enumerate(deliveries):
             lines = list(lines_by_delivery.get(delivery.albaran_id, {}).values())
