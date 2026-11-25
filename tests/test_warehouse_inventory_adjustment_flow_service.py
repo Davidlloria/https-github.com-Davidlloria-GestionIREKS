@@ -31,11 +31,12 @@ class _FakeWarehouseInventoryService:
     def adjustment_warehouse_id(self, almacen_id: str) -> str:
         return almacen_id
 
-    def apply_adjustments(self, *, pending: list[dict[str, Any]], almacen_id: str, contador: str, aprobador: str) -> int:
+    def apply_adjustments(self, *, pending: list[dict[str, Any]], almacen_id: str, stock_scope_id: str, contador: str, aprobador: str) -> int:
         self.calls.append(
             {
                 "pending": list(pending),
                 "almacen_id": almacen_id,
+                "stock_scope_id": stock_scope_id,
                 "contador": contador,
                 "aprobador": aprobador,
             }

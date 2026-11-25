@@ -2496,6 +2496,8 @@ class InventariosTab(QWidget):
                 it = QTableWidgetItem(value)
                 if col_idx == 0:
                     it.setData(Qt.ItemDataRole.UserRole, (art_id, str(row.get("lote", "") or ""), cad.isoformat() if cad else ""))
+                if col_idx == 4:
+                    it.setData(Qt.ItemDataRole.UserRole, qty)
                 if col_idx in (4, 5, 6, 7):
                     it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 if col_idx != 5:
@@ -2514,7 +2516,9 @@ class InventariosTab(QWidget):
             return
         self._invalidate_prepared_adjustments()
         row = item.row()
-        teorico_txt = str(self.table.item(row, 4).text() if self.table.item(row, 4) else "0").replace(",", ".")
+        teorico_cell = self.table.item(row, 4)
+        teorico_raw = teorico_cell.data(Qt.ItemDataRole.UserRole) if teorico_cell else None
+        teorico_txt = str(teorico_raw if teorico_raw is not None else teorico_cell.text() if teorico_cell else "0").replace(",", ".")
         conteo_txt = str(self.table.item(row, 5).text() if self.table.item(row, 5) else "").strip().replace(",", ".")
         teorico = float(teorico_txt or 0.0)
         conteo = float(conteo_txt or teorico)
@@ -2560,7 +2564,9 @@ class InventariosTab(QWidget):
             contador=validation.contador,
             aprobador=validation.aprobador,
         )
-        if result.status == "error":
+        if result.status in {"error", "stale_stock"}:
+            if result.status == "stale_stock":
+                self._invalidate_prepared_adjustments()
             QMessageBox.warning(self, "Inventarios", result.message or "No se pudieron aplicar los ajustes.")
             return
         self._invalidate_prepared_adjustments()
@@ -2575,13 +2581,15 @@ class InventariosTab(QWidget):
                 continue
             key_item = self.table.item(i, 0)
             art_id, lote, cad_iso = key_item.data(Qt.ItemDataRole.UserRole) if key_item else ("", "", "")
+            theorico_cell = self.table.item(i, 4)
+            theorico = theorico_cell.data(Qt.ItemDataRole.UserRole)
             rows.append(
                 {
                     "articulo_id": str(art_id or "").strip(),
                     "articulo_lote": str(lote or "").strip(),
                     "articulo_caducidad_iso": str(cad_iso or "").strip(),
                     "conteo_text": str(conteo_cell.text() or ""),
-                    "teorico_text": str(self.table.item(i, 4).text() if self.table.item(i, 4) else "0"),
+                    "teorico_text": str(theorico if theorico is not None else theorico_cell.text()),
                     "peso": float(conteo_cell.data(Qt.ItemDataRole.UserRole) or 0.0),
                 }
             )

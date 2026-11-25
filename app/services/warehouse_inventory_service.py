@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 from uuid import uuid4
 from datetime import date
+from math import isclose
 
 from sqlalchemy import func
 from sqlmodel import Session, select
@@ -50,6 +51,10 @@ class InventoryExportPayload:
 
 def compute_current_stock_rows(moves: list[AlmacenMovimiento]) -> list[dict[str, Any]]:
     """Return positive lot balances; callers select the warehouse before grouping."""
+    return [row for row in _stock_rows_by_lot(moves).values() if row["cantidad"] > 0]
+
+
+def _stock_rows_by_lot(moves: list[AlmacenMovimiento]) -> dict[tuple[str, str, date | None], dict[str, Any]]:
     grouped: dict[tuple[str, str, date | None], dict[str, Any]] = {}
     for mov in moves:
         articulo_id = str(getattr(mov, "articulo_id", "") or "").strip()
@@ -72,7 +77,11 @@ def compute_current_stock_rows(moves: list[AlmacenMovimiento]) -> list[dict[str,
         mov_date = getattr(mov, "fecha_pedido", None)
         if mov_date is not None and (row["last_date"] is None or mov_date > row["last_date"]):
             row["last_date"] = mov_date
-    return [row for row in grouped.values() if float(row.get("cantidad", 0.0) or 0.0) > 0]
+    return grouped
+
+
+class InventoryStockChangedError(ValueError):
+    """A prepared inventory no longer matches the movement ledger."""
 
 
 class WarehouseInventoryService:
@@ -106,12 +115,16 @@ class WarehouseInventoryService:
     def inventory_stock_payload(self, almacen_id: str = "") -> InventoryStockPayload:
         """Load the complete movement ledger for the desktop inventory count."""
         with Session(engine) as session:
-            stmt = select(AlmacenMovimiento)
-            if almacen_id:
-                warehouse_ids = warehouse_filter_ids(session, almacen_id)
-                stmt = stmt.where(_col(AlmacenMovimiento.almacen_id).in_(warehouse_ids))
-            moves = list(session.exec(stmt.order_by(_col(AlmacenMovimiento.id).desc())))
+            moves = self._inventory_movements(session, almacen_id)
             return InventoryStockPayload(moves=moves, items=self._items_for_records(session, moves))
+
+    @staticmethod
+    def _inventory_movements(session: Session, almacen_id: str) -> list[AlmacenMovimiento]:
+        stmt = select(AlmacenMovimiento)
+        if almacen_id:
+            warehouse_ids = warehouse_filter_ids(session, almacen_id)
+            stmt = stmt.where(_col(AlmacenMovimiento.almacen_id).in_(warehouse_ids))
+        return list(session.exec(stmt.order_by(_col(AlmacenMovimiento.id).desc())))
 
     def stock_payload(
         self,
@@ -154,8 +167,13 @@ class WarehouseInventoryService:
         with Session(engine) as session:
             return warehouse_write_id(session, almacen_id)
 
-    def apply_adjustments(self, *, pending: list[dict[str, Any]], almacen_id: str, contador: str, aprobador: str) -> int:
-        return self._persist_adjustments(pending=pending, almacen_id=almacen_id, contador=contador, aprobador=aprobador).lineas
+    def apply_adjustments(
+        self, *, pending: list[dict[str, Any]], almacen_id: str, stock_scope_id: str, contador: str, aprobador: str,
+    ) -> int:
+        return self._persist_adjustments(
+            pending=pending, almacen_id=almacen_id, contador=contador, aprobador=aprobador,
+            stock_scope_id=stock_scope_id,
+        ).lineas
 
     def apply_adjustments_from_payload(self, payload: InventoryAdjustmentPayload) -> InventoryHeaderRead:
         almacen_id = str(payload.almacen_id or "").strip()
@@ -206,6 +224,35 @@ class WarehouseInventoryService:
             raise ValueError("No hay diferencias para ajustar.")
         return self._persist_adjustments(pending=pending, almacen_id=almacen_id, contador=contador, aprobador=aprobador)
 
+    def _check_prepared_stock(self, session: Session, scope_id: str, pending: list[dict[str, Any]]) -> None:
+        balances = _stock_rows_by_lot(self._inventory_movements(session, scope_id))
+        conflicts = []
+        for payload in pending:
+            move = payload["mov"]
+            key = (move.articulo_id, move.articulo_lote, move.articulo_caducidad)
+            expected = float(payload["teorico_uds"])
+            current = float(balances.get(key, {}).get("cantidad", 0.0))
+            if not isclose(expected, current, rel_tol=0.0, abs_tol=1e-9):
+                conflicts.append((move, expected, current))
+        if not conflicts:
+            return
+
+        products = self._items_for_records(session, [move for move, _, _ in conflicts])
+        references = {product.articulo_id: product.articulo_referencia_corta or product.articulo_referencia
+                      for product in products}
+        lines = []
+        for move, expected, current in conflicts:
+            reference = references.get(move.articulo_id) or move.articulo_id
+            expiry = move.articulo_caducidad.isoformat() if move.articulo_caducidad else "sin fecha"
+            lines.append(
+                f"{reference} · lote {move.articulo_lote or 'sin lote'} · caducidad {expiry} · "
+                f"teórico {expected:.12g}, actual {current:.12g} uds."
+            )
+        raise InventoryStockChangedError(
+            "El stock teórico ha cambiado. Actualiza el stock, revisa el conteo y vuelve a preparar los ajustes.\n"
+            + "\n".join(lines)
+        )
+
     def _persist_adjustments(
         self,
         *,
@@ -213,12 +260,18 @@ class WarehouseInventoryService:
         almacen_id: str,
         contador: str,
         aprobador: str,
+        stock_scope_id: str | None = None,
     ) -> InventoryHeaderRead:
         today = date.today()
         clean_almacen_id = str(almacen_id or "").strip()
         clean_contador = str(contador or "").strip()
         clean_aprobador = str(aprobador or "").strip()
         with Session(engine) as session:
+            if stock_scope_id is not None:
+                # Acquire SQLite's write lock before reading the ledger so no
+                # movement can slip in between validation and commit.
+                session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                self._check_prepared_stock(session, stock_scope_id, pending)
             inv_id = str(uuid4())
             total_ajustes = 0
             for payload in pending:

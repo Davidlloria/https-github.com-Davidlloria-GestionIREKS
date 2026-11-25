@@ -259,3 +259,87 @@ def test_changed_count_requires_preparing_again_before_applying(inventory, monke
         tab.close()
         tab.deleteLater()
         app.processEvents()
+
+
+def test_stale_stock_reports_all_changed_adjustment_lines_and_writes_nothing(inventory):
+    service, engine = inventory
+    with Session(engine) as session:
+        session.add(AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product",
+                                      articulo_lote="SECOND", cantidad=10))
+        session.commit()
+
+    flow = WarehouseInventoryAdjustmentFlowService(inventory_service=service)
+    prepared = flow.prepare_adjustments([
+        {"articulo_id": "product", "articulo_lote": "LOT", "articulo_caducidad_iso": "2027-01-01",
+         "teorico_text": "519", "conteo_text": "521"},
+        {"articulo_id": "product", "articulo_lote": "SECOND", "teorico_text": "10", "conteo_text": "8"},
+    ], almacen_id="client-igsa")
+    with Session(engine) as session:
+        session.add_all([
+            AlmacenMovimiento(almacen_id="client-igsa", articulo_id="product", articulo_lote=" LOT ",
+                              articulo_caducidad=date(2027, 1, 1), cantidad=5),
+            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="SECOND", cantidad=-2),
+        ])
+        session.commit()
+        before = len(list(session.exec(select(AlmacenMovimiento))))
+
+    result = flow.apply_adjustments(prepared, almacen_id="client-igsa", contador="A", aprobador="B")
+    assert result.status == "stale_stock"
+    assert "REF · lote LOT · caducidad 2027-01-01 · teórico 519, actual 524" in result.message
+    assert "REF · lote SECOND · caducidad sin fecha · teórico 10, actual 8" in result.message
+    with Session(engine) as session:
+        assert list(session.exec(select(InventarioCabecera))) == []
+        assert list(session.exec(select(InventarioDetalle))) == []
+        assert len(list(session.exec(select(AlmacenMovimiento)))) == before
+
+
+def test_same_lot_with_different_expiry_or_warehouse_does_not_block(inventory):
+    service, engine = inventory
+    flow = WarehouseInventoryAdjustmentFlowService(inventory_service=service)
+    prepared = flow.prepare_adjustments([
+        {"articulo_id": "product", "articulo_lote": "LOT", "articulo_caducidad_iso": "2027-01-01",
+         "teorico_text": "519", "conteo_text": "521"},
+    ], almacen_id="client-igsa")
+    with Session(engine) as session:
+        session.add_all([
+            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT",
+                              articulo_caducidad=date(2028, 1, 1), cantidad=5),
+            AlmacenMovimiento(almacen_id="other", articulo_id="product", articulo_lote="LOT",
+                              articulo_caducidad=date(2027, 1, 1), cantidad=5),
+            AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="different", articulo_lote="LOT",
+                              articulo_caducidad=date(2027, 1, 1), cantidad=5),
+        ])
+        session.commit()
+    result = flow.apply_adjustments(prepared, almacen_id="client-igsa", contador="A", aprobador="B")
+    assert (result.status, result.applied_count) == ("success", 1)
+
+
+def test_stock_change_discards_preparation_even_when_display_rounding_hides_it(inventory, monkeypatch):
+    _, engine = inventory
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, message: warnings.append(message))
+    app = QApplication.instance() or QApplication([])
+    tab = InventariosTab()
+    try:
+        tab.set_almacen_filter("client-igsa")
+        tab.counter_input.setText("A")
+        tab.approver_input.setText("B")
+        tab.table.item(0, 5).setText("521")
+        tab._prepare_adjustments()
+        with Session(engine) as session:
+            session.add(AlmacenMovimiento(almacen_id="legacy-igsa", articulo_id="product", articulo_lote="LOT",
+                                         articulo_caducidad=date(2027, 1, 1), cantidad=0.001))
+            session.commit()
+        tab._apply_adjustments()
+        assert len(warnings) == 1
+        assert "actual 519.001" in warnings[0]
+        assert tab._adjustment_flow_result.status == "idle"
+        assert tab.pending_label.text() == tab.view.pending_label
+        with Session(engine) as session:
+            assert list(session.exec(select(InventarioCabecera))) == []
+    finally:
+        tab.close()
+        tab.deleteLater()
+        app.processEvents()

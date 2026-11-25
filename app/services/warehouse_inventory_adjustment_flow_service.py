@@ -9,7 +9,7 @@ from app.services.warehouse_inventory_adjustment_preparation_service import (
     WarehouseInventoryAdjustmentPreparationService,
     WarehouseInventoryAdjustmentRowInput,
 )
-from app.services.warehouse_inventory_service import WarehouseInventoryService
+from app.services.warehouse_inventory_service import InventoryStockChangedError, WarehouseInventoryService
 
 
 @dataclass
@@ -84,9 +84,12 @@ class WarehouseInventoryAdjustmentFlowService:
             applied = self.inventory_service.apply_adjustments(
                 pending=list(preparation.pending),
                 almacen_id=validation.adjustment_warehouse_id,
+                stock_scope_id=validation.selected_warehouse_id,
                 contador=clean_contador,
                 aprobador=clean_aprobador,
             )
+        except InventoryStockChangedError as exc:
+            return WarehouseInventoryAdjustmentFlowResult(status="stale_stock", message=str(exc))
         except Exception as exc:  # noqa: BLE001
             return WarehouseInventoryAdjustmentFlowResult(
                 status="error",
