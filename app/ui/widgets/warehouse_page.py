@@ -2450,7 +2450,7 @@ class InventariosTab(QWidget):
         self.reload()
 
     def reload(self) -> None:
-        payload = self.inventory_service.stock_payload(self._almacen_id)
+        payload = self.inventory_service.inventory_stock_payload(self._almacen_id)
         moves = payload.moves
         items = payload.items
         rows = _compute_current_stock_rows(moves)
