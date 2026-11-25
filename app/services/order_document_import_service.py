@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.services.order_document_import_flow_service import OrderDocumentImportFlowService
 from app.services.order_document_parser import OrderDocumentParser
+from app.services.warehouse_receipt_reversal_service import REVERSAL_PREFIX, has_receipt_reversal
 
 
 @dataclass
@@ -415,7 +416,9 @@ class OrderDocumentImportService:
             raise ValueError("El pedido no tiene almacén.")
         for item in lines:
             existing = session.exec(select(AlmacenMovimiento.id).where(
-                (AlmacenMovimiento.albaran_item_id == item.item_id) |
+                ((AlmacenMovimiento.albaran_item_id == item.item_id) &
+                 ~has_receipt_reversal() &
+                 ~AlmacenMovimiento.pedido_albaran_numero.startswith(REVERSAL_PREFIX)) |
                 ((AlmacenMovimiento.almacen_id == pedido.almacen_id) &
                  (AlmacenMovimiento.pedido_albaran_numero == item.albaran_numero) &
                  (AlmacenMovimiento.albaran_item_id == "")),
@@ -661,6 +664,11 @@ class OrderDocumentImportService:
                 raise ValueError("La línea tiene un faltante o una reposición vinculada. Se conserva el documento original.")
             if not item.recepcion_fisica_pendiente:
                 raise ValueError("La línea ya está contabilizada o es histórica. Revisa la recepción antes de cambiarla.")
+            if session.exec(select(AlmacenMovimiento.id).where(
+                AlmacenMovimiento.albaran_item_id == item.item_id,
+                AlmacenMovimiento.pedido_albaran_numero.startswith(REVERSAL_PREFIX),
+            )).first() is not None:
+                raise ValueError("Conserva la línea original de la recepción revertida.")
             track_receipt(session, item)
             review = session.get(PedidoRecepcionRevision, item.item_id)
             review.version += 1
@@ -1166,6 +1174,8 @@ class OrderDocumentImportService:
         seen_ids: set[int] = set()
         if item_id:
             movements = list(session.exec(select(AlmacenMovimiento).where(AlmacenMovimiento.albaran_item_id == item_id)))
+            if any(m.pedido_albaran_numero.startswith(REVERSAL_PREFIX) for m in movements):
+                raise ValueError("La línea tiene una reversión auditada y debe conservarse.")
             for mov in movements:
                 mov_id = int(getattr(mov, "id", 0) or 0)
                 if mov_id > 0:

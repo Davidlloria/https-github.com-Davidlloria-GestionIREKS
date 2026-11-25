@@ -7,6 +7,17 @@ from typing import Any
 from sqlalchemy import Connection, Engine
 
 from app.core.database import engine
+from app.services.warehouse_receipt_reversal_service import REVERSAL_PREFIX
+
+_ACTIVE_ENTRY = f"""NOT EXISTS (SELECT 1 FROM almacen_movimientos rev
+    WHERE rev.pedido_albaran_numero = '{REVERSAL_PREFIX}' || almacen_movimientos.id
+    AND rev.albaran_item_id = almacen_movimientos.albaran_item_id
+    AND rev.almacen_id = almacen_movimientos.almacen_id
+    AND rev.articulo_id = almacen_movimientos.articulo_id
+    AND rev.pedido_numero = almacen_movimientos.pedido_numero
+    AND rev.articulo_lote = almacen_movimientos.articulo_lote
+    AND rev.articulo_caducidad IS almacen_movimientos.articulo_caducidad
+    AND rev.cantidad = -almacen_movimientos.cantidad)"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +133,7 @@ class WarehouseEntryRepairService:
             ),
             duplicate_entry_groups=self._scalar(
                 conn,
-                """SELECT COUNT(*) FROM (SELECT albaran_item_id FROM almacen_movimientos WHERE cantidad>0 AND id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND TRIM(COALESCE(albaran_item_id,''))<>'' GROUP BY albaran_item_id HAVING COUNT(*)>1) duplicates""",
+                f"""SELECT COUNT(*) FROM (SELECT albaran_item_id FROM almacen_movimientos WHERE cantidad>0 AND id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND TRIM(COALESCE(albaran_item_id,''))<>'' AND {_ACTIVE_ENTRY} GROUP BY albaran_item_id HAVING COUNT(*)>1) duplicates""",
             ),
             mismatched_entries=self._scalar(
                 conn,
@@ -238,14 +249,14 @@ class WarehouseEntryRepairService:
     @staticmethod
     def _delete_duplicate_entries(conn: Connection) -> int:
         groups = conn.exec_driver_sql(
-            """SELECT albaran_item_id FROM almacen_movimientos WHERE cantidad>0 AND id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND TRIM(COALESCE(albaran_item_id,''))<>'' GROUP BY albaran_item_id HAVING COUNT(*)>1"""
+            f"""SELECT albaran_item_id FROM almacen_movimientos WHERE cantidad>0 AND id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND TRIM(COALESCE(albaran_item_id,''))<>'' AND {_ACTIVE_ENTRY} GROUP BY albaran_item_id HAVING COUNT(*)>1"""
         ).fetchall()
         deleted = 0
         for group in groups:
             ids = [
                 int(row[0])
                 for row in conn.exec_driver_sql(
-                    "SELECT id FROM almacen_movimientos WHERE cantidad>0 AND id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND albaran_item_id=? ORDER BY id",
+                    f"SELECT id FROM almacen_movimientos WHERE cantidad>0 AND id NOT IN (SELECT movimiento_id FROM pedidos_faltantes_movimientos) AND {_ACTIVE_ENTRY} AND albaran_item_id=? ORDER BY id",
                     (group[0],),
                 ).fetchall()
             ]

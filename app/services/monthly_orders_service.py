@@ -5,6 +5,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.core.database import engine
+from app.services.warehouse_receipt_reversal_service import has_receipt_reversal
 from app.models import AlmacenMovimiento, IngredienteIreks, Pedido, PedidoItem, PedidoFaltanteMovimiento
 
 
@@ -319,7 +320,7 @@ class MonthlyOrdersService:
         date_to: date | None = None,
     ) -> list[AlmacenMovimiento]:
         stmt = select(AlmacenMovimiento).where((AlmacenMovimiento.cantidad > 0) |
-            AlmacenMovimiento.id.in_(select(PedidoFaltanteMovimiento.movimiento_id)))
+            AlmacenMovimiento.id.in_(select(PedidoFaltanteMovimiento.movimiento_id)), ~has_receipt_reversal())
         target_articulo_id = str(articulo_id or "").strip()
         target_almacen_id = str(almacen_id or "").strip()
         if target_articulo_id:
