@@ -26,6 +26,7 @@ _SPELLED_UNITS = {
     "ud.": {"unidad", "unidades"},
     "%": {"por ciento"},
 }
+_NAME_HEADERS = {"nombre", "nombres", "cliente", "clientes", "producto", "productos", "descripcion", "descripción"}
 
 
 def _result_number_format(header: str) -> tuple[str, bool]:
@@ -54,12 +55,7 @@ def _result_number_format(header: str) -> tuple[str, bool]:
 def _format_result_number(value: int | float, unit: str, keep_literal: bool) -> str:
     if keep_literal or (isinstance(value, float) and not math.isfinite(value)):
         return str(value)
-    if unit in {"€", "€/kg"}:
-        formatted = f"{value:,.2f}"
-    elif isinstance(value, int):
-        formatted = f"{value:,}"
-    else:
-        formatted = f"{value:,.6f}".rstrip("0").rstrip(".")
+    formatted = f"{value:,}.00" if isinstance(value, int) else f"{value:,.2f}"
     formatted = formatted.translate(str.maketrans(",.", ".,"))
     return f"{formatted} {unit}" if unit else formatted
 
@@ -214,18 +210,23 @@ class DatabaseQueryChatDialog(QDialog):
         self.results.setColumnCount(len(reply.columns))
         self.results.setHorizontalHeaderLabels(reply.columns)
         self.results.setRowCount(len(reply.rows))
-        product_name_column = reply.columns.index("nombre_producto") if "nombre_producto" in reply.columns else -1
         formats = [_result_number_format(header) for header in reply.columns]
+        name_columns = {
+            index for index, (header, (unit, keep_literal)) in enumerate(zip(reply.columns, formats))
+            if not unit and not keep_literal
+            and _NAME_HEADERS.intersection(re.findall(r"[^\W\d_]+", header.lower()))
+            and any(isinstance(row[index], str) and row[index] for row in reply.rows)
+        }
         for row_index, row in enumerate(reply.rows):
             for column_index, value in enumerate(row):
                 item = QTableWidgetItem()
                 item.setText(_result_text(value, formats[column_index]))
                 if type(value) in (int, float):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                if column_index == product_name_column:
+                if column_index in name_columns:
                     item.setToolTip(item.text())
                 self.results.setItem(row_index, column_index, item)
-        if product_name_column >= 0:
-            self.results.resizeColumnToContents(product_name_column)
-            width = self.results.columnWidth(product_name_column)
-            self.results.setColumnWidth(product_name_column, max(180, min(width, 440)))
+        for column_index in name_columns:
+            self.results.resizeColumnToContents(column_index)
+            width = self.results.columnWidth(column_index)
+            self.results.setColumnWidth(column_index, max(340, min(width, 500)))

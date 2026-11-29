@@ -114,7 +114,7 @@ def test_summary_only_uses_cells_returned_by_sqlite(database, template, accepted
     assert '"F2C1": -2' in prompts[1]
     text = DatabaseQueryChatDialog._summary_text(reply)
     if accepted:
-        assert text == "El ajuste registrado fue de -2 kg."
+        assert text == "El ajuste registrado fue de -2,00 kg."
     else:
         assert "No pude redactar" in text
 
@@ -130,7 +130,7 @@ def test_summary_uses_written_unit_once_and_rejects_wrong_units():
     columns, rows = ("kilos netos",), ((8,),)
     assert DatabaseQueryChatDialog._summary_text(DatabaseChatReply(
         "Una fila", columns, rows, summary_template="El total es de [F1C1] kilos netos.",
-    )) == "El total es de 8 kilos netos."
+    )) == "El total es de 8,00 kilos netos."
     assert DatabaseQueryChatDialog._summary_text(DatabaseChatReply(
         "Una fila", columns, rows, summary_template="El total es de [F1C1] euros.",
     )).startswith("No pude redactar")
@@ -161,6 +161,7 @@ def test_ranked_customer_summary_keeps_row_limit_notice_below_table(database, su
     try:
         dialog.transcript.addItem("Consultando")
         dialog._receive((question, reply))
+        assert dialog.results.columnWidth(0) >= 340
         transcript = dialog.transcript.item(0).text()
         for row_index in range(3):
             name = dialog.results.item(row_index, 0).text()
@@ -192,7 +193,17 @@ def test_product_ranking_resolves_names_without_counting_catalog_duplicates(data
         ("PR-1", "Harina", 15), ("PR-2", "Mezcla de centeno", 9.5), ("PR-3", "Sin descripción", 2),
     )
     assert "Primeras filas (producto, kilos)" in prompts[1]
-    assert "Harina con 15 kg" in DatabaseQueryChatDialog._summary_text(reply)
+    assert "Harina con 15,00 kg" in DatabaseQueryChatDialog._summary_text(reply)
+    app = QApplication.instance() or QApplication([])
+    dialog = DatabaseQueryChatDialog()
+    try:
+        dialog.transcript.addItem("Consultando")
+        dialog._receive(("Productos vendidos", reply))
+        assert dialog.results.columnWidth(1) >= 340
+        assert dialog.results.columnWidth(1) > dialog.results.columnWidth(0)
+        assert dialog.results.item(1, 1).toolTip() == "Mezcla de centeno"
+    finally:
+        dialog.close()
 
 
 def test_chat_keeps_turns_and_tables_after_reopening():
@@ -226,13 +237,13 @@ def test_chat_keeps_turns_and_tables_after_reopening():
         assert dialog.transcript.count() == 2
         dialog.transcript.setCurrentRow(0)
         assert "¿Cuántos kilos?" in dialog.transcript.item(0).text()
-        assert "Se registraron 9.756,5 kg con un importe de -1.204,50 €." in dialog.transcript.item(0).text()
+        assert "Se registraron 9.756,50 kg con un importe de -1.204,50 €." in dialog.transcript.item(0).text()
         assert [dialog.results.item(0, index).text() for index in range(8)] == [
-            "9.756,5 kg", "-1.204,50 €", "1,25 €/kg", "15,5 %", "4 ud.", "2026", "007", "",
+            "9.756,50 kg", "-1.204,50 €", "1,25 €/kg", "15,50 %", "4,00 ud.", "2026", "007", "",
         ]
         for index in range(6):
             assert dialog.results.item(0, index).textAlignment() & Qt.AlignmentFlag.AlignRight
         dialog.transcript.setCurrentRow(1)
-        assert dialog.results.item(0, 0).text() == "19.513 kg"
+        assert dialog.results.item(0, 0).text() == "19.513,00 kg"
     finally:
         dialog.close()
