@@ -50,6 +50,12 @@ def _format_result_number(value: int | float, unit: str, keep_literal: bool) -> 
     return f"{formatted} {unit}" if unit else formatted
 
 
+def _result_text(value, number_format: tuple[str, bool]) -> str:
+    if type(value) in (int, float):
+        return _format_result_number(value, *number_format)
+    return "" if value is None else str(value)
+
+
 class DatabaseQueryChatDialog(QDialog):
     _answered = Signal(object)
 
@@ -63,6 +69,7 @@ class DatabaseQueryChatDialog(QDialog):
         intro = QLabel("Pregunta sobre clientes, ventas o productos. Ollama local · Solo lectura")
         self.transcript = QListWidget()
         self.transcript.setWordWrap(True)
+        self.transcript.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.transcript.setStyleSheet("""
             QListWidget {
                 background-color: #ffffff;
@@ -143,11 +150,31 @@ class DatabaseQueryChatDialog(QDialog):
         self._history.append(turn)
         question, reply = turn
         index = len(self._history) - 1
-        self.transcript.item(index).setText(f"Tú: {question}\nOllama: {reply.message}")
+        self.transcript.item(index).setText(f"Tú: {question}\nOllama: {self._summary_text(reply)}")
         self.transcript.setCurrentRow(index)
         self._show_turn(index)
         self.send_button.setEnabled(True)
         self.question.setFocus()
+
+    @staticmethod
+    def _summary_text(reply: DatabaseChatReply) -> str:
+        lines = []
+        for row_index in reply.summary_rows:
+            row = reply.rows[row_index]
+            parts = []
+            for column_index in reply.summary_columns:
+                header = reply.columns[column_index]
+                value = _result_text(row[column_index], _result_number_format(header))
+                if value:
+                    label = header.replace("_", " ").strip()
+                    parts.append(f"{label}\u2009·\u2009{value}" if label else value)
+            if parts:
+                lines.append(" | ".join(parts))
+        if not lines:
+            return reply.message
+        if len(lines) == 1:
+            return lines[0]
+        return "Resultados destacados\n" + "\n".join(f"• {line}" for line in lines)
 
     def _show_turn(self, index: int) -> None:
         self.results.clear()
@@ -170,10 +197,7 @@ class DatabaseQueryChatDialog(QDialog):
         for row_index, row in enumerate(reply.rows):
             for column_index, value in enumerate(row):
                 item = QTableWidgetItem()
+                item.setText(_result_text(value, formats[column_index]))
                 if type(value) in (int, float):
-                    unit, keep_literal = formats[column_index]
-                    item.setText(_format_result_number(value, unit, keep_literal))
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                elif value is not None:
-                    item.setText(str(value))
                 self.results.setItem(row_index, column_index, item)

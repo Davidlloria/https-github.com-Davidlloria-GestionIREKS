@@ -37,11 +37,13 @@ def database(tmp_path):
     return path
 
 
-def _ask(database, sql, clarification="", history=()):
+def _ask(database, sql, clarification="", history=(), summary=None):
     prompts = []
 
-    def generate(prompt, **_kwargs):
+    def generate(prompt, *, schema, **_kwargs):
         prompts.append(prompt)
+        if "filas" in schema["properties"]:
+            return SimpleNamespace(ok=summary is not None, text=json.dumps(summary))
         return SimpleNamespace(ok=True, text=json.dumps({"sql": sql, "aclaracion": clarification}))
 
     ai = SimpleNamespace(model="qwen3.5:4b", generate_json=generate)
@@ -96,6 +98,28 @@ def test_query_limits_results_and_accepts_clarification(database):
     assert not clarification.columns
 
 
+@pytest.mark.parametrize("selection, expected", [
+    ({"filas": [2], "columnas": [1]}, (1,)),
+    ({"filas": [3], "columnas": [1]}, ()),
+    ({"filas": [1], "columnas": [1], "texto": "Inventado: 999 kg"}, ()),
+])
+def test_summary_only_uses_cells_returned_by_sqlite(database, selection, expected):
+    reply, prompts = _ask(database, "SELECT kg FROM consulta_ventas ORDER BY kg DESC", summary=selection)
+    assert reply.rows == ((10,), (-2,))
+    assert reply.summary_rows == expected
+    assert reply.summary_columns == ((0,) if expected else ())
+    assert "2. [-2]" in prompts[1]
+    text = DatabaseQueryChatDialog._summary_text(reply)
+    assert text == ("kg\u2009·\u2009-2 kg" if expected else reply.message)
+
+
+def test_empty_results_do_not_request_a_summary(database):
+    reply, prompts = _ask(database, "SELECT kg FROM consulta_ventas WHERE anio = 1900")
+    assert not reply.rows
+    assert len(prompts) == 1
+    assert DatabaseQueryChatDialog._summary_text(reply) == "La consulta no devolvió filas."
+
+
 def test_chat_keeps_turns_and_tables_after_reopening():
     app = QApplication.instance() or QApplication([])
     calls = []
@@ -107,6 +131,8 @@ def test_chat_keeps_turns_and_tables_after_reopening():
             ("kilos_totales", "importe_por_mes", "precio_kg", "variación (%)", "unidades", "año", "codigo", "nota"),
             ((9756.5 * len(calls), -1204.5, 1.25, 15.5, 4, 2026, "007", None),),
             context="consulta anterior",
+            summary_rows=(0,),
+            summary_columns=(0, 1),
         )
 
     dialog = DatabaseQueryChatDialog(service=SimpleNamespace(ask=ask))
@@ -126,7 +152,8 @@ def test_chat_keeps_turns_and_tables_after_reopening():
         assert dialog.transcript.count() == 2
         dialog.transcript.setCurrentRow(0)
         assert "¿Cuántos kilos?" in dialog.transcript.item(0).text()
-        assert "Una fila" in dialog.transcript.item(0).text()
+        assert "9.756,5 kg" in dialog.transcript.item(0).text()
+        assert "-1.204,50 €" in dialog.transcript.item(0).text()
         assert [dialog.results.item(0, index).text() for index in range(8)] == [
             "9.756,5 kg", "-1.204,50 €", "1,25 €/kg", "15,5 %", "4 ud.", "2026", "007", "",
         ]

@@ -50,8 +50,18 @@ _RESPONSE_SCHEMA = {
     "required": ["sql", "aclaracion"],
     "additionalProperties": False,
 }
+_SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "filas": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 3},
+        "columnas": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 3},
+    },
+    "required": ["filas", "columnas"],
+    "additionalProperties": False,
+}
 _ROW_LIMIT = 200
 _SQL_LIMIT = 8000
+_SUMMARY_INPUT_LIMIT = 4200
 
 
 @dataclass(frozen=True)
@@ -61,6 +71,8 @@ class DatabaseChatReply:
     rows: tuple[tuple, ...] = ()
     sql: str = ""
     context: str = ""
+    summary_rows: tuple[int, ...] = ()
+    summary_columns: tuple[int, ...] = ()
 
 
 class DatabaseQueryChatService:
@@ -128,7 +140,57 @@ Pregunta actual: {json.dumps(question, ensure_ascii=False)}
             message = f"Filas devueltas: {len(rows)}."
         else:
             message = "La consulta no devolvió filas."
-        return DatabaseChatReply(message, columns, tuple(rows[:_ROW_LIMIT]), sql, sql)
+        visible_rows = tuple(rows[:_ROW_LIMIT])
+        summary_rows, summary_columns = (
+            self._select_summary(ai, question, columns, visible_rows, history[-1][0] if history else "")
+            if visible_rows else ((), ())
+        )
+        return DatabaseChatReply(message, columns, visible_rows, sql, sql, summary_rows, summary_columns)
+
+    @staticmethod
+    def _select_summary(
+        ai: LocalAIService, question: str, columns: tuple[str, ...], rows: tuple[tuple, ...],
+        previous_question: str,
+    ) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        headers = json.dumps([column[:100] for column in columns], ensure_ascii=False)
+        budget = _SUMMARY_INPUT_LIMIT - len(headers)
+        preview = []
+        for row in rows[:20]:
+            entry = json.dumps(
+                [value[:90] if isinstance(value, str) else value for value in row],
+                ensure_ascii=False, default=str,
+            )
+            if preview and len(entry) + 2 > budget:
+                break
+            preview.append(entry)
+            budget -= len(entry) + 2
+        prompt = f"""Selecciona los datos que mejor respondan a la pregunta usando esta vista parcial de la tabla.
+Devuelve solo JSON con los números de filas y columnas seleccionadas (numeración desde 1).
+Elige hasta tres filas y tres columnas. Incluye los nombres que identifiquen las cifras.
+Si la pregunta pide un total que ya aparece en la tabla, selecciona ese total.
+Pregunta anterior (contexto): {json.dumps(previous_question[:300], ensure_ascii=False)}
+Pregunta: {json.dumps(question, ensure_ascii=False)}
+Columnas: {headers}
+Filas en orden:
+""" + "\n".join(f"{index}. {row}" for index, row in enumerate(preview, 1))
+        response = ai.generate_json(prompt, schema=_SUMMARY_SCHEMA, max_tokens=100)
+        if not response.ok:
+            return (), ()
+        try:
+            selection = json.loads(response.text)
+        except ValueError:
+            return (), ()
+        if not isinstance(selection, dict) or selection.keys() != {"filas", "columnas"}:
+            return (), ()
+        indices = []
+        for key, limit in (("filas", len(preview)), ("columnas", len(columns))):
+            values = selection[key]
+            if not isinstance(values, list) or not 1 <= len(values) <= 3:
+                return (), ()
+            if any(type(value) is not int or not 1 <= value <= limit for value in values):
+                return (), ()
+            indices.append(tuple(dict.fromkeys(value - 1 for value in values)))
+        return indices[0], indices[1]
 
     def _query(self, sql: str) -> tuple[tuple[str, ...], list[tuple]]:
         uri = f"{self._db_path.resolve().as_uri()}?mode=ro"
