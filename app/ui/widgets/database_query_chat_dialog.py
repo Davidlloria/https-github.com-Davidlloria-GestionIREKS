@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import math
+import re
 import threading
+import unicodedata
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -9,6 +12,42 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.database_query_chat_service import DatabaseChatReply, DatabaseQueryChatService
+
+
+def _result_number_format(header: str) -> tuple[str, bool]:
+    normalized = unicodedata.normalize("NFKD", header.casefold())
+    normalized = "".join(char for char in normalized if not unicodedata.combining(char)).replace("_", " ")
+    tokens = re.findall(r"[a-z]+", normalized)
+    words = set(tokens)
+    if tokens and (
+        tokens[0] in {"codigo", "cod", "id", "referencia", "ref", "cif", "nif", "cp", "anio", "ano", "ejercicio", "mes"}
+        or tokens[-1] in {"codigo", "id", "referencia"}
+    ):
+        return "", True
+    if "%" in header or words & {"porcentaje", "pct", "percent"}:
+        return "%", False
+    if re.search(r"(?:€|euros?|eur)\s*/\s*kg\b|\b(?:precio|euros?|eur)\s+(?:por\s+)?(?:kg|kilos?)\b", normalized):
+        return "€/kg", False
+    if "€" in header or words & {"euro", "euros", "eur", "importe", "importes"}:
+        return "€", False
+    if words & {"kg", "kilo", "kilos", "kilogramo", "kilogramos"}:
+        return "kg", False
+    if words & {"unidad", "unidades", "uds", "ud"}:
+        return "ud.", False
+    return "", False
+
+
+def _format_result_number(value: int | float, unit: str, keep_literal: bool) -> str:
+    if keep_literal or (isinstance(value, float) and not math.isfinite(value)):
+        return str(value)
+    if unit in {"€", "€/kg"}:
+        formatted = f"{value:,.2f}"
+    elif isinstance(value, int):
+        formatted = f"{value:,}"
+    else:
+        formatted = f"{value:,.6f}".rstrip("0").rstrip(".")
+    formatted = formatted.translate(str.maketrans(",.", ".,"))
+    return f"{formatted} {unit}" if unit else formatted
 
 
 class DatabaseQueryChatDialog(QDialog):
@@ -24,6 +63,20 @@ class DatabaseQueryChatDialog(QDialog):
         intro = QLabel("Pregunta sobre clientes, ventas o productos. Ollama local · Solo lectura")
         self.transcript = QListWidget()
         self.transcript.setWordWrap(True)
+        self.transcript.setStyleSheet("""
+            QListWidget {
+                background-color: #ffffff;
+                color: #172b45;
+                selection-background-color: #dbeafe;
+                selection-color: #172b45;
+            }
+            QListWidget::item { color: #172b45; padding: 6px 8px; }
+            QListWidget::item:selected,
+            QListWidget::item:selected:!active {
+                background-color: #dbeafe;
+                color: #172b45;
+            }
+        """)
         self.transcript.currentRowChanged.connect(self._show_turn)
         self.results = QTableWidget()
         self.results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -113,9 +166,14 @@ class DatabaseQueryChatDialog(QDialog):
         self.results.setColumnCount(len(reply.columns))
         self.results.setHorizontalHeaderLabels(reply.columns)
         self.results.setRowCount(len(reply.rows))
+        formats = [_result_number_format(header) for header in reply.columns]
         for row_index, row in enumerate(reply.rows):
             for column_index, value in enumerate(row):
                 item = QTableWidgetItem()
-                if value is not None:
-                    item.setData(Qt.ItemDataRole.DisplayRole, value)
+                if type(value) in (int, float):
+                    unit, keep_literal = formats[column_index]
+                    item.setText(_format_result_number(value, unit, keep_literal))
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                elif value is not None:
+                    item.setText(str(value))
                 self.results.setItem(row_index, column_index, item)

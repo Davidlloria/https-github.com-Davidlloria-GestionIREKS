@@ -9,6 +9,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from app.services.database_query_chat_service import DatabaseChatReply, DatabaseQueryChatService
@@ -101,7 +102,12 @@ def test_chat_keeps_turns_and_tables_after_reopening():
 
     def ask(question, history):
         calls.append((question, history))
-        return DatabaseChatReply("Una fila", ("kg",), ((len(calls),),), context="consulta anterior")
+        return DatabaseChatReply(
+            "Una fila",
+            ("kilos_totales", "importe_por_mes", "precio_kg", "variación (%)", "unidades", "año", "codigo", "nota"),
+            ((9756.5 * len(calls), -1204.5, 1.25, 15.5, 4, 2026, "007", None),),
+            context="consulta anterior",
+        )
 
     dialog = DatabaseQueryChatDialog(service=SimpleNamespace(ask=ask))
     try:
@@ -119,8 +125,14 @@ def test_chat_keeps_turns_and_tables_after_reopening():
         dialog.show()
         assert dialog.transcript.count() == 2
         dialog.transcript.setCurrentRow(0)
-        assert dialog.results.item(0, 0).text() == "1"
+        assert "¿Cuántos kilos?" in dialog.transcript.item(0).text()
+        assert "Una fila" in dialog.transcript.item(0).text()
+        assert [dialog.results.item(0, index).text() for index in range(8)] == [
+            "9.756,5 kg", "-1.204,50 €", "1,25 €/kg", "15,5 %", "4 ud.", "2026", "007", "",
+        ]
+        for index in range(6):
+            assert dialog.results.item(0, index).textAlignment() & Qt.AlignmentFlag.AlignRight
         dialog.transcript.setCurrentRow(1)
-        assert dialog.results.item(0, 0).text() == "2"
+        assert dialog.results.item(0, 0).text() == "19.513 kg"
     finally:
         dialog.close()
