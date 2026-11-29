@@ -631,7 +631,7 @@ class ProductReportService:
         if field_name in NUMERIC_FIELDS:
             try:
                 number = float(value or 0)
-                return f"{number:.4f}".rstrip("0").rstrip(".")
+                return f"{number:.0f}" if field_name == "tarifa_ano" else f"{number:.2f}"
             except Exception:
                 return value
         return "" if value is None else value

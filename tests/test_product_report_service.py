@@ -105,9 +105,9 @@ def test_product_report_includes_distributor_references_and_latest_tariff(tmp_pa
             "IGSA-001 | CAD-002",
             "Producto IGSA | Producto Cadesa",
             "2026",
-            "12.5",
+            "12.50",
             "13.75",
-            "2.5",
+            "2.50",
         ]
     ]
 
@@ -132,7 +132,7 @@ def test_product_listing_shows_requested_distributor_tariff_years(tmp_path, monk
     with Session(engine) as session:
         session.add_all([
             IngredienteIreks(articulo_id="a", articulo_referencia="A001", articulo_referencia_corta="A",
-                             articulo_descripcion="Producto A", articulo_envase_peso=2.5),
+                             articulo_descripcion="Producto A", articulo_envase_peso=2.567),
             IngredienteIreks(articulo_id="b", articulo_referencia="B001", articulo_referencia_corta="B",
                              articulo_descripcion="Producto B", articulo_envase_peso=5),
             TarifaPrecioIreks(articulo_id="a", tarifa_ano=2025, precio_distribuidor=11),
@@ -153,8 +153,8 @@ def test_product_listing_shows_requested_distributor_tariff_years(tmp_path, monk
         "Ref.", "Descripcion", "Peso unidad", "Tarifa distribuidor 2025", "Tarifa distribuidor 2026",
     ]
     assert result.report.rows == [
-        ["A001", "Producto A", "2.5", "11", "13.75"],
-        ["B001", "Producto B", "5", "", "0"],
+        ["A001", "Producto A", "2.57", "11.00", "13.75"],
+        ["B001", "Producto B", "5.00", "", "0.00"],
     ]
 
 
