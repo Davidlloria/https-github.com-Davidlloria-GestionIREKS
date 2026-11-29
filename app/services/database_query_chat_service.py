@@ -73,6 +73,43 @@ _NUMBER_WORD = re.compile(
 _ROW_LIMIT = 200
 _SQL_LIMIT = 8000
 _SUMMARY_INPUT_LIMIT = 4200
+_PRODUCT_RANKING_YEAR = re.compile(
+    r"(?:qu[eé] productos se vendieron m[aá]s(?: kilos)?|"
+    r"(?:qu[eé] productos|cu[aá]les fueron los productos) (?:fueron los )?m[aá]s vendidos)"
+    r" en (20[0-9]{2})"
+)
+_PRODUCT_RANKING_SQL = """
+WITH catalogo_id AS (
+    SELECT articulo_id, MIN(NULLIF(TRIM(referencia), '')) AS codigo,
+           MIN(NULLIF(TRIM(descripcion), '')) AS nombre
+    FROM consulta_productos
+    WHERE NULLIF(TRIM(articulo_id), '') IS NOT NULL
+    GROUP BY articulo_id
+), catalogo_codigo AS (
+    SELECT UPPER(TRIM(referencia)) AS codigo,
+           MIN(articulo_id) AS articulo_id,
+           MIN(NULLIF(TRIM(descripcion), '')) AS nombre
+    FROM consulta_productos
+    WHERE NULLIF(TRIM(referencia), '') IS NOT NULL
+      AND NULLIF(TRIM(articulo_id), '') IS NOT NULL
+    GROUP BY UPPER(TRIM(referencia))
+    HAVING COUNT(DISTINCT articulo_id) = 1
+)
+SELECT COALESCE(MAX(i.codigo), MAX(c.codigo), MAX(NULLIF(UPPER(TRIM(v.articulo_codigo_origen)), '')),
+                'Sin código') AS codigo_producto,
+       COALESCE(MAX(i.nombre), MAX(c.nombre), MAX(NULLIF(TRIM(v.articulo_descripcion_origen), '')),
+                'Sin descripción') AS nombre_producto,
+       SUM(v.kg) AS kilos_totales
+FROM consulta_ventas v
+LEFT JOIN catalogo_id i ON i.articulo_id = v.articulo_id
+LEFT JOIN catalogo_codigo c ON i.articulo_id IS NULL AND c.codigo = UPPER(TRIM(v.articulo_codigo_origen))
+WHERE v.anio = {year}
+GROUP BY COALESCE('id:' || i.articulo_id, 'id:' || c.articulo_id,
+                  'id:' || NULLIF(TRIM(v.articulo_id), ''),
+                  'codigo:' || NULLIF(UPPER(TRIM(v.articulo_codigo_origen)), ''),
+                  'descripcion:' || NULLIF(UPPER(TRIM(v.articulo_descripcion_origen)), ''))
+ORDER BY kilos_totales DESC, codigo_producto
+""".strip()
 
 
 @dataclass(frozen=True)
@@ -104,6 +141,8 @@ Usa solo estas vistas, con estos nombres y columnas:
 - consulta_productos(articulo_id, referencia, descripcion, categoria, activo).
   Un artículo puede figurar en varios almacenes. Evita multiplicar ventas al unirlo.
 Relaciona clientes y ventas por cliente_id, y ventas y productos por articulo_id.
+Si se piden productos vendidos, devuelve el código y una columna nombre_producto:
+usa la descripción del catálogo o, si falta, articulo_descripcion_origen.
 Los campos activo son 0 o 1. Usa alias con unidades claras. Aplica exclusivamente los
 filtros pedidos o establecidos en el historial. Incluye clientes y productos inactivos
 por defecto, también en las ventas históricas. Ejemplos:
@@ -130,7 +169,8 @@ Pregunta actual: {json.dumps(question, ensure_ascii=False)}
             isinstance(payload.get(key), str) for key in ("sql", "aclaracion")
         ):
             return DatabaseChatReply("Ollama devolvió una consulta con un formato incorrecto.")
-        sql = payload["sql"].strip()
+        ranking = _PRODUCT_RANKING_YEAR.fullmatch(question.lower().strip(" ¿?!."))
+        sql = _PRODUCT_RANKING_SQL.format(year=int(ranking[1])) if ranking else payload["sql"].strip()
         if not sql:
             clarification = payload["aclaracion"].strip() or "No pude preparar una consulta para esa pregunta."
             return DatabaseChatReply(clarification, context=clarification)
@@ -162,7 +202,7 @@ Pregunta actual: {json.dumps(question, ensure_ascii=False)}
         ai: LocalAIService, question: str, columns: tuple[str, ...], rows: tuple[tuple, ...],
         previous_question: str,
     ) -> str:
-        ranking = DatabaseQueryChatService._customer_kg_ranking(ai, question, columns, rows)
+        ranking = DatabaseQueryChatService._kg_ranking(ai, question, columns, rows)
         if ranking:
             return ranking
         headers = json.dumps([column[:100] for column in columns], ensure_ascii=False)
@@ -224,17 +264,19 @@ Filas en orden (identificador y valor):
         return template
 
     @staticmethod
-    def _customer_kg_ranking(
+    def _kg_ranking(
         ai: LocalAIService, question: str, columns: tuple[str, ...], rows: tuple[tuple, ...],
     ) -> str:
-        if not (
-            re.search(r"\bclientes?\b", question, re.IGNORECASE)
-            and re.search(r"\b(?:m[aá]s|mayor(?:es)?|top|ranking)\b", question, re.IGNORECASE)
-            and not re.search(r"\bm[aá]s\s+de\b", question, re.IGNORECASE)
-        ):
+        if not re.search(r"\b(?:m[aá]s|mayor(?:es)?|top|ranking)\b", question, re.IGNORECASE):
+            return ""
+        if re.search(r"\bm[aá]s\s+de\b", question, re.IGNORECASE):
+            return ""
+        product_ranking = "nombre_producto" in columns and re.search(r"\bproductos?\b", question, re.IGNORECASE)
+        customer_ranking = re.search(r"\bclientes?\b", question, re.IGNORECASE)
+        if not product_ranking and not customer_ranking:
             return ""
         headers = [set(re.findall(r"[^\W\d_]+", column.lower())) for column in columns]
-        names = [
+        names = [columns.index("nombre_producto")] if product_ranking else [
             i for i, words in enumerate(headers)
             if ("cliente" in words or words in ({"nombre"}, {"nombre", "comercial"}))
             and not words & {"id", "codigo", "código", "cod"}
@@ -255,10 +297,11 @@ Filas en orden (identificador y valor):
         if any(not isinstance(row[name], str) or not row[name].strip() for row in leaders):
             return ""
         response = ai.generate_json(
-            "Elige cómo iniciar una frase sobre los clientes con mayores compras según la tabla. "
+            "Elige cómo iniciar una frase sobre los primeros resultados de la tabla. "
             "Usa «clasificacion» para destacar el orden o «compras» para destacar el volumen. "
             f"Pregunta: {json.dumps(question, ensure_ascii=False)}\n"
-            f"Primeras filas (cliente, kilos): {json.dumps([(row[name][:90], row[weight]) for row in leaders], ensure_ascii=False)}",
+            f"Primeras filas ({'producto' if product_ranking else 'cliente'}, kilos): "
+            f"{json.dumps([(row[name][:90], row[weight]) for row in leaders], ensure_ascii=False)}",
             schema=_RANKING_SCHEMA,
             max_tokens=35,
         )
@@ -275,7 +318,8 @@ Filas en orden (identificador y valor):
             return f"[F1C{name + 1}] encabeza la tabla con [F1C{weight + 1}]."
         listing = ", ".join(entries[:-1]) + " y " + entries[-1]
         if style == "compras":
-            return f"Los clientes con más kilos en la tabla fueron {listing}."
+            subject = "Los productos más vendidos por kilos" if product_ranking else "Los clientes con más kilos"
+            return f"{subject} en la tabla fueron {listing}."
         return f"Encabezan la tabla {listing}."
 
     def _query(self, sql: str) -> tuple[tuple[str, ...], list[tuple]]:

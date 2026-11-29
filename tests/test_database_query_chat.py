@@ -172,6 +172,29 @@ def test_ranked_customer_summary_keeps_row_limit_notice_below_table(database, su
         dialog.close()
 
 
+def test_product_ranking_resolves_names_without_counting_catalog_duplicates(database):
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript("""
+            INSERT INTO productos_ireks VALUES ('p', 'PR-1', 'Harina', 'Pan', 1);
+            INSERT INTO ventas_clientes_raw VALUES
+                ('c', '', 2026, 3, 7, 0, 0, ' pr-1 ', ''),
+                ('c', '', 2026, 3, 9.5, 0, 0, 'PR-2', 'Mezcla de centeno'),
+                ('c', '', 2026, 3, 2, 0, 0, 'PR-3', ''),
+                ('c', 'p', 2025, 3, 200, 0, 0, 'PR-1', 'Harina');
+        """)
+    reply, prompts = _ask(database, """
+        SELECT articulo_codigo_origen AS producto, SUM(kg) AS kilos_totales
+        FROM consulta_ventas WHERE anio = 2026
+        GROUP BY articulo_codigo_origen ORDER BY kilos_totales DESC
+    """, summary={"enfoque": "compras"}, question="¿Qué productos se vendieron mas en 2026?")
+    assert reply.columns == ("codigo_producto", "nombre_producto", "kilos_totales")
+    assert reply.rows == (
+        ("PR-1", "Harina", 15), ("PR-2", "Mezcla de centeno", 9.5), ("PR-3", "Sin descripción", 2),
+    )
+    assert "Primeras filas (producto, kilos)" in prompts[1]
+    assert "Harina con 15 kg" in DatabaseQueryChatDialog._summary_text(reply)
+
+
 def test_chat_keeps_turns_and_tables_after_reopening():
     app = QApplication.instance() or QApplication([])
     calls = []
