@@ -37,6 +37,11 @@ COALESCE((
     LIMIT 1
 ), 0)
 """
+DATED_DISTRIBUTOR_PRICE = re.compile(
+    r"\b(?:tarifas?|precios?)\s+(?:(?:de|del)\s+)?distribuidor\s+"
+    r"(?:(?:de|del)\s+)?(?:ano\s+)?"
+    r"(?P<years>20[0-9]{2}(?:\s*(?:,|/|y|e)\s*(?:(?:de|del)\s+)?20[0-9]{2})*)\b"
+)
 PRICE_DISCOUNT_EXPR = """
 COALESCE((
     SELECT t.descuento_pct
@@ -215,6 +220,7 @@ class ProductReportIntent:
     order_by: list[str] = field(default_factory=lambda: ["referencia_corta"])
     limit: int = 500
     selected_ids: list[int] = field(default_factory=list)
+    distributor_price_years: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -265,6 +271,8 @@ class ProductReportIntentService:
                         "presentaciones_pallet, unidades_pallet, total_pallet y observaciones_transporte. "
                         "Si piden logistica incluye solo los campos de pallet/transporte. "
                         "Si piden tarifa incluye tarifa_ano, precio_fabricante, precio_distribuidor y descuento. "
+                        "Si piden tarifas de distribuidor de años concretos, la aplicación añade esas columnas; "
+                        "no filtres los productos por el año de su tarifa más reciente. "
                         "Si piden referencias de distribuidor incluye referencia_distribuidor y descripcion_distribuidor. "
                         "Campos utiles: presentacion es envase; contenido es unidades dentro de la presentacion; "
                         "unidad_contenido puede ser BOLSA, BOTELLA, SACO; total_presentacion es kg por presentacion; "
@@ -298,10 +306,21 @@ class ProductReportIntentService:
 
     def _fallback_parse(self, text: str) -> ProductReportIntent:
         t = self._normalize(text)
-        filter_text = self._filter_text(t)
         intent = ProductReportIntent(title=f"Listado: {text[:80]}")
+        intent.distributor_price_years = list(dict.fromkeys(
+            int(year)
+            for match in DATED_DISTRIBUTOR_PRICE.finditer(t)
+            for year in re.findall(r"20[0-9]{2}", match["years"])
+        ))
+        t = DATED_DISTRIBUTOR_PRICE.sub(" ", t)
+        filter_text = self._filter_text(t)
         filters: list[ProductReportFilter] = []
-        columns = list(DEFAULT_PRODUCT_REPORT_COLUMNS)
+        if intent.distributor_price_years:
+            filter_text = re.split(r"\bcon\s+(?:el\s+)?(?:codigo|referencia(?: corta)?)\s*,", filter_text, maxsplit=1)[0]
+            code = "referencia" if re.search(r"\bcodigo\b", t) and "codigo corto" not in t else "referencia_corta"
+            columns = [code, "descripcion"]
+        else:
+            columns = list(DEFAULT_PRODUCT_REPORT_COLUMNS)
 
         if "inactivo" in filter_text or "baja" in filter_text:
             filters.append(ProductReportFilter("activo", "=", False))
@@ -348,7 +367,7 @@ class ProductReportIntentService:
             "presentacion": ("presentacion", "envase"),
             "contenido": ("contenido", "cantidad"),
             "unidad_contenido": ("unidad contenido", "bolsa", "botella", "saco"),
-            "peso_unidad": ("peso unidad",),
+            "peso_unidad": ("peso unidad", "peso de unidad", "peso de la unidad"),
             "total_presentacion": ("total presentacion", "kg por presentacion", "kg/envase"),
             "pallet": ("pallet",),
             "presentaciones_capa": ("capa",),
@@ -401,16 +420,18 @@ class ProductReportIntentService:
     def _intent_from_mapping(self, data: dict[str, Any], fallback: ProductReportIntent) -> ProductReportIntent:
         intent = ProductReportIntent()
         intent.title = str(data.get("title") or fallback.title or "Listado de productos IREKS").strip()
-        if self._is_format_sales_columns(fallback.columns):
+        intent.distributor_price_years = list(fallback.distributor_price_years)
+        if intent.distributor_price_years or self._is_format_sales_columns(fallback.columns):
             intent.columns = list(fallback.columns)
         else:
             intent.columns = self._unique_visible(data.get("columns") or fallback.columns)
         if len(intent.columns) < 2:
             intent.columns = list(fallback.columns or DEFAULT_PRODUCT_REPORT_COLUMNS)
         intent.columns = self._unique_visible(intent.columns)
-        for required in ("referencia_corta", "descripcion"):
-            if required not in intent.columns:
-                intent.columns.insert(0 if required == "referencia_corta" else min(1, len(intent.columns)), required)
+        if not intent.distributor_price_years:
+            for required in ("referencia_corta", "descripcion"):
+                if required not in intent.columns:
+                    intent.columns.insert(0 if required == "referencia_corta" else min(1, len(intent.columns)), required)
         intent.order_by = self._unique_valid(data.get("order_by") or fallback.order_by)
         if not intent.order_by:
             intent.order_by = ["referencia_corta"]
@@ -424,6 +445,8 @@ class ProductReportIntentService:
                 continue
             field_name = str(item.get("field") or "").strip()
             op = str(item.get("op") or "=").strip().lower()
+            if intent.distributor_price_years and field_name == "tarifa_ano":
+                continue
             if field_name in PRODUCT_REPORT_COLUMNS:
                 filters.append(ProductReportFilter(field_name, op, item.get("value")))
         intent.filters = filters or fallback.filters
@@ -512,6 +535,18 @@ class ProductReportService:
             if key in PRODUCT_REPORT_COLUMNS and key not in HIDDEN_REPORT_COLUMNS
         ] or list(DEFAULT_PRODUCT_REPORT_COLUMNS)
         select_parts = [f"{PRODUCT_REPORT_COLUMNS[key][1]} AS {key}" for key in columns]
+        years = list(dict.fromkeys(
+            year for year in intent.distributor_price_years if type(year) is int and 2000 <= year <= 2099
+        ))
+        params: dict[str, Any] = {}
+        for index, year in enumerate(years):
+            key = f"distributor_year_{index}"
+            params[key] = year
+            select_parts.append(
+                f"(SELECT t.precio_distribuidor FROM tarifa_precios_ireks t "
+                f"WHERE t.articulo_id = p.articulo_id AND t.tarifa_ano = :{key} "
+                f"ORDER BY t.id DESC LIMIT 1) AS {key}"
+            )
         sql = [
             "SELECT",
             ", ".join(select_parts),
@@ -522,7 +557,6 @@ class ProductReportService:
             "LEFT JOIN envases e ON e.envase_id = p.articulo_envase_id",
             "LEFT JOIN distribuidores d ON d.distribuidor_id = p.distribuidor_id",
         ]
-        params: dict[str, Any] = {}
         where = self._build_where(intent.filters, params)
         selected_ids = [int(item_id) for item_id in getattr(intent, "selected_ids", []) if int(item_id or 0) > 0]
         if selected_ids:
@@ -543,7 +577,13 @@ class ProductReportService:
             rows = conn.exec_driver_sql("\n".join(sql), params).fetchall()
 
         headers = [PRODUCT_REPORT_COLUMNS[key][0] for key in columns]
-        data_rows = [[self._format_value(columns[idx], value) for idx, value in enumerate(row)] for row in rows]
+        headers.extend(f"Tarifa distribuidor {year}" for year in years)
+        data_rows = [
+            [self._format_value(key, value) for key, value in zip(columns, row)]
+            + [self._format_value("precio_distribuidor", value) if value is not None else ""
+               for value in row[len(columns):]]
+            for row in rows
+        ]
         return ProductReportResult(intent.title or "Listado de productos IREKS", headers, data_rows, intent)
 
     def _build_where(self, filters: list[ProductReportFilter], params: dict[str, Any]) -> list[str]:

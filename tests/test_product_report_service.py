@@ -4,6 +4,7 @@ from sqlmodel import SQLModel, Session, create_engine
 
 from app.models import IngredienteIreks, ReferenciaDistribuidor, TarifaPrecioIreks
 from app.services import product_report_service as product_reports
+from app.services.product_report_flow_service import ProductReportFlowService
 from app.services.product_report_service import (
     ProductReportIntent,
     ProductReportIntentService,
@@ -122,6 +123,52 @@ def test_product_report_local_parser_adds_distributor_reference_columns() -> Non
     assert "precio_fabricante" in intent.columns
     assert "precio_distribuidor" in intent.columns
     assert "descuento" in intent.columns
+
+
+def test_product_listing_shows_requested_distributor_tariff_years(tmp_path, monkeypatch) -> None:
+    engine = _isolated_engine(tmp_path)
+    monkeypatch.setattr(product_reports, "engine", engine)
+    monkeypatch.setattr(product_reports.OpenAISettingsService, "load", lambda self: {})
+    with Session(engine) as session:
+        session.add_all([
+            IngredienteIreks(articulo_id="a", articulo_referencia="A001", articulo_referencia_corta="A",
+                             articulo_descripcion="Producto A", articulo_envase_peso=2.5),
+            IngredienteIreks(articulo_id="b", articulo_referencia="B001", articulo_referencia_corta="B",
+                             articulo_descripcion="Producto B", articulo_envase_peso=5),
+            TarifaPrecioIreks(articulo_id="a", tarifa_ano=2025, precio_distribuidor=11),
+            TarifaPrecioIreks(articulo_id="a", tarifa_ano=2026, precio_distribuidor=13.75),
+            TarifaPrecioIreks(articulo_id="a", tarifa_ano=2027, precio_distribuidor=99),
+            TarifaPrecioIreks(articulo_id="b", tarifa_ano=2026, precio_distribuidor=0),
+        ])
+        session.commit()
+
+    result = ProductReportFlowService().generate_report(
+        "Listame los productos con el código, nombre, peso de la unidad, "
+        "tarifa distribuidor 2025, y tarifa distribuidor 2026"
+    )
+
+    assert result.status == "ready"
+    assert result.report is not None
+    assert result.report.headers == [
+        "Ref.", "Descripcion", "Peso unidad", "Tarifa distribuidor 2025", "Tarifa distribuidor 2026",
+    ]
+    assert result.report.rows == [
+        ["A001", "Producto A", "2.5", "11", "13.75"],
+        ["B001", "Producto B", "5", "", "0"],
+    ]
+
+
+def test_dated_tariff_columns_survive_ai_mapping(monkeypatch) -> None:
+    monkeypatch.setattr(product_reports.OpenAISettingsService, "load", lambda self: {})
+    service = ProductReportIntentService()
+    fallback = service._fallback_parse("Productos con código, nombre y precios del distribuidor de 2026 y 2025")
+    intent = service._intent_from_mapping({
+        "columns": ["precio_distribuidor", "tarifa_ano"],
+        "filters": [{"field": "tarifa_ano", "op": "=", "value": 2026}],
+    }, fallback)
+    assert intent.distributor_price_years == [2026, 2025]
+    assert intent.columns == ["referencia", "descripcion"]
+    assert intent.filters == []
 
 
 def test_product_report_includes_article_uuid_when_requested(tmp_path, monkeypatch) -> None:
