@@ -158,10 +158,12 @@ class MainWindow(QMainWindow):
         lifecycle = getattr(self, "_local_ai_lifecycle", None)
         if lifecycle is None:
             return
-        snapshot = (
-            str(getattr(lifecycle, "status_code", "unavailable")),
-            str(getattr(lifecycle, "status", "IA local no disponible")),
-        )
+        status_code = str(getattr(lifecycle, "status_code", "unavailable"))
+        message = str(getattr(lifecycle, "status", "IA local no disponible"))
+        model = str(getattr(getattr(lifecycle, "service", None), "model", "") or "").strip()
+        if status_code == "ready" and model:
+            message = f"IA local disponible\nOllama · {model}"
+        snapshot = (status_code, message)
         if snapshot == self._local_ai_status_snapshot:
             return
         self._local_ai_status_snapshot = snapshot
