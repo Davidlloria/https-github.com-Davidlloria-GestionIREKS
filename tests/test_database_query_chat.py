@@ -199,6 +199,9 @@ def test_product_ranking_resolves_names_without_counting_catalog_duplicates(data
     try:
         dialog.transcript.addItem("Consultando")
         dialog._receive(("Productos vendidos", reply))
+        assert [dialog.results.horizontalHeaderItem(i).text() for i in range(3)] == [
+            "Código", "Nombre del producto", "Kilos totales",
+        ]
         assert dialog.results.columnWidth(1) >= 340
         assert dialog.results.columnWidth(1) > dialog.results.columnWidth(0)
         assert dialog.results.item(1, 1).toolTip() == "Mezcla de centeno"
@@ -238,6 +241,7 @@ def test_chat_keeps_turns_and_tables_after_reopening():
         dialog.transcript.setCurrentRow(0)
         assert "¿Cuántos kilos?" in dialog.transcript.item(0).text()
         assert "Se registraron 9.756,50 kg con un importe de -1.204,50 €." in dialog.transcript.item(0).text()
+        assert dialog.results.horizontalHeaderItem(1).text() == "Importe por mes"
         assert [dialog.results.item(0, index).text() for index in range(8)] == [
             "9.756,50 kg", "-1.204,50 €", "1,25 €/kg", "15,50 %", "4,00 ud.", "2026", "007", "",
         ]

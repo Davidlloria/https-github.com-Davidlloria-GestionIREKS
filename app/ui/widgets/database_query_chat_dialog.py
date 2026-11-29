@@ -27,6 +27,23 @@ _SPELLED_UNITS = {
     "%": {"por ciento"},
 }
 _NAME_HEADERS = {"nombre", "nombres", "cliente", "clientes", "producto", "productos", "descripcion", "descripción"}
+_READABLE_HEADERS = {
+    "codigo": "Código",
+    "codigo producto": "Código",
+    "codigo distribuidor": "Código del distribuidor",
+    "nombre producto": "Nombre del producto",
+    "nombre del producto": "Nombre del producto",
+    "nombre cliente": "Nombre del cliente",
+    "nombre del cliente": "Nombre del cliente",
+    "kilos totales": "Kilos totales",
+    "kg totales": "Kilos totales",
+    "anio": "Año",
+}
+
+
+def _readable_header(header: str) -> str:
+    label = " ".join(header.replace("_", " ").split())
+    return _READABLE_HEADERS.get(label.casefold(), label[:1].upper() + label[1:])
 
 
 def _result_number_format(header: str) -> tuple[str, bool]:
@@ -208,7 +225,7 @@ class DatabaseQueryChatDialog(QDialog):
         self.sql.setPlainText(reply.sql)
         self.sql_button.setEnabled(bool(reply.sql))
         self.results.setColumnCount(len(reply.columns))
-        self.results.setHorizontalHeaderLabels(reply.columns)
+        self.results.setHorizontalHeaderLabels([_readable_header(column) for column in reply.columns])
         self.results.setRowCount(len(reply.rows))
         formats = [_result_number_format(header) for header in reply.columns]
         name_columns = {
