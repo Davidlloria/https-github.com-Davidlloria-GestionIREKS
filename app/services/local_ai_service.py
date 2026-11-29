@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from app.services.local_ai_settings_service import LocalAISettingsService
 
@@ -27,6 +27,11 @@ class _OllamaExecutableNotFoundError(RuntimeError):
     pass
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class LocalAIService:
     """Small client for a loopback Ollama local model server."""
 
@@ -37,12 +42,14 @@ class LocalAIService:
         base_url: str | None = None,
         model: str | None = None,
         timeout: float = 60.0,
+        follow_redirects: bool = True,
     ) -> None:
         cfg = LocalAISettingsService().load()
         self.enabled = bool(cfg.get("enabled", False) if enabled is None else enabled)
         self.base_url = str(base_url or cfg.get("base_url") or LocalAISettingsService.DEFAULT_BASE_URL).rstrip("/")
         self.model = str(model or cfg.get("model") or LocalAISettingsService.DEFAULT_MODEL).strip()
         self.timeout = float(timeout)
+        self._follow_redirects = follow_redirects
 
     def generate_process(self, prompt: str) -> LocalAIResult:
         src = str(prompt or "").strip()
@@ -131,7 +138,10 @@ class LocalAIService:
         request = Request(url, data=raw, method="POST")
         request.add_header("Content-Type", "application/json")
         request.add_header("Accept", "application/json")
-        opener = build_opener(ProxyHandler({}))
+        handlers = [ProxyHandler({})]
+        if not self._follow_redirects:
+            handlers.append(_NoRedirect())
+        opener = build_opener(*handlers)
         with opener.open(request, timeout=self.timeout) as response:
             body = response.read().decode("utf-8")
         parsed = json.loads(body or "{}")
