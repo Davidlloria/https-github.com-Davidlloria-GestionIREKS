@@ -172,8 +172,9 @@ class DatabaseQueryChatDialog(QDialog):
 
     @staticmethod
     def _summary_text(reply: DatabaseChatReply) -> str:
+        fallback = "No pude redactar un resumen fiable. Puedes consultar los resultados en la tabla." if reply.rows else reply.message
         if not reply.summary_template:
-            return reply.message
+            return fallback
 
         mismatched_unit = False
 
@@ -194,7 +195,7 @@ class DatabaseQueryChatDialog(QDialog):
             return _result_text(value, (unit, keep_literal))
 
         text = SUMMARY_CELL.sub(cell_text, reply.summary_template)
-        return reply.message if mismatched_unit else text
+        return fallback if mismatched_unit else text
 
     def _show_turn(self, index: int) -> None:
         self.results.clear()

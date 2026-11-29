@@ -37,17 +37,17 @@ def database(tmp_path):
     return path
 
 
-def _ask(database, sql, clarification="", history=(), summary=None):
+def _ask(database, sql, clarification="", history=(), summary=None, question="¿Y en Lanzarote?"):
     prompts = []
 
     def generate(prompt, *, schema, **_kwargs):
         prompts.append(prompt)
-        if "frase" in schema["properties"]:
+        if {"frase", "enfoque"} & schema["properties"].keys():
             return SimpleNamespace(ok=summary is not None, text=json.dumps(summary))
         return SimpleNamespace(ok=True, text=json.dumps({"sql": sql, "aclaracion": clarification}))
 
     ai = SimpleNamespace(model="qwen3.5:4b", generate_json=generate)
-    return DatabaseQueryChatService(database, ai).ask("¿Y en Lanzarote?", history), prompts
+    return DatabaseQueryChatService(database, ai).ask(question, history), prompts
 
 
 def test_free_query_joins_customers_sales_and_products(database):
@@ -113,7 +113,10 @@ def test_summary_only_uses_cells_returned_by_sqlite(database, template, accepted
     assert reply.summary_template == (template if accepted else "")
     assert '"F2C1": -2' in prompts[1]
     text = DatabaseQueryChatDialog._summary_text(reply)
-    assert text == ("El ajuste registrado fue de -2 kg." if accepted else reply.message)
+    if accepted:
+        assert text == "El ajuste registrado fue de -2 kg."
+    else:
+        assert "No pude redactar" in text
 
 
 def test_empty_results_do_not_request_a_summary(database):
@@ -130,7 +133,43 @@ def test_summary_uses_written_unit_once_and_rejects_wrong_units():
     )) == "El total es de 8 kilos netos."
     assert DatabaseQueryChatDialog._summary_text(DatabaseChatReply(
         "Una fila", columns, rows, summary_template="El total es de [F1C1] euros.",
-    )) == "Una fila"
+    )).startswith("No pude redactar")
+
+
+@pytest.mark.parametrize("summary", [None, {"enfoque": "compras"}])
+def test_ranked_customer_summary_keeps_row_limit_notice_below_table(database, summary):
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executemany(
+            "INSERT INTO clientes (cliente_id, cliente_nombre_comercial) VALUES (?, ?)",
+            [(str(i), f"Cliente {i}") for i in range(1, 205)],
+        )
+        connection.executemany(
+            "INSERT INTO ventas_clientes_raw (cliente_id, anio, kg) VALUES (?, 2026, ?)",
+            [(str(i), i + 9756.5) for i in range(1, 205)],
+        )
+        connection.commit()
+    question = "¿Qué clientes compraron más kilos en 2026?"
+    reply, prompts = _ask(database, """
+        SELECT c.nombre AS cliente, SUM(v.kg) AS kilos_totales
+        FROM consulta_ventas v JOIN consulta_clientes c USING (cliente_id)
+        WHERE v.anio = 2026 GROUP BY c.cliente_id ORDER BY kilos_totales DESC
+    """, summary=summary, question=question)
+    assert "Primeras filas (cliente, kilos)" in prompts[1]
+    assert len(reply.rows) == 200
+    app = QApplication.instance() or QApplication([])
+    dialog = DatabaseQueryChatDialog()
+    try:
+        dialog.transcript.addItem("Consultando")
+        dialog._receive((question, reply))
+        transcript = dialog.transcript.item(0).text()
+        for row_index in range(3):
+            name = dialog.results.item(row_index, 0).text()
+            weight = dialog.results.item(row_index, 1).text()
+            assert f"{name} con {weight}" in transcript
+        assert "200 filas" not in transcript
+        assert "200 filas" in dialog.status.text()
+    finally:
+        dialog.close()
 
 
 def test_chat_keeps_turns_and_tables_after_reopening():

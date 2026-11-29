@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 from contextlib import closing
@@ -54,6 +55,12 @@ _SUMMARY_SCHEMA = {
     "type": "object",
     "properties": {"frase": {"type": "string"}},
     "required": ["frase"],
+    "additionalProperties": False,
+}
+_RANKING_SCHEMA = {
+    "type": "object",
+    "properties": {"enfoque": {"type": "string", "enum": ["clasificacion", "compras"]}},
+    "required": ["enfoque"],
     "additionalProperties": False,
 }
 SUMMARY_CELL = re.compile(r"\[F([1-9][0-9]?)C([1-9][0-9]?)\]")
@@ -155,6 +162,9 @@ Pregunta actual: {json.dumps(question, ensure_ascii=False)}
         ai: LocalAIService, question: str, columns: tuple[str, ...], rows: tuple[tuple, ...],
         previous_question: str,
     ) -> str:
+        ranking = DatabaseQueryChatService._customer_kg_ranking(ai, question, columns, rows)
+        if ranking:
+            return ranking
         headers = json.dumps([column[:100] for column in columns], ensure_ascii=False)
         budget = _SUMMARY_INPUT_LIMIT - len(headers)
         preview = []
@@ -212,6 +222,61 @@ Filas en orden (identificador y valor):
             if rows[row_index][column_index] in (None, ""):
                 return ""
         return template
+
+    @staticmethod
+    def _customer_kg_ranking(
+        ai: LocalAIService, question: str, columns: tuple[str, ...], rows: tuple[tuple, ...],
+    ) -> str:
+        if not (
+            re.search(r"\bclientes?\b", question, re.IGNORECASE)
+            and re.search(r"\b(?:m[aá]s|mayor(?:es)?|top|ranking)\b", question, re.IGNORECASE)
+            and not re.search(r"\bm[aá]s\s+de\b", question, re.IGNORECASE)
+        ):
+            return ""
+        headers = [set(re.findall(r"[^\W\d_]+", column.lower())) for column in columns]
+        names = [
+            i for i, words in enumerate(headers)
+            if ("cliente" in words or words in ({"nombre"}, {"nombre", "comercial"}))
+            and not words & {"id", "codigo", "código", "cod"}
+        ]
+        kilos = [i for i, words in enumerate(headers)
+                 if words & {"kg", "kilo", "kilos", "kilogramo", "kilogramos"}
+                 and not words & {"precio", "promedio", "media", "pct", "variación", "variacion"}
+                 and "%" not in columns[i] and "€" not in columns[i]]
+        if len(names) != 1 or len(kilos) != 1:
+            return ""
+        name, weight = names[0], kilos[0]
+        totals = [row[weight] for row in rows]
+        if any(type(total) not in (int, float) or not math.isfinite(total) for total in totals):
+            return ""
+        if any(left < right for left, right in zip(totals, totals[1:])):
+            return ""
+        leaders = rows[:3]
+        if any(not isinstance(row[name], str) or not row[name].strip() for row in leaders):
+            return ""
+        response = ai.generate_json(
+            "Elige cómo iniciar una frase sobre los clientes con mayores compras según la tabla. "
+            "Usa «clasificacion» para destacar el orden o «compras» para destacar el volumen. "
+            f"Pregunta: {json.dumps(question, ensure_ascii=False)}\n"
+            f"Primeras filas (cliente, kilos): {json.dumps([(row[name][:90], row[weight]) for row in leaders], ensure_ascii=False)}",
+            schema=_RANKING_SCHEMA,
+            max_tokens=35,
+        )
+        style = None
+        if response.ok:
+            try:
+                choice = json.loads(response.text)
+            except ValueError:
+                choice = None
+            if isinstance(choice, dict):
+                style = choice.get("enfoque")
+        entries = [f"[F{i}C{name + 1}] con [F{i}C{weight + 1}]" for i in range(1, len(leaders) + 1)]
+        if len(entries) == 1:
+            return f"[F1C{name + 1}] encabeza la tabla con [F1C{weight + 1}]."
+        listing = ", ".join(entries[:-1]) + " y " + entries[-1]
+        if style == "compras":
+            return f"Los clientes con más kilos en la tabla fueron {listing}."
+        return f"Encabezan la tabla {listing}."
 
     def _query(self, sql: str) -> tuple[tuple[str, ...], list[tuple]]:
         uri = f"{self._db_path.resolve().as_uri()}?mode=ro"
