@@ -105,9 +105,9 @@ def test_product_report_includes_distributor_references_and_latest_tariff(tmp_pa
             "IGSA-001 | CAD-002",
             "Producto IGSA | Producto Cadesa",
             "2026",
-            "12.50",
-            "13.75",
-            "2.50",
+            "12,50",
+            "13,75",
+            "2,50",
         ]
     ]
 
@@ -153,8 +153,8 @@ def test_product_listing_shows_requested_distributor_tariff_years(tmp_path, monk
         "Ref.", "Descripcion", "Peso unidad", "Tarifa distribuidor 2025", "Tarifa distribuidor 2026",
     ]
     assert result.report.rows == [
-        ["A001", "Producto A", "2.57", "11.00", "13.75"],
-        ["B001", "Producto B", "5.00", "", "0.00"],
+        ["A001", "Producto A", "2,57", "11,00", "13,75"],
+        ["B001", "Producto B", "5,00", "", "0,00"],
     ]
 
 
