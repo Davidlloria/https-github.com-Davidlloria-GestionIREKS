@@ -11,7 +11,21 @@ from PySide6.QtWidgets import (
     QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from app.services.database_query_chat_service import DatabaseChatReply, DatabaseQueryChatService
+from app.services.database_query_chat_service import SUMMARY_CELL, DatabaseChatReply, DatabaseQueryChatService
+
+
+_SUMMARY_UNIT = re.compile(
+    r"^\s+(?P<unit>euros?\s+por\s+(?:kilo|kg)|kilogramos?|kilos?|kg|euros?|"
+    r"unidades?|por\s+ciento|litros?|gramos?)\b",
+    re.IGNORECASE,
+)
+_SPELLED_UNITS = {
+    "kg": {"kg", "kilo", "kilos", "kilogramo", "kilogramos"},
+    "€": {"euro", "euros"},
+    "€/kg": {"euro por kilo", "euros por kilo", "euro por kg", "euros por kg"},
+    "ud.": {"unidad", "unidades"},
+    "%": {"por ciento"},
+}
 
 
 def _result_number_format(header: str) -> tuple[str, bool]:
@@ -158,23 +172,29 @@ class DatabaseQueryChatDialog(QDialog):
 
     @staticmethod
     def _summary_text(reply: DatabaseChatReply) -> str:
-        lines = []
-        for row_index in reply.summary_rows:
-            row = reply.rows[row_index]
-            parts = []
-            for column_index in reply.summary_columns:
-                header = reply.columns[column_index]
-                value = _result_text(row[column_index], _result_number_format(header))
-                if value:
-                    label = header.replace("_", " ").strip()
-                    parts.append(f"{label}\u2009·\u2009{value}" if label else value)
-            if parts:
-                lines.append(" | ".join(parts))
-        if not lines:
+        if not reply.summary_template:
             return reply.message
-        if len(lines) == 1:
-            return lines[0]
-        return "Resultados destacados\n" + "\n".join(f"• {line}" for line in lines)
+
+        mismatched_unit = False
+
+        def cell_text(reference: re.Match[str]) -> str:
+            nonlocal mismatched_unit
+            row_index = int(reference[1]) - 1
+            column_index = int(reference[2]) - 1
+            value = reply.rows[row_index][column_index]
+            unit, keep_literal = _result_number_format(reply.columns[column_index])
+            following = _SUMMARY_UNIT.match(reply.summary_template[reference.end():])
+            if type(value) in (int, float) and following:
+                written_unit = " ".join(following["unit"].lower().split())
+                if written_unit not in _SPELLED_UNITS.get(unit, ()):
+                    mismatched_unit = True
+                else:
+                    # Preserve the displayed precision and let the phrase supply the unit.
+                    return _format_result_number(value, unit, keep_literal).removesuffix(f" {unit}")
+            return _result_text(value, (unit, keep_literal))
+
+        text = SUMMARY_CELL.sub(cell_text, reply.summary_template)
+        return reply.message if mismatched_unit else text
 
     def _show_turn(self, index: int) -> None:
         self.results.clear()

@@ -42,7 +42,7 @@ def _ask(database, sql, clarification="", history=(), summary=None):
 
     def generate(prompt, *, schema, **_kwargs):
         prompts.append(prompt)
-        if "filas" in schema["properties"]:
+        if "frase" in schema["properties"]:
             return SimpleNamespace(ok=summary is not None, text=json.dumps(summary))
         return SimpleNamespace(ok=True, text=json.dumps({"sql": sql, "aclaracion": clarification}))
 
@@ -98,19 +98,22 @@ def test_query_limits_results_and_accepts_clarification(database):
     assert not clarification.columns
 
 
-@pytest.mark.parametrize("selection, expected", [
-    ({"filas": [2], "columnas": [1]}, (1,)),
-    ({"filas": [3], "columnas": [1]}, ()),
-    ({"filas": [1], "columnas": [1], "texto": "Inventado: 999 kg"}, ()),
+@pytest.mark.parametrize("template, accepted", [
+    ("El ajuste registrado fue de [F2C1].", True),
+    ("El ajuste registrado fue de [F3C1].", False),
+    ("El ajuste registrado fue de [F1C2].", False),
+    ("[F1C1]", False),
+    ("El ajuste de [F2C1] se compara con 999 kg.", False),
+    ("El ajuste de [F2C1] fue de noventa kilos.", False),
+    ("El ajuste de [F2C1] supera ² medidas.", False),
 ])
-def test_summary_only_uses_cells_returned_by_sqlite(database, selection, expected):
-    reply, prompts = _ask(database, "SELECT kg FROM consulta_ventas ORDER BY kg DESC", summary=selection)
+def test_summary_only_uses_cells_returned_by_sqlite(database, template, accepted):
+    reply, prompts = _ask(database, "SELECT kg FROM consulta_ventas ORDER BY kg DESC", summary={"frase": template})
     assert reply.rows == ((10,), (-2,))
-    assert reply.summary_rows == expected
-    assert reply.summary_columns == ((0,) if expected else ())
-    assert "2. [-2]" in prompts[1]
+    assert reply.summary_template == (template if accepted else "")
+    assert '"F2C1": -2' in prompts[1]
     text = DatabaseQueryChatDialog._summary_text(reply)
-    assert text == ("kg\u2009·\u2009-2 kg" if expected else reply.message)
+    assert text == ("El ajuste registrado fue de -2 kg." if accepted else reply.message)
 
 
 def test_empty_results_do_not_request_a_summary(database):
@@ -118,6 +121,16 @@ def test_empty_results_do_not_request_a_summary(database):
     assert not reply.rows
     assert len(prompts) == 1
     assert DatabaseQueryChatDialog._summary_text(reply) == "La consulta no devolvió filas."
+
+
+def test_summary_uses_written_unit_once_and_rejects_wrong_units():
+    columns, rows = ("kilos netos",), ((8,),)
+    assert DatabaseQueryChatDialog._summary_text(DatabaseChatReply(
+        "Una fila", columns, rows, summary_template="El total es de [F1C1] kilos netos.",
+    )) == "El total es de 8 kilos netos."
+    assert DatabaseQueryChatDialog._summary_text(DatabaseChatReply(
+        "Una fila", columns, rows, summary_template="El total es de [F1C1] euros.",
+    )) == "Una fila"
 
 
 def test_chat_keeps_turns_and_tables_after_reopening():
@@ -131,8 +144,7 @@ def test_chat_keeps_turns_and_tables_after_reopening():
             ("kilos_totales", "importe_por_mes", "precio_kg", "variación (%)", "unidades", "año", "codigo", "nota"),
             ((9756.5 * len(calls), -1204.5, 1.25, 15.5, 4, 2026, "007", None),),
             context="consulta anterior",
-            summary_rows=(0,),
-            summary_columns=(0, 1),
+            summary_template="Se registraron [F1C1] con un importe de [F1C2].",
         )
 
     dialog = DatabaseQueryChatDialog(service=SimpleNamespace(ask=ask))
@@ -152,8 +164,7 @@ def test_chat_keeps_turns_and_tables_after_reopening():
         assert dialog.transcript.count() == 2
         dialog.transcript.setCurrentRow(0)
         assert "¿Cuántos kilos?" in dialog.transcript.item(0).text()
-        assert "9.756,5 kg" in dialog.transcript.item(0).text()
-        assert "-1.204,50 €" in dialog.transcript.item(0).text()
+        assert "Se registraron 9.756,5 kg con un importe de -1.204,50 €." in dialog.transcript.item(0).text()
         assert [dialog.results.item(0, index).text() for index in range(8)] == [
             "9.756,5 kg", "-1.204,50 €", "1,25 €/kg", "15,5 %", "4 ud.", "2026", "007", "",
         ]

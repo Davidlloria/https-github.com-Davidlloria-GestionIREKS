@@ -52,13 +52,17 @@ _RESPONSE_SCHEMA = {
 }
 _SUMMARY_SCHEMA = {
     "type": "object",
-    "properties": {
-        "filas": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 3},
-        "columnas": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 3},
-    },
-    "required": ["filas", "columnas"],
+    "properties": {"frase": {"type": "string"}},
+    "required": ["frase"],
     "additionalProperties": False,
 }
+SUMMARY_CELL = re.compile(r"\[F([1-9][0-9]?)C([1-9][0-9]?)\]")
+_NUMBER_WORD = re.compile(
+    r"\b(?:cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|"
+    r"catorce|quince|dieci\w*|veinte|veinti\w*|treinta|cuarenta|cincuenta|sesenta|setenta|"
+    r"ochenta|noventa|cien|ciento|\w*cient[oa]s|mil|mill[oó]n(?:es)?|bill[oó]n(?:es)?)\b",
+    re.IGNORECASE,
+)
 _ROW_LIMIT = 200
 _SQL_LIMIT = 8000
 _SUMMARY_INPUT_LIMIT = 4200
@@ -71,8 +75,7 @@ class DatabaseChatReply:
     rows: tuple[tuple, ...] = ()
     sql: str = ""
     context: str = ""
-    summary_rows: tuple[int, ...] = ()
-    summary_columns: tuple[int, ...] = ()
+    summary_template: str = ""
 
 
 class DatabaseQueryChatService:
@@ -141,56 +144,74 @@ Pregunta actual: {json.dumps(question, ensure_ascii=False)}
         else:
             message = "La consulta no devolvió filas."
         visible_rows = tuple(rows[:_ROW_LIMIT])
-        summary_rows, summary_columns = (
-            self._select_summary(ai, question, columns, visible_rows, history[-1][0] if history else "")
-            if visible_rows else ((), ())
+        template = (
+            self._draft_summary(ai, question, columns, visible_rows, history[-1][0] if history else "")
+            if visible_rows else ""
         )
-        return DatabaseChatReply(message, columns, visible_rows, sql, sql, summary_rows, summary_columns)
+        return DatabaseChatReply(message, columns, visible_rows, sql, sql, template)
 
     @staticmethod
-    def _select_summary(
+    def _draft_summary(
         ai: LocalAIService, question: str, columns: tuple[str, ...], rows: tuple[tuple, ...],
         previous_question: str,
-    ) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    ) -> str:
         headers = json.dumps([column[:100] for column in columns], ensure_ascii=False)
         budget = _SUMMARY_INPUT_LIMIT - len(headers)
         preview = []
-        for row in rows[:20]:
+        for row_number, row in enumerate(rows[:20], 1):
             entry = json.dumps(
-                [value[:90] if isinstance(value, str) else value for value in row],
+                {
+                    f"F{row_number}C{column_number}": value[:90] if isinstance(value, str) else value
+                    for column_number, value in enumerate(row, 1)
+                },
                 ensure_ascii=False, default=str,
             )
             if preview and len(entry) + 2 > budget:
                 break
             preview.append(entry)
             budget -= len(entry) + 2
-        prompt = f"""Selecciona los datos que mejor respondan a la pregunta usando esta vista parcial de la tabla.
-Devuelve solo JSON con los números de filas y columnas seleccionadas (numeración desde 1).
-Elige hasta tres filas y tres columnas. Incluye los nombres que identifiquen las cifras.
-Si la pregunta pide un total que ya aparece en la tabla, selecciona ese total.
+        prompt = f"""Responde directamente a la pregunta en una oración breve en español, con verbo.
+Devuelve solo JSON con la clave frase. Cada celda de la tabla trae su identificador junto a su valor.
+Para citar el valor de una celda, copia su identificador entre corchetes, como [F1C2].
+Ejemplo: con {{"F1C1":"Tienda de ejemplo","F1C2":74}} para cliente y kilos, responde
+{{"frase":"[F1C1] registró un volumen neto de [F1C2]."}}
+El sujeto debe citar la celda que contiene el nombre del cliente o producto, si corresponde.
+Una referencia aislada no es una respuesta: escribe la oración completa.
+Usa solo datos de la tabla mediante referencias. No escribas cifras ni números en palabras,
+no copies los valores de las celdas ni añadas unidades después de las referencias.
+No inventes totales, rankings o comparaciones que la tabla no demuestre.
+Si la vista parcial no permite responder, devuelve frase vacía.
 Pregunta anterior (contexto): {json.dumps(previous_question[:300], ensure_ascii=False)}
 Pregunta: {json.dumps(question, ensure_ascii=False)}
 Columnas: {headers}
-Filas en orden:
-""" + "\n".join(f"{index}. {row}" for index, row in enumerate(preview, 1))
-        response = ai.generate_json(prompt, schema=_SUMMARY_SCHEMA, max_tokens=100)
+Filas en orden (identificador y valor):
+""" + "\n".join(preview)
+        response = ai.generate_json(prompt, schema=_SUMMARY_SCHEMA, max_tokens=120)
         if not response.ok:
-            return (), ()
+            return ""
         try:
-            selection = json.loads(response.text)
+            payload = json.loads(response.text)
         except ValueError:
-            return (), ()
-        if not isinstance(selection, dict) or selection.keys() != {"filas", "columnas"}:
-            return (), ()
-        indices = []
-        for key, limit in (("filas", len(preview)), ("columnas", len(columns))):
-            values = selection[key]
-            if not isinstance(values, list) or not 1 <= len(values) <= 3:
-                return (), ()
-            if any(type(value) is not int or not 1 <= value <= limit for value in values):
-                return (), ()
-            indices.append(tuple(dict.fromkeys(value - 1 for value in values)))
-        return indices[0], indices[1]
+            return ""
+        if not isinstance(payload, dict) or payload.keys() != {"frase"} or not isinstance(payload["frase"], str):
+            return ""
+        template = payload["frase"].strip()
+        references = SUMMARY_CELL.findall(template)
+        prose = SUMMARY_CELL.sub("", template)
+        if (
+            not 1 <= len(references) <= 9 or len(template) > 360 or "\n" in template
+            or not any(char.isalpha() for char in prose)
+            or any(char.isnumeric() or char in "[]{}€%" for char in prose)
+            or _NUMBER_WORD.search(prose)
+        ):
+            return ""
+        for row, column in references:
+            row_index, column_index = int(row) - 1, int(column) - 1
+            if row_index >= len(preview) or column_index >= len(columns):
+                return ""
+            if rows[row_index][column_index] in (None, ""):
+                return ""
+        return template
 
     def _query(self, sql: str) -> tuple[tuple[str, ...], list[tuple]]:
         uri = f"{self._db_path.resolve().as_uri()}?mode=ro"
