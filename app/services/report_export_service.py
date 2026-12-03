@@ -81,7 +81,16 @@ class ReportExportService:
         except (OSError, ValueError, TypeError):
             pass
 
-    def export_excel(self, path: str | Path, title: str, headers: list[str], rows: list[list[Any]], sheet_title: str = "Listado clientes") -> Path:
+    def export_excel(
+        self,
+        path: str | Path,
+        title: str,
+        headers: list[str],
+        rows: list[list[Any]],
+        sheet_title: str = "Listado clientes",
+        *,
+        column_formats: tuple[str, ...] = (),
+    ) -> Path:
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
         wb = Workbook()
@@ -94,8 +103,13 @@ class ReportExportService:
         for cell in ws[2]:
             cell.font = Font(bold=True, color="FFFFFF")
             cell.fill = PatternFill("solid", fgColor="3A78CF")
-        for row in rows:
+        for row_index, row in enumerate(rows, start=3):
             ws.append(row)
+            for column, number_format in enumerate(column_formats, start=1):
+                cell = ws.cell(row_index, column)
+                cell.number_format = number_format
+                if number_format == "@" and isinstance(cell.value, str):
+                    cell.data_type = "s"
         for col_idx in range(1, max(1, len(headers)) + 1):
             max_len = max(len(str(ws.cell(row=row_idx, column=col_idx).value or "")) for row_idx in range(2, ws.max_row + 1))
             ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 2, 10), 45)
