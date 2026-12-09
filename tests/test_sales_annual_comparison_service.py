@@ -8,6 +8,7 @@ from sqlmodel import SQLModel, Session, create_engine
 import app.services.sales_annual_comparison_service as sales_annual_service_module
 from app.models import (
     Cliente,
+    Distribuidor,
     Fabricante,
     Familia,
     IngredienteIreks,
@@ -18,6 +19,107 @@ from app.models import (
     VentaMensualRaw,
 )
 from app.services.sales_annual_comparison_service import SalesAnnualComparisonService
+
+
+def _seed_distributor_history(session: Session) -> dict[str, float]:
+    _seed_products(session)
+    legacy = session.get(Cliente, "cli-1")
+    legacy.cliente_nombre_comercial = " IGSA "
+    legacy.cliente_abreviatura = "LPA"
+    session.add(legacy)
+    session.add(Distribuidor(distribuidor_id="dist-igsa", distribuidor_codigo=1, distribuidor_nombre_comercial="igsa"))
+    names = ["Pan A Mar", "Contado CADELSA / IGSA", "Contado IGSA TNF", "Contado IGSA LPA", "Panadería DPAN (IGSA)", "Pan A Mar"]
+    amounts = {"cli-1": 100.0, "dist-igsa": 200.0}
+    for index, name in enumerate(names, 2):
+        cid = f"customer-{index}"
+        session.add(Cliente(
+            cliente_id=cid, cliente_codigo=index, cliente_nombre_comercial=name,
+            cliente_tipo="indirecto", distribuidor_id="dist-igsa", cliente_abreviatura="LPA",
+        ))
+        amounts[cid] = float(index)
+    for cid, kg in amounts.items():
+        session.add(VentaClientesRaw(
+            raw_id=f"client-sale-{cid}", lote_id="lote", cliente_id=cid, anio=2026, mes=7,
+            articulo_id="art-1", articulo_codigo_origen="D123", kg=kg, euros=kg * 2,
+        ))
+        session.add(VentaMensualRaw(
+            raw_id=f"ireks-sale-{cid}", lote_id="lote", fuente="ireks", cliente_id=cid,
+            periodo="2026-07", articulo_id="art-1", articulo_codigo_origen="D123",
+            venta_kilos=kg, venta_euros=kg * 2,
+        ))
+    session.commit()
+    return amounts
+
+
+@pytest.mark.parametrize("customer_id", [f"customer-{i}" for i in range(2, 8)])
+def test_customer_sales_stay_isolated_after_distributor_assignment(isolated_engine, customer_id):
+    with Session(isolated_engine) as session:
+        amounts = _seed_distributor_history(session)
+        customer = session.get(Cliente, customer_id)
+        customer.distribuidor_id = ""
+        session.add(customer)
+        session.commit()
+    service = SalesAnnualComparisonService(isolated_engine)
+    before = service.annual_kg_series_clientes(customer_id, 2026)
+    with Session(isolated_engine) as session:
+        customer = session.get(Cliente, customer_id)
+        customer.distribuidor_id = "dist-igsa"
+        session.add(customer)
+        session.commit()
+    assert service.annual_kg_series_clientes(customer_id, 2026) == before
+    assert before[-1] == (2026, amounts[customer_id])
+    rows = service.listar_resumen_anual_clientes(year=2026, cliente_id=customer_id)
+    assert sum(row.kg_curr for row in rows) == amounts[customer_id]
+    monthly = service.listar_ventas_mensuales_cliente_producto(year=2026, cliente_id=customer_id, articulo_id="art-1")
+    assert sum(row.kg for row in monthly) == amounts[customer_id]
+    ireks = service.listar_resumen_anual(year=2026, cliente_id=customer_id)
+    assert sum(row.kilos_curr for row in ireks) == amounts[customer_id]
+
+
+@pytest.mark.parametrize("party_id", ["cli-1", "dist-igsa"])
+def test_igsa_history_joins_only_its_two_identifiers(isolated_engine, party_id):
+    with Session(isolated_engine) as session:
+        _seed_distributor_history(session)
+    service = SalesAnnualComparisonService(isolated_engine)
+    with Session(isolated_engine) as session:
+        assert service._resolve_sales_party_ids(session, party_id) == {"cli-1", "dist-igsa"}
+    assert sum(row.kilos_curr for row in service.listar_resumen_anual(year=2026, cliente_id=party_id)) == 300
+    assert sum(row.kilos for row in service.listar_ventas_mensuales_ireks(2026, "art-1", party_id)) == 300
+    assert service.annual_kg_series_clientes(party_id, 2026)[-1] == (2026, 300)
+    assert "cli-1" in {row.cliente_id for row in service.list_filter_clients()}
+
+
+@pytest.mark.parametrize("ambiguity", ["distributor", "legacy", "invalid_link"])
+def test_ambiguous_historical_identity_does_not_expand_sales(isolated_engine, ambiguity):
+    with Session(isolated_engine) as session:
+        _seed_distributor_history(session)
+        if ambiguity == "distributor":
+            session.add(Distribuidor(distribuidor_id="other-dist", distribuidor_codigo=2, distribuidor_nombre_comercial="IGSA"))
+        elif ambiguity == "legacy":
+            session.add(Cliente(cliente_id="other-legacy", cliente_codigo=99, cliente_tipo="distribuidor", cliente_nombre_comercial="IGSA"))
+        else:
+            legacy = session.get(Cliente, "cli-1")
+            legacy.distribuidor_id = "missing"
+            session.add(legacy)
+        session.commit()
+        service = SalesAnnualComparisonService(isolated_engine)
+        assert service._resolve_sales_party_ids(session, "cli-1") == {"cli-1"}
+        assert service._resolve_sales_party_ids(session, "dist-igsa") == {"dist-igsa"}
+        assert service._resolve_sales_party_ids(session, "") == set()
+        assert service._resolve_sales_party_ids(session, "unknown") == {"unknown"}
+
+
+def test_explicit_historical_link_preserves_history_without_name_matching(isolated_engine):
+    with Session(isolated_engine) as session:
+        _seed_distributor_history(session)
+        legacy = session.get(Cliente, "cli-1")
+        legacy.cliente_nombre_comercial = "Nombre histórico"
+        legacy.distribuidor_id = "dist-igsa"
+        session.add(legacy)
+        session.commit()
+        service = SalesAnnualComparisonService(isolated_engine)
+        assert service._resolve_sales_party_ids(session, "cli-1") == {"cli-1", "dist-igsa"}
+        assert service._resolve_sales_party_ids(session, "dist-igsa") == {"cli-1", "dist-igsa"}
 
 
 @pytest.fixture()

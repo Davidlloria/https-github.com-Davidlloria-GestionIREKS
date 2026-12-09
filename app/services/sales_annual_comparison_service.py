@@ -1794,68 +1794,47 @@ class SalesAnnualComparisonService:
         clean_party_id = str(party_id or "").strip()
         if not clean_party_id:
             return set()
-        ids: set[str] = {clean_party_id}
+        ids = {clean_party_id}
         client = session.get(Cliente, clean_party_id)
-        distributor = session.get(Distribuidor, clean_party_id)
-        search_terms: set[str] = set()
-        if client is not None:
-            linked_distributor_id = str(getattr(client, "distribuidor_id", "") or "").strip()
-            if linked_distributor_id:
-                ids.add(linked_distributor_id)
-                distributor = distributor or session.get(Distribuidor, linked_distributor_id)
-            search_terms.update(
-                {
-                    self._normalize_search_text(getattr(client, "cliente_nombre_comercial", "")),
-                    self._normalize_search_text(getattr(client, "cliente_nombre_fiscal", "")),
-                    self._normalize_search_text(getattr(client, "cliente_abreviatura", "")),
-                }
-            )
-        if distributor is not None:
-            search_terms.update(
-                {
-                    self._normalize_search_text(getattr(distributor, "distribuidor_nombre_comercial", "")),
-                    self._normalize_search_text(getattr(distributor, "distribuidor_razon_social", "")),
-                }
-            )
-
-        search_terms = {term for term in search_terms if term}
-        if not search_terms:
+        # Membership of a distributor never expands an ordinary customer's sales.
+        if client is not None and self._normalize_search_text(client.cliente_tipo) != "distribuidor":
             return ids
 
-        for row in session.exec(select(Cliente)):
-            row_id = str(getattr(row, "cliente_id", "") or "").strip()
-            if not row_id:
+        distributors = list(session.exec(select(Distribuidor)))
+        distributor_by_id = {row.distribuidor_id: row for row in distributors}
+        if client is None and clean_party_id not in distributor_by_id:
+            return ids
+
+        legacy_clients = [
+            row for row in session.exec(select(Cliente))
+            if self._normalize_search_text(row.cliente_tipo) == "distribuidor"
+        ]
+
+        def names(*values: str) -> set[str]:
+            return {normalized for value in values if (normalized := self._normalize_search_text(value))}
+
+        # Historical sales may use either the distributor ID or its legacy client
+        # ID. Join only an unambiguous pair, never partial names or abbreviations.
+        matches: dict[str, str] = {}
+        for legacy in legacy_clients:
+            linked_id = str(legacy.distribuidor_id or "").strip()
+            if linked_id:
+                if linked_id in distributor_by_id:
+                    matches[legacy.cliente_id] = linked_id
                 continue
-            searchable = self._normalize_search_text(
-                " ".join(
-                    [
-                        str(getattr(row, "cliente_codigo", "") or ""),
-                        str(getattr(row, "cliente_nombre_comercial", "") or ""),
-                        str(getattr(row, "cliente_nombre_fiscal", "") or ""),
-                        str(getattr(row, "cliente_abreviatura", "") or ""),
-                    ]
-                )
-            )
-            if any(term in searchable or searchable in term for term in search_terms):
-                ids.add(row_id)
-                linked_distributor_id = str(getattr(row, "distribuidor_id", "") or "").strip()
-                if linked_distributor_id:
-                    ids.add(linked_distributor_id)
-        for row in session.exec(select(Distribuidor)):
-            row_id = str(getattr(row, "distribuidor_id", "") or "").strip()
-            if not row_id:
-                continue
-            searchable = self._normalize_search_text(
-                " ".join(
-                    [
-                        str(getattr(row, "distribuidor_codigo", "") or ""),
-                        str(getattr(row, "distribuidor_nombre_comercial", "") or ""),
-                        str(getattr(row, "distribuidor_razon_social", "") or ""),
-                    ]
-                )
-            )
-            if any(term in searchable or searchable in term for term in search_terms):
-                ids.add(row_id)
+            legacy_names = names(legacy.cliente_nombre_comercial, legacy.cliente_nombre_fiscal)
+            candidates = [
+                row.distribuidor_id for row in distributors
+                if legacy_names & names(row.distribuidor_nombre_comercial, row.distribuidor_razon_social)
+            ]
+            if len(candidates) == 1:
+                matches[legacy.cliente_id] = candidates[0]
+
+        distributor_id = matches.get(clean_party_id) if client is not None else clean_party_id
+        if distributor_id:
+            historical_ids = [cid for cid, did in matches.items() if did == distributor_id]
+            if len(historical_ids) == 1:
+                ids.update((distributor_id, historical_ids[0]))
         return ids
 
     def _build_client_rows(self, totals: dict[str, dict[str, float | str]]) -> list[SalesClientsComparisonRow]:
