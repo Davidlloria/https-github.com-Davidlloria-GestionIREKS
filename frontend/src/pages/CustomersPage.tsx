@@ -564,6 +564,7 @@ function PostalCodeField({
 
 export function CustomersPage() {
   const [search, setSearch] = useState('')
+  const [listKind, setListKind] = useState<'customers' | 'distributors'>('customers')
   const [islandFilter, setIslandFilter] = useState('')
   const [selectedCandidateId, setSelectedCandidateId] = useState('')
   const [activeTab, setActiveTab] = useState<CustomerTab>('contacts')
@@ -611,14 +612,18 @@ export function CustomersPage() {
   const customerRowsForDisplay = listingAppliedRows ?? customerRows
 
   const visibleCustomerRows = useMemo(() => {
+    const scopedRows = customerRowsForDisplay.filter((customer) => {
+      const isDistributor = normalizeComparableText(customer.cliente_tipo || '') === 'DISTRIBUIDOR'
+      return listKind === 'distributors' ? isDistributor : !isDistributor
+    })
     if (listingAppliedRows) {
-      return customerRowsForDisplay
+      return scopedRows
     }
     if (!islandFilter) {
-      return customerRowsForDisplay
+      return scopedRows
     }
-    return customerRowsForDisplay.filter((customer) => normalizeLookupKey(customer.cliente_direccion_isla_id) === islandFilter)
-  }, [customerRowsForDisplay, islandFilter, listingAppliedRows])
+    return scopedRows.filter((customer) => normalizeLookupKey(customer.cliente_direccion_isla_id) === islandFilter)
+  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, listKind])
 
   const sortedCustomerRows = useMemo(() => {
     const rows = [...visibleCustomerRows]
@@ -1011,10 +1016,10 @@ export function CustomersPage() {
     <section className="customers-saas-page">
       <div className="customers-saas-workspace">
         <AppCard as="aside" className="customers-list-panel">
-          <AppSectionHeader title="Clientes" titleAs="h2" rightSlot={<AppChip>{sortedCustomerRows.length} visibles</AppChip>} />
+          <AppSectionHeader title={listKind === 'customers' ? 'Clientes' : 'Distribuidores'} titleAs="h2" rightSlot={<AppChip>{sortedCustomerRows.length} visibles</AppChip>} />
 
           <div className="customers-list-actions">
-            <AppButton variant="primary" disabled={isCreating} onClick={openCreateForm} icon={<Plus size={18} strokeWidth={2.6} />}>
+            <AppButton variant="primary" disabled={isCreating || listKind === 'distributors'} onClick={openCreateForm} icon={<Plus size={18} strokeWidth={2.6} />}>
               Nuevo
             </AppButton>
             <AppButton variant="danger" disabled={isCreating || !selectedCustomerId} onClick={openDeleteConfirm} icon={<Trash2 size={18} strokeWidth={2.4} />}>
@@ -1026,6 +1031,25 @@ export function CustomersPage() {
           </div>
 
           <div className="customers-list-filters">
+            <select
+              className="select customers-island-select"
+              aria-label="Vista de clientes o distribuidores"
+              value={listKind}
+              disabled={isCreating || saving || deleting}
+              onChange={(event) => {
+                setListKind(event.target.value as 'customers' | 'distributors')
+                setSearch('')
+                setIslandFilter('')
+                setListingAppliedRows(null)
+                setSelectedCandidateId('')
+              }}
+            >
+              <option value="customers">Clientes</option>
+              <option value="distributors">Distribuidores</option>
+            </select>
+            {listKind === 'distributors' && (
+              <p>Histórico de ventas: abre Ventas → IREKS y selecciona el distribuidor, por ejemplo IGSA.</p>
+            )}
             <select
               className="select customers-island-select"
               value={islandFilter}
@@ -1092,8 +1116,8 @@ export function CustomersPage() {
               <AppStateBox kind="error" message={customersQuery.error} />
             )}
 
-            {!listingAppliedRows && !customersQuery.loading && !customersQuery.error && !sortedCustomerRows.length && (
-              <AppStateBox kind="empty" message="No hay clientes para los filtros actuales." />
+            {(listingAppliedRows || (!customersQuery.loading && !customersQuery.error)) && !sortedCustomerRows.length && (
+              <AppStateBox kind="empty" message={listKind === 'customers' ? 'No hay clientes para los filtros actuales.' : 'No hay distribuidores para los filtros actuales.'} />
             )}
 
             {!!sortedCustomerRows.length && (
