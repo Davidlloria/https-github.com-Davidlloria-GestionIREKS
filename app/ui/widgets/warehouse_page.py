@@ -2292,6 +2292,7 @@ class InventariosTab(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self._almacen_id = ""
+        self._count_by_lot: dict[tuple[str, str, str], str] = {}
         self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
         self._history_flow_result = WarehouseHistoryFlowResult(status="idle")
         self._count_template_flow_result = WarehouseCountTemplateFlowResult(status="idle")
@@ -2446,14 +2447,23 @@ class InventariosTab(QWidget):
         layout.addWidget(self.inner_tabs, 1)
 
     def set_almacen_filter(self, almacen_id: str) -> None:
-        self._almacen_id = str(almacen_id or "").strip()
+        selected = str(almacen_id or "").strip()
+        if selected != self._almacen_id:
+            self._count_by_lot.clear()
+        self._almacen_id = selected
         self.reload()
 
     def reload(self) -> None:
-        payload = self.inventory_service.stock_payload(self._almacen_id)
-        moves = payload.moves
+        self._invalidate_prepared_adjustments()
+        counted_lots = {
+            (article, lot, date.fromisoformat(expiry) if expiry else None)
+            for article, lot, expiry in self._count_by_lot
+        }
+        payload = self.inventory_service.inventory_stock_payload(
+            self._almacen_id, counted_article_ids={article for article, _, _ in counted_lots},
+        )
         items = payload.items
-        rows = _compute_current_stock_rows(moves)
+        rows = _compute_current_stock_rows(payload.moves, counted_lots=counted_lots)
         ref_by_articulo = {str(getattr(x, "articulo_id", "") or "").strip(): str(getattr(x, "articulo_referencia_corta", "") or "").strip() for x in items}
         nombre_by_articulo = {str(getattr(x, "articulo_id", "") or "").strip(): str(getattr(x, "articulo_descripcion", "") or "").strip() for x in items}
         peso_by_articulo = {str(getattr(x, "articulo_id", "") or "").strip(): float(getattr(x, "articulo_envase_peso_total", 0.0) or 0.0) for x in items}
@@ -2481,39 +2491,61 @@ class InventariosTab(QWidget):
             art_id = str(row.get("articulo_id", "") or "").strip()
             qty = float(row.get("cantidad", 0.0) or 0.0)
             cad = row.get("caducidad")
+            lote = str(row.get("lote", "") or "")
+            key = (art_id, lote, cad.isoformat() if cad else "")
+            count = self._count_by_lot.get(key, "")
+            weight = peso_by_articulo.get(art_id, 0.0)
+            difference = self._count_difference(qty, count)
             values = [
                 ref_by_articulo.get(art_id, "") or art_id,
                 nombre_by_articulo.get(art_id, "") or art_id,
-                str(row.get("lote", "") or ""),
+                lote,
                 cad.strftime("%d/%m/%Y") if cad else "",
                 f"{qty:.2f}",
-                "",
-                "0.00",
-                "0.00 kg",
+                count,
+                f"{difference:.2f}",
+                f"{difference * weight:.2f} kg",
             ]
             for col_idx, value in enumerate(values):
                 it = QTableWidgetItem(value)
                 if col_idx == 0:
-                    it.setData(Qt.ItemDataRole.UserRole, (art_id, str(row.get("lote", "") or ""), cad.isoformat() if cad else ""))
+                    it.setData(Qt.ItemDataRole.UserRole, key)
+                if col_idx == 4:
+                    it.setData(Qt.ItemDataRole.UserRole, qty)
                 if col_idx in (4, 5, 6, 7):
                     it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 if col_idx != 5:
                     it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table.setItem(row_idx, col_idx, it)
-            self.table.item(row_idx, 5).setData(Qt.ItemDataRole.UserRole, float(peso_by_articulo.get(art_id, 0.0) or 0.0))
+            self.table.item(row_idx, 5).setData(Qt.ItemDataRole.UserRole, weight)
         self.table.blockSignals(False)
         self._reload_history()
+
+    def _invalidate_prepared_adjustments(self) -> None:
+        self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
+        self.pending_label.setText(self.view.pending_label)
+
+    @staticmethod
+    def _count_difference(theoretical: float, count: str) -> float:
+        try:
+            return float(count.replace(",", ".")) - theoretical if count.strip() else 0.0
+        except ValueError:
+            return 0.0
 
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if item.column() != 5:
             return
+        self._invalidate_prepared_adjustments()
         row = item.row()
-        teorico_txt = str(self.table.item(row, 4).text() if self.table.item(row, 4) else "0").replace(",", ".")
-        conteo_txt = str(self.table.item(row, 5).text() if self.table.item(row, 5) else "").strip().replace(",", ".")
-        teorico = float(teorico_txt or 0.0)
-        conteo = float(conteo_txt or teorico)
-        diff = conteo - teorico
-        peso = float(self.table.item(row, 5).data(Qt.ItemDataRole.UserRole) or 0.0) if self.table.item(row, 5) else 0.0
+        key = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        count = item.text()
+        if count.strip():
+            self._count_by_lot[tuple(key)] = count
+        else:
+            self._count_by_lot.pop(tuple(key), None)
+        theoretical = float(self.table.item(row, 4).data(Qt.ItemDataRole.UserRole))
+        diff = self._count_difference(theoretical, count)
+        peso = float(item.data(Qt.ItemDataRole.UserRole) or 0.0)
         kg = diff * peso
         self.table.blockSignals(True)
         self.table.setItem(row, 6, QTableWidgetItem(f"{diff:.2f}"))
@@ -2554,11 +2586,13 @@ class InventariosTab(QWidget):
             contador=validation.contador,
             aprobador=validation.aprobador,
         )
-        if result.status == "error":
+        if result.status in {"error", "stale_stock"}:
+            if result.status == "stale_stock":
+                self._invalidate_prepared_adjustments()
             QMessageBox.warning(self, "Inventarios", result.message or "No se pudieron aplicar los ajustes.")
             return
-        self._adjustment_flow_result = WarehouseInventoryAdjustmentFlowResult(status="idle")
-        self.pending_label.setText(self.view.pending_label)
+        self._invalidate_prepared_adjustments()
+        self._count_by_lot.clear()
         QMessageBox.information(self, "Inventarios", result.message)
         self.reload()
 
@@ -2570,13 +2604,15 @@ class InventariosTab(QWidget):
                 continue
             key_item = self.table.item(i, 0)
             art_id, lote, cad_iso = key_item.data(Qt.ItemDataRole.UserRole) if key_item else ("", "", "")
+            theorico_cell = self.table.item(i, 4)
+            theorico = theorico_cell.data(Qt.ItemDataRole.UserRole)
             rows.append(
                 {
                     "articulo_id": str(art_id or "").strip(),
                     "articulo_lote": str(lote or "").strip(),
                     "articulo_caducidad_iso": str(cad_iso or "").strip(),
                     "conteo_text": str(conteo_cell.text() or ""),
-                    "teorico_text": str(self.table.item(i, 4).text() if self.table.item(i, 4) else "0"),
+                    "teorico_text": str(theorico if theorico is not None else theorico_cell.text()),
                     "peso": float(conteo_cell.data(Qt.ItemDataRole.UserRole) or 0.0),
                 }
             )
@@ -2809,7 +2845,7 @@ class InventariosTab(QWidget):
             QMessageBox.warning(self, "Inventarios", result.message)
             return
 
-        loaded = 0
+        loaded: list[QTableWidgetItem] = []
         self.table.blockSignals(True)
         for i in range(self.table.rowCount()):
             key_item = self.table.item(i, 0)
@@ -2817,14 +2853,13 @@ class InventariosTab(QWidget):
             key = (str(art_id or "").strip(), str(lote or "").strip())
             if key not in result.mapping:
                 continue
-            self.table.item(i, 5).setText(str(result.mapping[key]))
-            loaded += 1
-        self.table.blockSignals(False)
-        for i in range(self.table.rowCount()):
             cell = self.table.item(i, 5)
-            if cell and str(cell.text() or "").strip():
-                self._on_item_changed(cell)
-        QMessageBox.information(self, "Inventarios", f"Conteos cargados: {loaded}")
+            cell.setText(str(result.mapping[key]))
+            loaded.append(cell)
+        self.table.blockSignals(False)
+        for cell in loaded:
+            self._on_item_changed(cell)
+        QMessageBox.information(self, "Inventarios", f"Conteos cargados: {len(loaded)}")
 
 
 class AnnualMonthlyOrdersTab(QWidget):

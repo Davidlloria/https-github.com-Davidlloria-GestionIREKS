@@ -256,6 +256,14 @@ def test_dashboard_page_starts_in_agenda_mode() -> None:
     assert not page.full_agenda_btn.icon().isNull()
     sidebar = page.findChild(QWidget, 'dashboardSidebar')
     assert sidebar.width() == 184
+    queries = next(button for button in sidebar.findChildren(QPushButton) if button.text() == 'Consultas')
+    queries.click()
+    chat = page._database_query_chat
+    assert chat.isVisible()
+    chat.close()
+    queries.click()
+    assert page._database_query_chat is chat
+    chat.close()
     assert page.local_ai_status_pill.objectName() == 'dashboardLocalAiStatusPill'
     assert sidebar.layout().itemAt(sidebar.layout().count() - 1).widget() is page.local_ai_status_pill
     assert page.local_ai_status_pill.property('state') == 'disabled'

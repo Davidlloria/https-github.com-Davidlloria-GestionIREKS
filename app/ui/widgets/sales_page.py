@@ -3131,7 +3131,11 @@ class SalesPage(QWidget):
             hover_background="#D7F09D",
             pressed_background="#B9DE72",
         )
-        self.sales_excel_btn_clientes.clicked.connect(self._export_sales_excel)
+        excel_menu = QMenu(self.sales_excel_btn_clientes)
+        excel_menu.addAction("Exportar listado en pantalla", self._export_clientes_listing_excel)
+        excel_menu.addAction("Exportar con filtros…", self._export_sales_excel)
+        self.sales_excel_btn_clientes.setMenu(excel_menu)
+        self.sales_excel_btn_clientes.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         self.sales_tools_btn_clientes = make_clientes_action_button(
             text="Tools",
@@ -3730,6 +3734,59 @@ class SalesPage(QWidget):
         self.sales_table_clientes.horizontalScrollBar().valueChanged.connect(self.totals_table_clientes.horizontalScrollBar().setValue)
         self._apply_column_widths_igsa()
         self._apply_column_widths_clientes()
+
+    def _export_clientes_listing_excel(self) -> None:
+        table = self.sales_table_clientes
+        if not table.rowCount():
+            QMessageBox.warning(self, "Ventas", "No hay datos en el listado para exportar a Excel.")
+            return
+
+        year = self._current_year_clientes()
+        title = f"Ventas clientes {year} - Listado en pantalla"
+        headers = [table.horizontalHeaderItem(col).text() for col in range(table.columnCount())]
+        for first_column, period in ((2, year - 1), (5, year)):
+            for col in range(first_column, first_column + 3):
+                headers[col] = f"{headers[col]} {period}"
+
+        def cell_value(item: QTableWidgetItem | None, col: int) -> str | float | None:
+            if item is None or not item.text():
+                return None
+            if isinstance(item, NumericTableWidgetItem):
+                return item.value / 100.0 if col in (9, 11) else item.value
+            return item.text()
+
+        rows = [
+            [cell_value(table.item(row, col), col) for col in range(table.columnCount())]
+            for row in range(table.rowCount())
+        ]
+        rows.append(["TOTAL", None] + [
+            cell_value(self.totals_table_clientes.item(0, col), col) for col in range(2, table.columnCount())
+        ])
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar listado de ventas clientes a Excel",
+            str(self._report_export_service.default_path(title, "xlsx", folder="sales")),
+            "Excel (*.xlsx)",
+            options=QFileDialog.Option.DontUseNativeDialog,
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path = f"{path}.xlsx"
+
+        number, euros, percent = '#,##0.00', '#,##0.00 "€"', '0.00%'
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+        try:
+            out = self._report_export_service.export_excel(
+                path, title, headers, rows, sheet_title="Ventas clientes",
+                column_formats=("@", "@", number, number, euros, number, number, euros, number, percent, euros, percent),
+            )
+        except Exception as exc:  # pragma: no cover - GUI safeguard
+            QMessageBox.critical(self, "Ventas", f"No se pudo exportar a Excel:\n{exc}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, "Ventas", f"Excel exportado:\n{out}")
 
     def _export_sales_excel(self) -> None:
         state = self._sales_export_state()
@@ -5865,7 +5922,7 @@ class SalesPage(QWidget):
         self.totals_table_clientes.viewport().clearFocus()
 
         for col, (value_text, numeric_value) in values.items():
-            item = QTableWidgetItem(value_text)
+            item = NumericTableWidgetItem(value_text, numeric_value)
             item.setBackground(QColor("#FFFFFF"))
             metric = float(numeric_value or 0.0)
             item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)

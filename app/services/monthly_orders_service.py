@@ -6,6 +6,8 @@ from sqlmodel import Session, select
 
 from app.core.database import engine
 from app.models import AlmacenMovimiento, IngredienteIreks, Pedido, PedidoItem, PedidoFaltanteMovimiento
+from app.services.warehouse_receipt_reversal_service import has_receipt_reversal
+from app.services.warehouse_scope import warehouse_filter_ids
 
 
 @dataclass
@@ -319,13 +321,13 @@ class MonthlyOrdersService:
         date_to: date | None = None,
     ) -> list[AlmacenMovimiento]:
         stmt = select(AlmacenMovimiento).where((AlmacenMovimiento.cantidad > 0) |
-            AlmacenMovimiento.id.in_(select(PedidoFaltanteMovimiento.movimiento_id)))
+            AlmacenMovimiento.id.in_(select(PedidoFaltanteMovimiento.movimiento_id)), ~has_receipt_reversal())
         target_articulo_id = str(articulo_id or "").strip()
         target_almacen_id = str(almacen_id or "").strip()
         if target_articulo_id:
             stmt = stmt.where(AlmacenMovimiento.articulo_id == target_articulo_id)
         if target_almacen_id:
-            stmt = stmt.where(AlmacenMovimiento.almacen_id == target_almacen_id)
+            stmt = stmt.where(AlmacenMovimiento.almacen_id.in_(warehouse_filter_ids(session, target_almacen_id)))
         if date_from is not None:
             stmt = stmt.where(AlmacenMovimiento.fecha_pedido >= date_from)
         if date_to is not None:
@@ -353,7 +355,7 @@ class MonthlyOrdersService:
         if target_articulo_id:
             stmt = stmt.where(PedidoItem.articulo_id == target_articulo_id)
         if target_almacen_id:
-            stmt = stmt.where(Pedido.almacen_id == target_almacen_id)
+            stmt = stmt.where(Pedido.almacen_id.in_(warehouse_filter_ids(session, target_almacen_id)))
         stmt = stmt.order_by(
             PedidoItem.pedido_item_fecha.desc(), PedidoItem.pedido_id.desc()
         )

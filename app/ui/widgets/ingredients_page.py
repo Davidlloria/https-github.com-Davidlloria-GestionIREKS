@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from app.core.units import weight_in_kg
 from app.models import AlmacenMovimiento, Distribuidor, Envase, Fabricante, Familia, IngredienteIreks, IngredienteStd, Pedido, PedidoItem, Proveedor, ReferenciaDistribuidor, Subfamilia, TarifaPrecioIreks
 from app.services.ingredient_fatsecret_nutrition_flow_service import IngredientFatSecretNutritionFlowService
 from app.services.ingredient_fdc_nutrition_flow_service import IngredientFdcNutritionFlowService
@@ -85,6 +86,7 @@ from app.services.whatsapp_share_service import WhatsAppShareService
 from app.ui.widgets.action_ribbon import create_standard_ribbon_button, create_standard_top_ribbon
 from app.ui.widgets.entity_page import EntityPage
 from app.ui.widgets.ingredient_distributors_tab import IngredientDistributorsTab
+from app.ui.widgets.ingredient_web_prices_dialog import IngredientWebPricesDialog
 from app.ui.widgets.whatsapp_share_dialog import WhatsAppShareDialog
 from app.viewmodels import IngredientIreksViewModel, IngredientStdViewModel
 
@@ -4775,8 +4777,6 @@ class IngredientStdArticleDialog(QDialog):
         self.pvp_format_input.textChanged.connect(self._recalculate_unit_price)
         self.format_qty_input.textChanged.connect(self._recalculate_unit_price)
         self.format_unit_combo.currentIndexChanged.connect(self._recalculate_unit_price)
-        self.format_unit_combo.currentIndexChanged.connect(lambda *_: self._load_price_history())
-        self.format_unit_combo.currentTextChanged.connect(lambda *_: self._load_price_history())
 
         main_panel_layout.addWidget(form_canvas)
         layout.addWidget(main_panel)
@@ -4798,7 +4798,7 @@ class IngredientStdArticleDialog(QDialog):
         right_box.setSpacing(4)
         right_box.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.price_history_table = QTableWidget(0, 2)
-        self.price_history_table.setHorizontalHeaderLabels(["Fecha", "PVP"])
+        self.price_history_table.setHorizontalHeaderLabels(["Fecha", "PVP formato"])
         self.price_history_table.verticalHeader().setVisible(False)
         self.price_history_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.price_history_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -4825,6 +4825,13 @@ class IngredientStdArticleDialog(QDialog):
         history_actions.addWidget(self.add_price_btn)
         history_actions.addWidget(self.delete_price_btn)
         left_box.addLayout(history_actions)
+
+        if self.articulo_id:
+            search_price_btn = QPushButton("Buscar precios en Internet")
+            search_price_btn.setProperty("btnRole", "secondary")
+            search_price_btn.setToolTip("Consulta ofertas orientativas en la ficha")
+            search_price_btn.clicked.connect(self._search_web_prices)
+            left_box.addWidget(search_price_btn)
 
         portion_header = QHBoxLayout()
         portion_header.setContentsMargins(0, 0, 0, 0)
@@ -4969,11 +4976,38 @@ class IngredientStdArticleDialog(QDialog):
             precio_txt = self._float_text(getattr(row, "costo_neto", 0.0))
             fecha_item = QTableWidgetItem(fecha_txt)
             fecha_item.setData(Qt.ItemDataRole.UserRole, int(getattr(row, "id", 0) or 0))
-            unidad = (self.format_unit_combo.currentText() or "").strip() or "ud"
-            precio_item = QTableWidgetItem(f"{precio_txt} €/ {unidad}" if precio_txt else "")
+            precio_item = QTableWidgetItem(f"{precio_txt} €" if precio_txt else "")
             precio_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.price_history_table.setItem(i, 0, fecha_item)
             self.price_history_table.setItem(i, 1, precio_item)
+
+    def _search_web_prices(self) -> None:
+        product = " ".join(self.name_input.text().split())
+        if not product:
+            QMessageBox.information(self, "Buscar precios", "Introduce el nombre del artículo para buscar precios.")
+            return
+        quantity = self.format_qty_input.text().strip()
+        unit = self.format_unit_combo.currentText().strip()
+        product_format = " ".join(part for part in (self.format_combo.currentText().strip(), quantity, unit) if part)
+        weight = weight_in_kg(self._to_float(quantity), unit)
+        dialog = IngredientWebPricesDialog(product, product_format, weight, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        price = dialog.selected_price
+        dialog.deleteLater()
+        if not accepted or price is None:
+            return
+        amount = self._float_text(price).replace(".", ",")
+        day = self.price_date_input.date().toPython()
+        answer = QMessageBox.question(
+            self, "Registrar precio orientativo",
+            f"¿Registrar {amount} € para el formato de la ficha con fecha {day:%d/%m/%Y}?\n"
+            "Si ya hay un precio para esa fecha, se reemplazará.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._save_price_to_history(price)
+            self.pvp_format_input.setText(self._float_text(price))
 
     def _load_nutrition_values(self) -> None:
         if not self.articulo_id:
@@ -5319,6 +5353,9 @@ class IngredientStdArticleDialog(QDialog):
         if precio <= 0:
             QMessageBox.information(self, "Precios", "Introduce un PVP formato mayor que 0.")
             return
+        self._save_price_to_history(precio)
+
+    def _save_price_to_history(self, precio: float) -> None:
         q_fecha = self.price_date_input.date()
         fecha: date = date(q_fecha.year(), q_fecha.month(), q_fecha.day())
         self.std_service.upsert_price(self.articulo_id, precio, fecha)
@@ -5359,14 +5396,15 @@ class IngredientStdArticleDialog(QDialog):
 
 
 class IngredientsStdArticlesTab(_BaseIngredientsPage):
+    SEARCH_TEXT_ROLE = Qt.ItemDataRole.UserRole + 1
+
     def __init__(self) -> None:
         self._loading_active_checks = False
         self.active_filter: QComboBox | None = None
         self.std_service = IngredientStdService(IngredientStdViewModel())
         self._sort_col = 1
         self._sort_order = Qt.SortOrder.AscendingOrder
-        self._cache_rows: list[Any] | None = None
-        self._cache_active_filter = "all"
+        self._cache_active_filter: str | None = None
         self._typing_timer = QTimer()
         self._typing_timer.setSingleShot(True)
         self._typing_timer.setInterval(120)
@@ -5442,10 +5480,11 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
         return str(self.active_filter.currentData() or "all")
 
     def _invalidate_cache(self) -> None:
-        self._cache_rows = None
+        self._cache_active_filter = None
 
-    def _term_matches(self, row: Any, term: str) -> bool:
-        haystack = " ".join(
+    @staticmethod
+    def _search_text(row: Any) -> str:
+        return " ".join(
             [
                 str(row.articulo_referencia_distribuidor or ""),
                 str(row.articulo_descripcion or ""),
@@ -5459,23 +5498,36 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
                 str(row.formato_unidad or ""),
             ]
         ).lower()
-        return term in haystack
 
     def reload(self) -> None:
-        term = self.search_input.text().strip().lower()
         active_filter = self._active_filter_value()
-
-        # Pull from DB only when cache is empty or the active scope changed.
-        if self._cache_rows is None or self._cache_active_filter != active_filter:
-            self._cache_rows = self.list_fn("", "", "")
+        if self._cache_active_filter != active_filter:
+            self.rows = self.list_fn("", "", "")
+            self._render_table()
             self._cache_active_filter = active_filter
+        self._apply_search_filter()
 
-        if term:
-            self.rows = [row for row in self._cache_rows if self._term_matches(row, term)]
-        else:
-            self.rows = list(self._cache_rows)
+    def _apply_search_filter(self) -> None:
+        term = self.search_input.text().strip().lower()
+        table = self.table
+        table.setUpdatesEnabled(False)
+        try:
+            for row in range(table.rowCount()):
+                reference = table.item(row, 1)
+                hidden = bool(term) and term not in reference.data(self.SEARCH_TEXT_ROLE)
+                if table.isRowHidden(row) != hidden:
+                    table.setRowHidden(row, hidden)
+            selected = table.selectionModel().selectedRows()
+            if selected and table.isRowHidden(selected[0].row()):
+                table.clearSelection()
+        finally:
+            table.setUpdatesEnabled(True)
 
-        self._render_table()
+    def _selected_row(self) -> Any | None:
+        selected = self.table.selectionModel().selectedRows()
+        if not selected or self.table.isRowHidden(selected[0].row()):
+            return None
+        return self.table.item(selected[0].row(), 1).data(Qt.ItemDataRole.UserRole)
 
     def _render_table(self) -> None:
         self.table.setUpdatesEnabled(False)
@@ -5531,7 +5583,8 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
             self.table.setCellWidget(row_idx, 0, active_box)
 
             ref_item = QTableWidgetItem(str(getattr(item, "articulo_referencia_distribuidor", "") or ""))
-            ref_item.setData(Qt.ItemDataRole.UserRole, getattr(item, self.id_attr, None))
+            ref_item.setData(Qt.ItemDataRole.UserRole, item)
+            ref_item.setData(self.SEARCH_TEXT_ROLE, self._search_text(item))
             self.table.setItem(row_idx, 1, ref_item)
             self.table.setItem(row_idx, 2, QTableWidgetItem(str(getattr(item, "articulo_descripcion", "") or "")))
             self.table.setItem(row_idx, 3, QTableWidgetItem(str(getattr(item, "distribuidor_nombre", "") or "")))
@@ -5637,6 +5690,7 @@ class IngredientsStdArticlesTab(_BaseIngredientsPage):
             self._sort_order = Qt.SortOrder.AscendingOrder
         self.table.sortItems(self._sort_col, self._sort_order)
         self.table.horizontalHeader().setSortIndicator(self._sort_col, self._sort_order)
+        self._apply_search_filter()
 
 
 class IngredientsStdPage(QWidget):

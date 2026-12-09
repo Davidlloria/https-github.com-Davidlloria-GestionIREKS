@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { CustomersPage } from './CustomersPage'
+import { createCustomer, deleteCustomer, generateCustomerListing, getCustomerDetail, listCustomers } from '../api/customers'
 
 const catalogs = {
   provincias: [{ id: 'P1', label: 'Provincia 1', parent_id: '', code: 'PR1' }],
@@ -94,6 +95,60 @@ vi.mock('../api/contacts', () => ({
 }))
 
 describe('CustomersPage CRUD', () => {
+  it('separates distributors across pages and keeps counter-sale customers accessible without writing data', async () => {
+    const savedStore = customerStore
+    const distributor = { ...baseCustomer, cliente_id: 'IGSA', cliente_codigo: 690, cliente_nombre_comercial: 'IGSA', cliente_tipo: '  DISTRIBUIDOR  ' }
+    const counterNames = ['Contado CADELSA / IGSA', 'Contado IGSA TNF', 'Contado IGSA LPA']
+    customerStore = [distributor, ...Array.from({ length: 24 }, (_, i) => ({
+      ...baseCustomer, cliente_id: `NORMAL-${i}`, cliente_codigo: i + 1,
+      cliente_nombre_comercial: `Cliente normal ${i}`, cliente_tipo: 'directo',
+    })), ...counterNames.map((name, i) => ({
+      ...baseCustomer, cliente_id: `CONTADO-${i}`, cliente_codigo: 500 + i,
+      cliente_nombre_comercial: name, cliente_tipo: 'indirecto',
+    }))]
+    vi.mocked(listCustomers)
+      .mockResolvedValueOnce({ ...buildListResponse(), items: customerStore.slice(0, 25) })
+      .mockResolvedValueOnce({ ...buildListResponse(), items: customerStore.slice(25), offset: 25 })
+    const writesBefore = [vi.mocked(createCustomer).mock.calls.length, mocks.updateCustomerMock.mock.calls.length, vi.mocked(deleteCustomer).mock.calls.length]
+    const { unmount } = render(<CustomersPage />)
+    try {
+      expect(await screen.findByText('Contado IGSA LPA')).toBeInTheDocument()
+      expect(listCustomers).toHaveBeenCalledWith('', 25, 25)
+      counterNames.forEach((name) => expect(screen.getByText(name)).toBeInTheDocument())
+      expect(screen.queryByText('IGSA', { exact: true })).not.toBeInTheDocument()
+      expect(screen.getByText('27 visibles')).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'distributors' } })
+      expect(await screen.findByText('IGSA', { exact: true })).toBeInTheDocument()
+      expect(await screen.findByDisplayValue('IGSA')).toBeInTheDocument()
+      expect(getCustomerDetail).toHaveBeenCalledWith('IGSA')
+      expect(screen.getByText(/Histórico de ventas: abre Ventas/)).toBeInTheDocument()
+      counterNames.forEach((name) => expect(screen.queryByText(name)).not.toBeInTheDocument())
+      expect(screen.getByText('1 visibles')).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'customers' } })
+      expect(await screen.findByText('Contado IGSA TNF')).toBeInTheDocument()
+      expect(await screen.findByDisplayValue('Cliente normal 0')).toBeInTheDocument()
+      vi.mocked(generateCustomerListing).mockResolvedValueOnce({
+        status: 'ready', message: '', title: 'Distribuidores', headers: ['Cod.', 'Nombre comercial'],
+        rows: [['690', 'IGSA']], source: 'ChatGPT', used_ai: true,
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Listados' }))
+      const dialog = within(await screen.findByRole('dialog', { name: 'Listados asistidos' }))
+      fireEvent.change(dialog.getByLabelText('Solicitud'), { target: { value: 'Distribuidores' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Generar listado' }))
+      await waitFor(() => expect(dialog.getByRole('button', { name: 'Pasar al listado' })).toBeEnabled())
+      fireEvent.click(dialog.getByRole('button', { name: 'Pasar al listado' }))
+      expect(await screen.findByText('No hay clientes para los filtros actuales.')).toBeInTheDocument()
+      expect(screen.queryByText('IGSA', { exact: true })).not.toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'distributors' } })
+      expect(await screen.findByText('IGSA', { exact: true })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Nuevo' })).toBeDisabled()
+      expect([vi.mocked(createCustomer).mock.calls.length, mocks.updateCustomerMock.mock.calls.length, vi.mocked(deleteCustomer).mock.calls.length]).toEqual(writesBefore)
+    } finally {
+      unmount()
+      customerStore = savedStore
+    }
+  })
+
   it('creates, updates and deletes customers from the page', async () => {
     render(<CustomersPage />)
 

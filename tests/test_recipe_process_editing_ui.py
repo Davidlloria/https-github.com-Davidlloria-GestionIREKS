@@ -3,7 +3,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 import json
 from pathlib import Path
 import pytest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QWidget
+from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QWidget
+from app.repositories.recipe_repository import CustomerRecipePrice
 from app.ui.widgets.recipes_page import RecipesPage
 from app.models import RecetaLinea
 from app.viewmodels import IngredientChoice
@@ -53,7 +55,7 @@ def test_escandallo_price_survives_refresh_and_save(page, monkeypatch, source_ro
         RecetaLinea(receta_id=0, orden=1, nombre_mostrado="Harina de trigo Media Fuerza", es_harina=True, cantidad_base_g=1000),
         RecetaLinea(receta_id=0, orden=2, nombre_mostrado="Otra harina", es_harina=True, cantidad_base_g=500),
     ])
-    page.escandallo_process_combo.setCurrentText("Masa final")
+    page.active_process_combo.setCurrentText("Masa final")
     saves = []
     monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
     page.escandallo_table.item(source_row, page.ESC_COL_EUR_KG).setText("1,25")
@@ -74,6 +76,211 @@ def test_escandallo_price_survives_refresh_and_save(page, monkeypatch, source_ro
         assert page.escandallo_table.item(source_row, page.ESC_COL_EUR_KG).text() == "1,25 €"
     finally:
         engine.dispose()
+
+
+def test_main_process_selector_updates_escandallo_rows_and_totals(page, monkeypatch):
+    monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    page._render_lines([
+        RecetaLinea(receta_id=0, nombre_mostrado="Harina", cantidad_base_g=1000, precio_kg_snapshot=2),
+        RecetaLinea(receta_id=0, nombre_mostrado="Pasas", proceso_nombre="Frutas", cantidad_base_g=500,
+                    precio_kg_snapshot=4.5),
+    ])
+    page.editor_tabs.setCurrentIndex(1)
+    page.show()
+    assert page.active_process_combo.isVisible() and page.active_process_combo.isEnabled()
+    assert not hasattr(page, "escandallo_process_combo")
+
+    def visible_cost():
+        return (
+            page.escandallo_table.item(0, page.ESC_COL_INGREDIENTE).text(),
+            page.escandallo_totals_table.item(0, page.ESC_COL_EUR_LINEA + page.ESC_TOTALS_OFFSET).text(),
+        )
+
+    assert visible_cost() == ("Pasas", "2,25 €")
+    page.active_process_combo.setCurrentText("Masa final")
+    assert visible_cost() == ("Harina", "2,00 €")
+
+
+def test_escandallo_piece_weights_support_auto_and_saved_manual_baking_loss(page, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.models import Receta
+
+    monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    monkeypatch.setattr(page, "_flush_autosave", lambda: None)
+    combo = page.total_panel_merma_combo
+    flour = RecetaLinea(receta_id=1, nombre_mostrado="Harina", es_harina=True, cantidad_base_g=1000)
+    water = RecetaLinea(receta_id=1, nombre_mostrado="Agua", es_liquido=True, cantidad_base_g=600)
+    saves = []
+    monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
+
+    def choose(value):
+        index = combo.findData(value)
+        assert index >= 0
+        combo.setCurrentIndex(index)
+        combo.activated.emit(index)
+
+    def enter_weight(grams):
+        page.total_panel_peso_pieza_input.setText(str(grams))
+        page.total_panel_peso_pieza_input.editingFinished.emit()
+
+    page.editor_tabs.setCurrentIndex(1)
+    page.show()
+    page.peso_spin.setValue(500)
+    page._render_lines([flour])
+    assert page.total_panel_peso_terminado_lbl.text() == "—"
+
+    page._render_lines([flour, water])
+    assert combo.currentText() == "Auto · 14 %"
+    assert page.total_panel_peso_pieza_input.parentWidget() is page.total_panel_peso_terminado_lbl.parentWidget()
+    assert page.total_panel_peso_pieza_input.text() == "500,00"
+    assert page.total_panel_peso_terminado_lbl.text() == "430,00 g"
+    enter_weight(100)
+    assert combo.currentText() == "Auto · 19 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "81,00 g"
+    assert page._build_recipe_payload().merma_pct == 19
+    enter_weight(500)
+    payload = page._build_recipe_payload()
+    assert payload.merma_pct == 14 and payload.escandallo_data[page.BAKING_LOSS_MODE_KEY] == "auto"
+
+    saved_auto = Receta(id=2, nombre="Pan en automático", peso_pieza_g=500, merma_pct=payload.merma_pct,
+                       escandallo_detalle_json=json.dumps(payload.escandallo_data))
+    monkeypatch.setattr(page.recipe_service, "get_recipe",
+                        lambda *args, **kwargs: SimpleNamespace(receta=saved_auto, lineas=[flour, water]))
+    page._load_recipe(2)
+    assert combo.currentText() == "Auto · 14 %"
+
+    choose(20.0)
+    water.cantidad_base_g = 700
+    page._render_lines([flour, water])
+    assert combo.currentText() == "20 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "400,00 g"
+    enter_weight(100)
+    assert combo.currentText() == "20 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "80,00 g"
+    enter_weight(500)
+    assert page._build_recipe_payload().merma_pct == 20
+    assert saves
+
+    choose("auto")
+    assert combo.currentText() == "Auto · 16 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "420,00 g"
+    choose(0.0)
+    payload = page._build_recipe_payload()
+    assert payload.merma_pct == 0 and payload.escandallo_data[page.BAKING_LOSS_MODE_KEY] == "manual"
+
+    saved = Receta(id=1, nombre="Pan", peso_pieza_g=500, merma_pct=payload.merma_pct,
+                   escandallo_detalle_json=json.dumps(payload.escandallo_data))
+    monkeypatch.setattr(page.recipe_service, "get_recipe", lambda *args, **kwargs: SimpleNamespace(receta=saved, lineas=[flour, water]))
+    page._load_recipe(1)
+    assert combo.currentText() == "0 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "500,00 g"
+
+    saved.merma_pct = 17.5
+    saved.escandallo_detalle_json = ""
+    page._load_recipe(1)
+    assert combo.currentText() == "17,50 %"
+    assert page.total_panel_peso_terminado_lbl.text() == "412,50 g"
+
+    monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (12.25, True))
+    choose("custom")
+    assert combo.currentText() == "12,25 %"
+    assert page._build_recipe_payload().merma_pct == 12.25
+
+
+@pytest.mark.parametrize("recipe_tab", [0, 1], ids=["ireks", "clientes"])
+@pytest.mark.parametrize("origin, ingredient_id", [("ireks", 42), ("std", 0)])
+def test_escandallo_price_menu_applies_only_the_clicked_ingredient(page, monkeypatch, recipe_tab, origin, ingredient_id):
+    from datetime import date
+
+    from app.services.recipe_service import CatalogIngredientPrice
+    from app.ui.widgets import recipes_page
+
+    monkeypatch.setattr(page.recipe_service, "std_prices_by_code", lambda: {})
+    calculate = page.recipe_service.calculate
+    monkeypatch.setattr(
+        page.recipe_service, "calculate",
+        lambda recipe, lines, **kwargs: calculate(recipe, lines),
+    )
+    page.recipe_tabs.blockSignals(True)
+    page.recipe_tabs.setCurrentIndex(recipe_tab)
+    page.recipe_tabs.blockSignals(False)
+    code = "P42" if origin == "ireks" else ""
+    page._render_lines([
+        RecetaLinea(receta_id=0, nombre_mostrado="Otro proceso", cantidad_base_g=100, precio_kg_snapshot=1),
+        RecetaLinea(receta_id=0, nombre_mostrado="Mezcla", proceso_nombre="Frutas", cantidad_base_g=1000,
+                    tipo_origen=origin, ingrediente_id=ingredient_id, codigo_ingrediente=code),
+        RecetaLinea(receta_id=0, nombre_mostrado="Sal", proceso_nombre="Frutas", cantidad_base_g=100),
+    ])
+    page.editor_tabs.setCurrentIndex(1)
+    page.show()
+    QApplication.processEvents()
+    searches, saves = [], []
+    prices = [CustomerRecipePrice(2.345, "Panadería Norte", "Pan de frutas")]
+    catalog_prices = []
+
+    def lookup(origin, ingredient_id, code, name):
+        searches.append((origin, ingredient_id, code, name))
+        return prices
+
+    monkeypatch.setattr(page.recipe_service, "list_customer_ingredient_prices", lookup)
+    monkeypatch.setattr(page.recipe_service, "list_catalog_ingredient_prices", lambda code, name: catalog_prices)
+    monkeypatch.setattr(page, "_schedule_autosave", lambda: saves.append(True))
+
+    options = []
+
+    class TestMenu(QMenu):
+        def exec(self, _position):
+            action, = self.actions()
+            options.append((action.text(), action.isEnabled()))
+            return action if action.isEnabled() else None
+
+    monkeypatch.setattr(recipes_page, "QMenu", TestMenu)
+    table = page.escandallo_table
+
+    def right_click(row, column):
+        viewport = table.viewport()
+        position = table.visualItemRect(table.item(row, column)).center()
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, position, viewport.mapToGlobal(position))
+        QApplication.sendEvent(viewport, event)
+
+    right_click(0, page.ESC_COL_INGREDIENTE)
+    assert not options
+    right_click(0, page.ESC_COL_EUR_KG)
+    assert searches == [(origin, ingredient_id, code, "Mezcla")]
+    assert options == [("2,345 €/kg · Panadería Norte · Pan de frutas", True)]
+    assert [row.precio_kg_snapshot for row in page._build_lines()] == [1, 2.345, 0]
+    assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "2,35 €"
+    assert saves
+
+    saves.clear()
+    prices.clear()
+    right_click(0, page.ESC_COL_EUR_KG)
+    assert options[-1] == ("Sin precios anteriores", False)
+    assert not saves
+    assert page._line_from_row(1).precio_kg_snapshot == 2.345
+
+    if origin == "std":
+        catalog_prices.append(CatalogIngredientPrice(3.2, date(2026, 11, 24), 1.6, "500 g"))
+        right_click(0, page.ESC_COL_EUR_KG)
+        assert options[-1] == ("3,20 €/kg · Ficha de materia prima · 24/11/2026", True)
+        assert [row.precio_kg_snapshot for row in page._build_lines()] == [1, 3.2, 0]
+        assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "3,20 €"
+        assert saves
+
+        saves.clear()
+        catalog_prices[:] = [CatalogIngredientPrice(None, date(2026, 11, 24), 9, "2 l")]
+        monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (0.0, False))
+        right_click(0, page.ESC_COL_EUR_KG)
+        assert options[-1] == ("9,00 € por formato · indicar peso · Ficha de materia prima · 24/11/2026", True)
+        assert page._line_from_row(1).precio_kg_snapshot == 3.2
+        assert not saves
+
+        monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (1.8, True))
+        right_click(0, page.ESC_COL_EUR_KG)
+        assert page._line_from_row(1).precio_kg_snapshot == 5
+        assert table.item(0, page.ESC_COL_EUR_LINEA).text() == "5,00 €"
+        assert saves
 
 
 def test_empty_process_survives_build_and_ingredient_insertion(page):

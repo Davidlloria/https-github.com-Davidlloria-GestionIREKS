@@ -346,6 +346,9 @@ class OrderService:
                 movimientos = list(
                     session.exec(select(AlmacenMovimiento).where(AlmacenMovimiento.albaran_item_id.in_(albaran_item_ids)))
                 )
+                from app.services.warehouse_receipt_reversal_service import REVERSAL_PREFIX
+                if any(m.pedido_albaran_numero.startswith(REVERSAL_PREFIX) for m in movimientos):
+                    raise ValueError("El pedido contiene una reversión auditada y debe conservarse.")
                 for mov in movimientos:
                     session.delete(mov)
 

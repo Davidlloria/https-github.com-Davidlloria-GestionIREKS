@@ -19,6 +19,7 @@ def test_minimal_recipe_pdf_includes_recipe_and_optional_escandallo(tmp_path) ->
         nombre="Pan mínimo",
         codigo_receta="PAN-1",
         peso_pieza_g=250,
+        merma_pct=14,
         proceso="Amasar durante 10 minutos.\nFermentar 30 minutos.",
         escandallo_detalle_json=json.dumps({"costes_fijos": "1,20"}),
     )
@@ -69,7 +70,12 @@ def test_minimal_recipe_pdf_includes_recipe_and_optional_escandallo(tmp_path) ->
     assert "ESCANDALLO" in text
     assert "Harina" in text
     assert "TOTAL MASA" in text
-    assert "PESO POR PIEZA" in text
+    assert "PESO EN MASA" in text
+    assert "250,00 g" in text
+    assert "MERMA" in text
+    assert "14,00 %" in text
+    assert "PESO HORNEADO" in text
+    assert "215,00 g" in text
     assert "TOTAL PIEZAS" in text
     assert "COSTE UNITARIO" in text
     assert "TOTAL" in text
@@ -77,8 +83,8 @@ def test_minimal_recipe_pdf_includes_recipe_and_optional_escandallo(tmp_path) ->
     assert "INFORMACIÓN NUTRICIONAL" in text
 
 
-def test_minimal_recipe_pdf_can_hide_baker_percentage(tmp_path) -> None:
-    recipe = Receta(cliente_id="cliente-1", nombre="Pan", codigo_receta="PAN-1")
+def test_minimal_recipe_pdf_shows_baked_weight_without_costing_or_baker_percentage(tmp_path) -> None:
+    recipe = Receta(cliente_id="cliente-1", nombre="Pan", codigo_receta="PAN-1", peso_pieza_g=100, merma_pct=19)
     lines = [
         RecetaLinea(
             receta_id=1,
@@ -103,6 +109,21 @@ def test_minimal_recipe_pdf_can_hide_baker_percentage(tmp_path) -> None:
     text = "\n".join(page.extract_text() or "" for page in PdfReader(str(output_path)).pages)
     assert "CANTIDAD" in text
     assert "100,00 %" not in text
+    assert "ESCANDALLO" not in text
+    assert "19,00 %" in text
+    assert "81,00 g" in text
+
+
+def test_minimal_recipe_pdf_leaves_unknown_automatic_baking_loss_blank(tmp_path) -> None:
+    recipe = Receta(nombre="Pan", codigo_receta="PAN-1", peso_pieza_g=500, merma_pct=0,
+                    escandallo_detalle_json=json.dumps({"merma_horneado_modo": "auto"}))
+    output_path = tmp_path / "minimo-sin-merma.pdf"
+    PdfService()._export_minimal_recipe_to_pdf(recipe, None, [], output_path, include_escandallo=False)
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(str(output_path)).pages)
+    text = "\n".join(line.strip() for line in text.splitlines())
+    assert "500,00 g" in text
+    assert "MERMA\n-" in text
+    assert "PESO HORNEADO\n-" in text
 
 
 def test_minimal_escandallo_uses_only_final_process_and_calculates_pieces(tmp_path) -> None:

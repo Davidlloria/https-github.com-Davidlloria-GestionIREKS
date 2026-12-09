@@ -53,7 +53,7 @@ class WarehouseHistoryFlowService:
         self.inventory_service = inventory_service or WarehouseInventoryService()
 
     def load_history(self, almacen_id: str) -> WarehouseHistoryFlowResult:
-        rows = self.inventory_service.history(str(almacen_id or "").strip())
+        rows = self.inventory_service.history(str(almacen_id or "").strip(), match_warehouse_aliases=True)
         history_rows = self._build_history_rows(rows)
         if not history_rows:
             return WarehouseHistoryFlowResult(status="empty", message="No hay historial para el almacen actual.")
@@ -87,6 +87,7 @@ class WarehouseHistoryFlowService:
         payload = self.inventory_service.export_payload(
             almacen_id=str(almacen_id or "").strip(),
             selected_id=str(selected_id or "").strip(),
+            match_warehouse_aliases=True,
         )
         return WarehouseHistoryExportPayload(
             headers=list(payload.headers),

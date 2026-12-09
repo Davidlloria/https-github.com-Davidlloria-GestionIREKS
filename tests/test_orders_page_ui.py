@@ -669,6 +669,7 @@ def test_albaran_import_opens_pending_receipt_confirmation(monkeypatch):
     monkeypatch.setattr(page.orders_documents_import_ui_service, "run_import_document_flow", lambda *args, **kwargs:
                         SimpleNamespace(ok=True, title="Albaran", message="Imported"))
     monkeypatch.setattr(page.receipt_assignment_service, "pending_count", lambda **kwargs: 1)
+    monkeypatch.setattr(page.receipt_assignment_service, "summary", lambda pedido_id: "Pendiente")
     opened = []
     monkeypatch.setattr(page, "_review_receipts", lambda pedido_id: opened.append(pedido_id))
     monkeypatch.setattr(orders_page_module.QMessageBox, "information", lambda *args: None)
@@ -818,3 +819,64 @@ def test_receipt_integer_editors_fit_styled_rows_and_arrow_clicks_work():
             dialog.deleteLater()
         app.setStyleSheet(previous_style)
         QApplication.processEvents()
+
+def test_delivery_list_shows_status_and_enables_only_pending_selection(monkeypatch):
+    from datetime import date
+    from app.models import Albaran, AlbaranItem
+
+    _application()
+    monkeypatch.setattr(OrdersPage, "reload", lambda self: None)
+    page = OrdersPage()
+    monkeypatch.setattr(page, "_reload_albaran_items_table", lambda *args: None)
+    deliveries = [Albaran(albaran_id=key, albaran_numero=key) for key in ("pending", "legacy", "received")]
+    lines = [
+        AlbaranItem(albaran_id="pending", recepcion_fisica_pendiente=True),
+        AlbaranItem(albaran_id="legacy"),
+        AlbaranItem(albaran_id="received", articulo_cantidad=10, cantidad_recibida_confirmada=8,
+                    fecha_recepcion_fisica=date(2026, 11, 25)),
+    ]
+    monkeypatch.setattr(page.order_query_service, "list_albaranes", lambda *_: deliveries)
+    monkeypatch.setattr(page.order_query_service, "list_albaran_items", lambda *_: ([(line, None) for line in lines], set()))
+    page._load_albaranes("order")
+    assert page.albaranes_table.item(0, 2).text() == "Pendiente de recepción"
+    assert page.confirm_albaran_btn.isEnabled()
+    page.albaranes_table.selectRow(1)
+    assert "sin verificar" in page.albaranes_table.item(1, 2).text()
+    assert not page.confirm_albaran_btn.isEnabled()
+    page.albaranes_table.selectRow(2)
+    assert page.albaranes_table.item(2, 2).text() == "Recibido con incidencias"
+    assert page.albaranes_table.item(2, 3).text() == "25/11/2026"
+    assert not page.confirm_albaran_btn.isEnabled()
+
+def test_delivery_dialog_sends_only_corrected_lines(monkeypatch):
+    from types import SimpleNamespace
+    from app.models import Albaran, AlbaranItem
+
+    _application()
+    monkeypatch.setattr(OrdersPage, "reload", lambda self: None)
+    page = OrdersPage()
+    monkeypatch.setattr(page, "_selected_row", lambda: SimpleNamespace(pedido_id="order"))
+    monkeypatch.setattr(page, "_select_by_id", lambda *_: None)
+    monkeypatch.setattr(page, "_show_selected_details", lambda: None)
+    delivery = Albaran(albaran_id="delivery", albaran_numero="A-1")
+    lines = [AlbaranItem(albaran_id="delivery", item_id=key, articulo_cantidad=10, recepcion_fisica_pendiente=True)
+             for key in ("complete", "short")]
+    monkeypatch.setattr(page.order_query_service, "list_albaranes", lambda *_: [delivery])
+    monkeypatch.setattr(page.order_query_service, "list_albaran_items", lambda *_: ([(line, None) for line in lines], set()))
+    calls = []
+    monkeypatch.setattr(page.order_document_import_service, "confirm_delivery", lambda *args: calls.append(args))
+    page._load_albaranes("order")
+
+    def submit(dialog):
+        table = dialog.findChild(orders_page_module.QTableWidget)
+        assert table.item(0, 4).text() == "10"
+        table.item(1, 4).setText("4,5")
+        buttons = dialog.findChild(orders_page_module.QDialogButtonBox)
+        next(button for button in buttons.buttons() if button.text() == "Confirmar recepción").click()
+        return dialog.result()
+
+    monkeypatch.setattr(orders_page_module.QDialog, "exec", submit)
+    page._confirm_selected_delivery()
+    assert len(calls) == 1
+    assert calls[0][:2] == ("order", "delivery")
+    assert calls[0][3] == {"short": 4.5}

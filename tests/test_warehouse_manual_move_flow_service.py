@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.models import AlmacenMovimiento
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from app.models import AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks
+from app.services import warehouse_movement_service
 from app.services.warehouse_manual_move_flow_service import WarehouseManualMoveFlowService
 
 
@@ -24,6 +27,9 @@ class FakeWarehouseMovementService:
         self.save_error = save_error
         self.current_stock_calls: list[dict[str, object]] = []
         self.save_calls: list[dict[str, object]] = []
+
+    def manual_move_warehouse_id(self, almacen_id: str) -> str:
+        return almacen_id
 
     def current_stock_for(self, *, almacen_id: str, articulo_id: str, lote: str, caducidad: date | None) -> float:
         self.current_stock_calls.append(
@@ -134,7 +140,7 @@ def test_build_context_and_submit_for_editing_move() -> None:
     context = service.build_manual_move_context(
         _payload(cantidad="2", motivo="Salida", usuario="Oper"),
         mode="out",
-        almacen_id="ALM-1",
+        almacen_id="client-scope",
         existing=existing,
     )
 
@@ -149,6 +155,8 @@ def test_build_context_and_submit_for_editing_move() -> None:
     assert result.status == "success"
     assert result.move is fake.saved_move
     assert len(fake.current_stock_calls) == 1
+    assert fake.current_stock_calls[0]["almacen_id"] == "ALM-1"
+    assert fake.save_calls[0]["almacen_id"] == "ALM-1"
     assert fake.current_stock_calls[0]["articulo_id"] == "ART-1"
     assert fake.save_calls[0]["existing"] is existing
 
@@ -208,3 +216,44 @@ def test_submit_turns_service_error_into_structured_error() -> None:
     assert result.status == "error"
     assert result.message == "boom"
     assert len(fake.save_calls) == 1
+
+def test_manual_igsa_movements_check_and_update_distributor_stock(monkeypatch) -> None:
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr(warehouse_movement_service, "engine", engine)
+    with Session(engine) as session:
+        session.add_all([
+            Cliente(cliente_id="igsa-client", cliente_tipo="distribuidor", cliente_nombre_comercial="IGSA"),
+            Cliente(cliente_id="direct", cliente_codigo=1, cliente_tipo="directo", distribuidor_id="igsa-distributor"),
+            Distribuidor(distribuidor_id="igsa-distributor", distribuidor_nombre_comercial="igsa"),
+            IngredienteIreks(articulo_id="ART-1"),
+            IngredienteIreks(articulo_id="NEW", almacen_id="igsa-distributor"),
+            IngredienteIreks(articulo_id="OTHER", almacen_id="other"),
+            AlmacenMovimiento(almacen_id="igsa-distributor", articulo_id="ART-1", articulo_lote="LOT-1", cantidad=10),
+            AlmacenMovimiento(almacen_id="igsa-client", articulo_id="ART-1", articulo_lote="LOT-1", cantidad=80),
+        ])
+        session.commit()
+
+    movement = warehouse_movement_service.WarehouseMovementService()
+    service = WarehouseManualMoveFlowService(movement_service=movement)
+    assert movement.manual_move_warehouse_id("direct") == "direct"
+    assert {item[0] for item in movement.article_options("igsa-client")} == {"ART-1", "NEW"}
+    out = service.build_manual_move_context(_payload(cantidad=4), mode="out", almacen_id="igsa-client", existing=None)
+    assert out.status == "ready"
+    assert (out.almacen_id, out.stock) == ("igsa-distributor", 10)
+    assert service.submit_manual_move(out).move.almacen_id == "igsa-distributor"
+    blocked = service.build_manual_move_context(_payload(cantidad=7), mode="out", almacen_id="igsa-client", existing=None)
+    assert blocked.status == "insufficient_stock"
+    assert blocked.stock == 6
+
+    entry = service.build_manual_move_context(_payload(cantidad=3), mode="in", almacen_id="igsa-client", existing=None)
+    assert entry.status == "ready"
+    assert service.submit_manual_move(entry).move.almacen_id == "igsa-distributor"
+    with Session(engine) as session:
+        manual = list(session.exec(select(AlmacenMovimiento).where(
+            AlmacenMovimiento.pedido_numero.startswith("MANUAL-"),
+        ).order_by(AlmacenMovimiento.id)))
+        assert [(m.almacen_id, m.cantidad) for m in manual] == [
+            ("igsa-distributor", -4), ("igsa-distributor", 3),
+        ]
+    engine.dispose()

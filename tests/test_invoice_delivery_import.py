@@ -48,16 +48,37 @@ def test_two_invoices_create_one_complete_delivery_and_repeat_is_noop(database):
     assert counts(database) == (0, 0, 0, 0, 0, 0)
     result = service.import_facturas_with_albaranes("p1", header, rows)
     assert result.imported == 2 and not result.errors
-    assert counts(database) == (2, 2, 1, 2, 2, 2)
+    assert counts(database) == (2, 2, 1, 2, 0, 2)
     with Session(database) as session:
-        assert session.exec(select(Albaran)).one().albaran_fecha == date(2026, 10, 13)
+        delivery = session.exec(select(Albaran)).one()
+        delivery_id = delivery.albaran_id
+        assert delivery.albaran_fecha == date(2026, 10, 13)
         items = session.exec(select(AlbaranItem)).all()
         assert {(item.articulo_lote, item.articulo_cantidad) for item in items} == {("L1", 2), ("L2", 3)}
+        assert all(item.recepcion_fisica_pendiente and item.fecha_recepcion_fisica is None for item in items)
+        expected_movements = {(item.item_id, item.articulo_lote, item.articulo_cantidad) for item in items}
         assert {invoice.total_factura for invoice in session.exec(select(Factura))} == {20, 30}
         assert session.exec(select(PedidoPendiente)).one().cantidad_pendiente == 15
     result = service.import_facturas_with_albaranes("p1", header, rows)
     assert result.already_imported and result.imported == 0
+    assert counts(database) == (2, 2, 1, 2, 0, 2)
+
+    received_on = date(2026, 10, 14)
+    assert service.confirm_delivery("p1", delivery_id, received_on, {})
+    assert not service.confirm_delivery("p1", delivery_id, received_on, {})
+    result = service.import_facturas_with_albaranes("p1", header, rows)
+    assert result.already_imported and result.imported == 0
     assert counts(database) == (2, 2, 1, 2, 2, 2)
+    with Session(database) as session:
+        items = session.exec(select(AlbaranItem)).all()
+        assert all(not item.recepcion_fisica_pendiente and item.fecha_recepcion_fisica == received_on for item in items)
+        movements = session.exec(select(AlmacenMovimiento)).all()
+        assert {(move.albaran_item_id, move.articulo_lote, move.cantidad) for move in movements} == expected_movements
+        assert all(move.almacen_id == "alm" and move.articulo_id == "a1"
+                   and move.fecha_pedido == received_on and move.articulo_caducidad == date(2028, 2, 9)
+                   and move.pedido_numero == "P1" and move.pedido_albaran_numero == "2026090131"
+                   for move in movements)
+        assert session.exec(select(PedidoPendiente)).one().cantidad_pendiente == 15
 
 
 def test_existing_delivery_is_preserved_including_receipt_decisions(database):
@@ -84,7 +105,28 @@ def test_existing_invoice_does_not_prevent_missing_delivery_completion(database)
     service.import_factura("p1", rows[0]["_factura_header"], rows[:1])
     result = service.import_facturas_with_albaranes("p1", header, rows)
     assert result.imported == 1
+    assert not result.errors
+    assert counts(database) == (2, 2, 1, 2, 0, 2)
+    with Session(database) as session:
+        delivery_id = session.exec(select(Albaran)).one().albaran_id
+        items = session.exec(select(AlbaranItem).order_by(AlbaranItem.articulo_lote)).all()
+        assert all(item.recepcion_fisica_pendiente and item.fecha_recepcion_fisica is None for item in items)
+        first_id = items[0].item_id
+        expected_movements = {(item.item_id, item.articulo_lote, item.articulo_cantidad) for item in items}
+
+    received_on = date(2026, 10, 14)
+    assert service.confirm_physical_receipt(first_id, received_on)
+    assert counts(database) == (2, 2, 1, 2, 1, 2)
+    assert service.confirm_delivery("p1", delivery_id, received_on, {})
+    assert not service.confirm_physical_receipt(first_id, received_on)
+    assert not service.confirm_delivery("p1", delivery_id, received_on, {})
     assert counts(database) == (2, 2, 1, 2, 2, 2)
+    with Session(database) as session:
+        items = session.exec(select(AlbaranItem)).all()
+        assert all(not item.recepcion_fisica_pendiente and item.fecha_recepcion_fisica == received_on for item in items)
+        movements = session.exec(select(AlmacenMovimiento)).all()
+        assert {(move.albaran_item_id, move.articulo_lote, move.cantidad) for move in movements} == expected_movements
+        assert all(move.fecha_pedido == received_on for move in movements)
 
 
 @pytest.mark.parametrize("stage", ["second_invoice", "after_pending"])

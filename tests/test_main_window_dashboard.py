@@ -133,6 +133,16 @@ def test_main_window_starts_on_inicio_page(monkeypatch) -> None:
     lifecycle.status = "IA local disponible"
     window._sync_local_ai_status()
     assert statuses[-1] == ("ready", "IA local disponible")
+    lifecycle.service = SimpleNamespace(model="qwen3.5:4b")
+    window._sync_local_ai_status()
+    assert statuses[-1] == ("ready", "IA local disponible\nOllama · qwen3.5:4b")
+    lifecycle.service.model = "otro-modelo:8b"
+    window._sync_local_ai_status()
+    assert statuses[-1] == ("ready", "IA local disponible\nOllama · otro-modelo:8b")
+    lifecycle.status_code = "unavailable"
+    lifecycle.status = "IA local no disponible"
+    window._sync_local_ai_status()
+    assert statuses[-1] == ("unavailable", "IA local no disponible")
 
     # The warehouse link must construct Products before focusing the article.
     warehouse_index = window.page_names.index("Almacen")

@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from app.core.database import engine
 from app.models import AlmacenMovimiento, Fabricante, Familia, IngredienteIreks, Subfamilia
 from app.schemas.warehouse import WarehouseManualMovementCreate, WarehouseMovementRead
+from app.services.warehouse_scope import warehouse_filter_ids, warehouse_write_id
 
 
 def _col(expr: object) -> Any:
@@ -24,7 +25,7 @@ class WarehouseMovementService:
         with Session(engine) as session:
             query = select(AlmacenMovimiento).where(_col(AlmacenMovimiento.articulo_caducidad).is_not(None))
             if almacen_id:
-                query = query.where(AlmacenMovimiento.almacen_id == almacen_id)
+                query = query.where(_col(AlmacenMovimiento.almacen_id).in_(warehouse_filter_ids(session, almacen_id)))
             moves = list(
                 session.exec(
                     query.order_by(
@@ -48,7 +49,7 @@ class WarehouseMovementService:
         with Session(engine) as session:
             stmt = select(AlmacenMovimiento)
             if almacen_id:
-                stmt = stmt.where(AlmacenMovimiento.almacen_id == almacen_id)
+                stmt = stmt.where(_col(AlmacenMovimiento.almacen_id).in_(warehouse_filter_ids(session, almacen_id)))
             if mode == "out":
                 stmt = stmt.where(_col(AlmacenMovimiento.cantidad) < 0)
             elif mode == "in":
@@ -99,11 +100,24 @@ class WarehouseMovementService:
             total += float(getattr(row, "cantidad", 0.0) or 0.0)
         return total
 
+    def manual_move_warehouse_id(self, almacen_id: str) -> str:
+        if not almacen_id:
+            return almacen_id
+        with Session(engine) as session:
+            return warehouse_write_id(session, almacen_id)
+
     def article_options(self, almacen_id: str = "") -> list[tuple[str, str, str]]:
         with Session(engine) as session:
             stmt = select(IngredienteIreks)
             if almacen_id:
-                stmt = stmt.where(IngredienteIreks.almacen_id == almacen_id)
+                warehouse_ids = warehouse_filter_ids(session, almacen_id)
+                moved_articles = select(AlmacenMovimiento.articulo_id).where(
+                    _col(AlmacenMovimiento.almacen_id).in_(warehouse_ids)
+                )
+                stmt = stmt.where(
+                    _col(IngredienteIreks.almacen_id).in_(warehouse_ids)
+                    | _col(IngredienteIreks.articulo_id).in_(moved_articles)
+                )
             items = list(
                 session.exec(
                     stmt.order_by(IngredienteIreks.articulo_referencia_corta, IngredienteIreks.articulo_descripcion)

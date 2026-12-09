@@ -2987,7 +2987,8 @@ class CustomersPage(QWidget):
         self.left_detail_panel = panel
         self.lbl_cod = QLabel("Cod.", panel)
         self.detail_codigo = QLineEdit(panel)
-        self.detail_codigo.setReadOnly(True)
+        self.detail_codigo.setToolTip("Codigo asignado por el distribuidor")
+        self.detail_codigo.editingFinished.connect(self._autosave_distributor_code)
         self.lbl_nombre_comercial = QLabel("Nombre Comercial", panel)
         self.detail_nombre_comercial = QLineEdit(panel)
         self.detail_nombre_comercial.setFixedHeight(28)
@@ -3189,7 +3190,6 @@ class CustomersPage(QWidget):
         layout.addWidget(status_box)
 
         for line_edit in (
-            self.detail_codigo,
             self.detail_nombre_comercial,
             self.detail_telefono,
             self.detail_nombre_fiscal,
@@ -3674,7 +3674,7 @@ class CustomersPage(QWidget):
             self._is_loading_details = False
             return
         self._last_selected_customer_id = str(getattr(row, "cliente_id", "") or "").strip()
-        self.detail_codigo.setText(str(row.cliente_codigo or ""))
+        self.detail_codigo.setText(str(getattr(row, "cliente_codigo_distribuidor", "") or "").strip())
         self.detail_nombre_comercial.setText(str(row.cliente_nombre_comercial or ""))
         self.detail_telefono.setText(self._normalize_customer_phone(str(row.cliente_telefono or "")))
         self.detail_cif.setText(str(row.cliente_cif or ""))
@@ -4878,6 +4878,46 @@ class CustomersPage(QWidget):
             return
 
         self._render_related_contacts(str(getattr(selected_customer, "cliente_id", "") or ""))
+
+    def _autosave_distributor_code(self) -> None:
+        if self._is_loading_details:
+            return
+        row = self._selected_row()
+        if row is None:
+            return
+        current_code = str(getattr(row, "cliente_codigo_distribuidor", "") or "").strip()
+        new_code = self.detail_codigo.text().strip()
+        self.detail_codigo.setText(new_code)
+        if new_code == current_code:
+            return
+        try:
+            # Consult the full catalogue, including customers hidden by filters.
+            candidates = self._list("") if new_code else []
+            duplicate = None
+            for candidate in candidates:
+                candidate_code = str(getattr(candidate, "cliente_codigo_distribuidor", "") or "").strip()
+                if candidate.cliente_id != row.cliente_id and candidate_code.casefold() == new_code.casefold():
+                    duplicate = candidate
+                    break
+            if duplicate is not None:
+                self.detail_codigo.setText(current_code)
+                QMessageBox.warning(
+                    self, "Clientes",
+                    "El codigo cliente distribuidor ya esta asignado a:\n"
+                    + self._customer_merge_row_label(duplicate),
+                )
+                return
+            self._update(row.cliente_id, {"cliente_codigo_distribuidor": new_code})
+        except Exception as exc:
+            self.detail_codigo.setText(current_code)
+            QMessageBox.warning(self, "Guardado automatico", f"No se pudo guardar el codigo: {exc}")
+            return
+        row.cliente_codigo_distribuidor = new_code
+        for index in range(self.table.rowCount()):
+            item = self.table.item(index, 0)
+            if item and item.data(Qt.ItemDataRole.UserRole) == row.cliente_id:
+                item.setData(Qt.ItemDataRole.DisplayRole, new_code)
+                break
 
     def _schedule_autosave(self, *_args) -> None:
         if self._is_loading_details or not self._selected_row():

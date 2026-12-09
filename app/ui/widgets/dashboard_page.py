@@ -905,6 +905,12 @@ class DashboardPage(QWidget):
             sidebar_layout.addWidget(settings_btn)
             self.dashboard_nav_buttons['configuracion'] = settings_btn
 
+        queries_btn = QPushButton('Consultas')
+        queries_btn.setObjectName('dashboardSidebarButton')
+        queries_btn.setMinimumHeight(42)
+        queries_btn.clicked.connect(self._open_database_query_chat)
+        sidebar_layout.addWidget(queries_btn)
+
         sidebar_layout.addStretch(1)
 
         self.local_ai_status_pill = QFrame()
@@ -994,6 +1000,15 @@ class DashboardPage(QWidget):
         self.content_layout.addWidget(self.footer_label)
         self._apply_styles()
         self._set_dashboard_mode('agenda', reload=False)
+
+    def _open_database_query_chat(self) -> None:
+        from app.ui.widgets.database_query_chat_dialog import DatabaseQueryChatDialog
+
+        if not hasattr(self, '_database_query_chat'):
+            self._database_query_chat = DatabaseQueryChatDialog(self)
+        self._database_query_chat.show()
+        self._database_query_chat.raise_()
+        self._database_query_chat.activateWindow()
 
     def set_local_ai_status(self, status_code: str, message: str) -> None:
         state = str(status_code or 'unavailable')

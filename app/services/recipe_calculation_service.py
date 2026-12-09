@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass, field
+from math import isfinite, log2
 
 from app.models import Receta, RecetaLinea
 
@@ -112,6 +113,22 @@ class RecipeCalculationService:
         for process_name in self._ordered_processes(lineas):
             self._compute_process_stats(process_name, lineas, stats_by_process, set())
         return stats_by_process
+
+    def suggest_baking_loss(self, lineas: list[RecetaLinea], process_name: str, piece_weight_g: float) -> float | None:
+        if not isfinite(piece_weight_g) or piece_weight_g <= 0:
+            return None
+        stats = self.process_stats(lineas).get(process_name)
+        if stats is None or stats.harina_g <= 0 or stats.liquido_g <= 0:
+            return None
+        hydration = stats.liquido_g / stats.harina_g * 100
+        # Rounded interpolation of the 500 g straight-dough trials, Puhr and D'Appolonia (1992), Table II.
+        # Approximate anchors: 54% hydration / 13.4% loss and 73% hydration / 16.1% loss.
+        hydration = min(73.0, max(54.0, hydration))
+        reference_loss = 13.4 + (hydration - 54) * (16.1 - 13.4) / (73 - 54)
+        # IREKS notes higher relative losses in smaller pieces. Use a bounded rule of thumb,
+        # two percentage points per doubling of weight, anchored to the 500 g trials.
+        weight = min(2000.0, max(100.0, piece_weight_g))
+        return round(reference_loss - 2 * log2(weight / 500))
 
     def build_process_cost_sheet(
         self,

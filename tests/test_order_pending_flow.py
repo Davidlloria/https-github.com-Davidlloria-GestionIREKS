@@ -499,12 +499,12 @@ def test_reimport_changed_article_invalidates_assignment_and_preserves_other_lin
     assert unchanged.item_id == before["Otro"].item_id
     assert unchanged.allocations == {"p0": 2} and unchanged.version == before["Otro"].version
     with Session(receipt_engine) as session:
-        movement = session.exec(select(AlmacenMovimiento).where(AlmacenMovimiento.albaran_item_id == reviews[0].item_id)).one()
-        assert movement.articulo_id == "art-3" and movement.cantidad == 6
+        assert session.get(AlbaranItem, reviews[0].item_id).recepcion_fisica_pendiente
+        assert list(session.exec(select(AlmacenMovimiento))) == []
 
 
 
-def test_reimport_resolved_article_creates_missing_stock_movement(receipt_engine):
+def test_reimport_resolved_article_keeps_stock_pending_until_physical_receipt(receipt_engine):
     from app.models import AlmacenMovimiento
     with Session(receipt_engine) as session:
         article = _seed_catalog(session)
@@ -519,8 +519,31 @@ def test_reimport_resolved_article_creates_missing_stock_movement(receipt_engine
         session.commit()
     assert importer.import_albaran("p0", payload, [payload]).already_imported
     with Session(receipt_engine) as session:
+        item = session.exec(select(AlbaranItem)).one()
+        assert item.recepcion_fisica_pendiente
+        item_id = item.item_id
+    importer.refresh_albaran_item_mapping(item_id)
+    importer.repair_albaran_item_mappings_for_order("p0")
+    from app.services.warehouse_entry_repair_service import WarehouseEntryRepairService
+    with receipt_engine.begin() as conn:
+        assert WarehouseEntryRepairService._create_missing_entries(conn) == 0
+    with Session(receipt_engine) as session:
+        assert list(session.exec(select(AlmacenMovimiento))) == []
+    with pytest.raises(ValueError, match="fecha"):
+        importer.confirm_physical_receipt(item_id, date(2026, 8, 31))
+    received_on = date(2026, 9, 4)
+    assert importer.confirm_physical_receipt(item_id, received_on)
+    assert not importer.confirm_physical_receipt(item_id, received_on)
+    with receipt_engine.begin() as conn:
+        assert WarehouseEntryRepairService._synchronize_linked_entries(conn) == 0
+    with Session(receipt_engine) as session:
         movement = session.exec(select(AlmacenMovimiento)).one()
         assert movement.articulo_id == "resolved" and movement.cantidad == 6
+        assert movement.fecha_pedido == received_on
+        assert movement.albaran_item_id == item_id
+        assert not session.get(AlbaranItem, item_id).recepcion_fisica_pendiente
+    with pytest.raises(ValueError, match="contabilizada"):
+        importer.import_albaran("p0", payload, [{**payload, "articulo_cantidad": "7"}])
 
 
 
@@ -578,3 +601,43 @@ def test_historical_ambiguity_preserves_documented_units_until_confirmation(rece
     assert query.list_order_items("source")[2] == {article: 4}
     assert query.list_order_items("old")[2] == {article: 3}
     assert query.list_order_items("older")[2] == {}
+
+def test_confirm_delivery_posts_only_actual_quantities_atomically(receipt_engine):
+    from app.models import AlmacenMovimiento
+    from app.services.warehouse_entry_repair_service import WarehouseEntryRepairService
+
+    with Session(receipt_engine) as session:
+        article = _seed_catalog(session)
+        _seed_order(session, "order", date(2026, 8, 1), "P0", article, 30)
+        session.add(Albaran(albaran_id="legacy", pedido_id="order", albaran_numero="OLD"))
+        session.add(AlbaranItem(albaran_id="legacy", pedido_id="order", articulo_cantidad=5))
+        session.commit()
+    row = {"albaran_numero": "NEW", "albaran_fecha": "2026-09-01",
+           "articulo_codigo": "REF-1", "articulo_cantidad": "10"}
+    service = OrderDocumentImportService()
+    assert service.import_albaran("order", row, [{**row, "articulo_lote": lot} for lot in ("A", "B", "C")]).imported == 3
+    with Session(receipt_engine) as session:
+        lines = {line.articulo_lote: line.item_id for line in session.exec(
+            select(AlbaranItem).where(AlbaranItem.albaran_numero == "NEW"))}
+        delivery = session.get(AlbaranItem, lines["A"]).albaran_id
+    arrival = date(2026, 9, 3)
+    assert not service.confirm_delivery("order", "legacy", arrival, {})
+    with pytest.raises(ValueError, match="Cantidad inválida"):
+        service.confirm_delivery("order", delivery, arrival, {lines["C"]: -1})
+    with Session(receipt_engine) as session:
+        assert list(session.exec(select(AlmacenMovimiento))) == []
+        assert all(session.get(AlbaranItem, item_id).recepcion_fisica_pendiente for item_id in lines.values())
+    assert service.confirm_delivery("order", delivery, arrival, {lines["B"]: 6, lines["C"]: 0})
+    assert not service.confirm_delivery("order", delivery, arrival, {})
+    with receipt_engine.begin() as conn:
+        assert WarehouseEntryRepairService._create_missing_entries(conn) == 0
+        assert WarehouseEntryRepairService._synchronize_linked_entries(conn) == 0
+    with Session(receipt_engine) as session:
+        moves = list(session.exec(select(AlmacenMovimiento)))
+        assert {m.articulo_lote: m.cantidad for m in moves} == {"A": 10, "B": 6}
+        assert {m.fecha_pedido for m in moves} == {arrival}
+        for lot, expected in {"A": 10, "B": 6, "C": 0}.items():
+            line = session.get(AlbaranItem, lines[lot])
+            assert (line.articulo_cantidad, line.cantidad_operativa) == (10, expected)
+            assert line.fecha_recepcion_fisica == arrival
+            assert not line.recepcion_fisica_pendiente
