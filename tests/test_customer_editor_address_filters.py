@@ -76,6 +76,32 @@ def test_customer_address_filters_cp_and_municipio_bidirectionally() -> None:
     assert dialog.localidad_combo.count() == 1
 
 
+def test_customer_editor_accepts_la_graciosa_from_catalog_without_lanzarote_municipalities() -> None:
+    _application()
+    dialog = CustomerEditorDialog(
+        title="Cliente",
+        provincias=[Provincia(provincia_id="lp", provincia_nombre="Las Palmas", provincia_codigo="35")],
+        islas=[
+            Isla(isla_id="gr", provincia_id="lp", isla_nombre="La Graciosa", isla_codigo="8", isla_iniciales="LGR"),
+            Isla(isla_id="lz", provincia_id="lp", isla_nombre="Lanzarote", isla_codigo="7", isla_iniciales="LZ"),
+        ],
+        municipios=[Municipio(municipio_id="teguise", isla_id="lz", provincia_id="lp", municipio_nombre="Teguise", municipio_codigo="35024")],
+        codigos_postales=[],
+        localidades=[],
+    )
+    try:
+        dialog.provincia_combo.setCurrentIndex(dialog.provincia_combo.findData("lp"))
+        index = dialog.isla_combo.findData("gr")
+        assert index >= 0
+        assert dialog.isla_combo.itemText(index) == "La Graciosa"
+        dialog.isla_combo.setCurrentIndex(index)
+        assert dialog.isla_combo.currentData() == "gr"
+        assert not dialog._municipio_options
+        assert not dialog._cp_options
+    finally:
+        dialog.close()
+
+
 def test_customer_detail_opens_all_cp_municipalities_on_focus() -> None:
     from PySide6.QtCore import QEvent
     from PySide6.QtGui import QFocusEvent

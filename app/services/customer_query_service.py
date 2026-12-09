@@ -33,7 +33,7 @@ CUSTOMER_QUERY_INTENT_SCHEMA: dict[str, Any] = {
         "customer_type": {"type": "string", "enum": ["", "directo", "indirecto", "distribuidor"]},
         "island": {
             "type": "string",
-            "enum": ["", "Gran Canaria", "Tenerife", "Lanzarote", "Fuerteventura", "La Palma", "La Gomera", "El Hierro"],
+            "enum": ["", "Gran Canaria", "Tenerife", "Lanzarote", "Fuerteventura", "La Palma", "La Gomera", "El Hierro", "La Graciosa"],
         },
         "direction": {"type": "string", "enum": ["asc", "desc"]},
         "metric": {"type": "string", "enum": ["kg"]},
@@ -129,6 +129,7 @@ class CustomerQueryService:
         "La Palma",
         "La Gomera",
         "El Hierro",
+        "La Graciosa",
     }
     _SALES_COLUMNS = {"isla", "codigo", "nombre", "kg", "euros", "kg_curr", "kg_prev", "delta_kg", "delta_kg_pct"}
 
@@ -237,6 +238,7 @@ class CustomerQueryService:
             'la palma': 'La Palma',
             'la gomera': 'La Gomera',
             'el hierro': 'El Hierro',
+            'la graciosa': 'La Graciosa',
         }
         for island_term, island_name in island_names.items():
             if island_term in normalized:

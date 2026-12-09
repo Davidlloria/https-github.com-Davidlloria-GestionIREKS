@@ -225,7 +225,7 @@ class CustomerReportIntentService:
             if "isla" not in columns:
                 columns.append("isla")
         else:
-            for island in ("tenerife", "gran canaria", "lanzarote", "fuerteventura", "la palma", "la gomera", "el hierro"):
+            for island in ("tenerife", "gran canaria", "lanzarote", "fuerteventura", "la palma", "la gomera", "el hierro", "la graciosa"):
                 if island in t:
                     filters.append(ReportFilter("isla", "contiene", island))
                     if "isla" not in columns:

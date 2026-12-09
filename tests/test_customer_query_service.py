@@ -18,6 +18,32 @@ class _DisabledLocalAI:
     enabled = False
 
 
+@pytest.mark.parametrize("local_ai", [False, True])
+def test_la_graciosa_sales_filter_excludes_lanzarote(tmp_path, local_ai: bool) -> None:
+    db_engine = _sales_engine(tmp_path)
+    with Session(db_engine) as session:
+        session.add_all([
+            Isla(isla_id="gr", provincia_id="p", isla_nombre="La Graciosa", isla_codigo="8"),
+            Isla(isla_id="lz", provincia_id="p", isla_nombre="Lanzarote", isla_codigo="7"),
+            Cliente(cliente_id="gr-client", cliente_codigo=1, cliente_nombre_comercial="Cliente Graciosa", cliente_direccion_isla_id="gr"),
+            Cliente(cliente_id="lz-client", cliente_codigo=2, cliente_nombre_comercial="Cliente Lanzarote", cliente_direccion_isla_id="lz"),
+        ])
+        _add_sale(session, "gr-sale", "gr-client", 2026, 12.0)
+        _add_sale(session, "lz-sale", "lz-client", 2026, 99.0)
+        session.commit()
+    ai = _FakeLocalAI({"query_type": "sales_customer_list", "island": "La Graciosa"}) if local_ai else _DisabledLocalAI()
+    service = CustomerQueryService(sales_service=SalesAnnualComparisonService(db_engine=db_engine), local_ai_service=ai)
+    # Omit the island in the AI path to ensure its answer is accepted independently
+    # of the deterministic fallback.
+    prompt = "ventas 2026" if local_ai else "ventas 2026 de La Graciosa"
+    result = service.run(prompt)
+    assert result.intent.island == "La Graciosa"
+    assert len(result.rows) == 1
+    assert result.rows[0][:4] == ["La Graciosa", "1", "Cliente Graciosa", 12.0]
+    if local_ai:
+        assert "La Graciosa" in ai.schemas[0]["properties"]["island"]["enum"]
+
+
 class _DisabledOpenAI:
     def generate_process(self, prompt: str):
         return type("Result", (), {"ok": False, "text": ""})()
@@ -106,15 +132,16 @@ def test_customer_query_interprets_current_year_and_kg_as_primary_metric() -> No
     assert intent.metric == "kg"
 
 
-def test_local_customer_parser_recognizes_activity_and_island() -> None:
+@pytest.mark.parametrize("island", ["Lanzarote", "La Graciosa"])
+def test_local_customer_parser_recognizes_activity_and_island(island: str) -> None:
     result = CustomerReportIntentService(
         local_ai_service=_DisabledLocalAI(),
         openai_service=_DisabledOpenAI(),
-    ).parse("Dame las panaderías de Lanzarote")
+    ).parse(f"Dame las panaderías de {island}")
 
     filters = {(item.field, item.op, str(item.value).lower()) for item in result.intent.filters}
     assert ("actividad", "contiene", "panaderia") in filters
-    assert ("isla", "contiene", "lanzarote") in filters
+    assert ("isla", "contiene", island.lower()) in filters
 
 
 def test_customer_query_returns_only_repeated_commercial_names(tmp_path, monkeypatch) -> None:
