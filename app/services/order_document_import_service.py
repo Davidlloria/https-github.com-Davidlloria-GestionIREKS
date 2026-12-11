@@ -531,7 +531,7 @@ class OrderDocumentImportService:
                     if pedido_numero_raw and pedido_numero_raw not in {"0", "0.0"}:
                         cadelsa_provisional = (
                             str(pedido.pedido_numero or "").startswith("CAD-")
-                            and str(getattr(pedido, "pedido_ref", "") or "").startswith("CADELSA-PDF:")
+                            and str(getattr(pedido, "pedido_ref", "") or "").startswith(("CADELSA-PDF:", "CADELSA-XLSX:"))
                         )
                         pedido.pedido_numero = pedido_numero_raw
                         if cadelsa_provisional:

@@ -24,7 +24,6 @@ class CadelsaLine:
     description: str
     units: float
     weight_kg: float | None
-    issue: str = ""
 
 
 @dataclass(frozen=True)
@@ -34,6 +33,11 @@ class CadelsaResolvedLine:
     reference: str
     name: str
     issue: str = ""
+    catalog_weight_kg: float | None = None
+
+    @property
+    def display_weight_kg(self) -> float | None:
+        return self.source.weight_kg if self.source.weight_kg is not None else self.catalog_weight_kg
 
 
 @dataclass(frozen=True)
@@ -96,7 +100,7 @@ class CadelsaOrderImportService:
 
     @staticmethod
     def parse_excel(data: bytes) -> tuple[CadelsaLine, ...]:
-        required = ("artículo", "descripción", "envase", "cantidad", "cantidad u.b.", "fmt")
+        required = ("artículo", "cantidad")
         workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
         try:
             if len(workbook.worksheets) != 1:
@@ -104,33 +108,25 @@ class CadelsaOrderImportService:
             rows = workbook.worksheets[0].values
             headers = [str(value or "").strip().casefold() for value in next(rows, ())]
             if any(headers.count(name) != 1 for name in required):
-                raise ValueError("El Excel debe contener Artículo, Descripción, Envase, Cantidad, Cantidad U.B. y FMT.")
+                raise ValueError("El Excel debe contener las columnas Artículo y Cantidad una sola vez.")
             columns = [headers.index(name) for name in required]
             lines = []
             for row_number, row in enumerate(rows, 2):
                 if all(value is None or value == "" for value in row):
                     continue
-                raw_code, description, package, quantity, base_quantity, unit = (row[index] for index in columns)
+                raw_code, quantity = (row[index] for index in columns)
                 code = str(raw_code or "").strip()
                 if isinstance(raw_code, float) and raw_code.is_integer():
                     code = str(int(raw_code))
-                if not re.fullmatch(r"[0-9]{1,8}", code) or int(code) == 0 or not str(description or "").strip():
-                    raise ValueError(f"Fila {row_number}: artículo o descripción no válidos.")
+                if not re.fullmatch(r"[0-9]{1,8}", code) or int(code) == 0:
+                    raise ValueError(f"Fila {row_number}: código de artículo no válido.")
                 try:
-                    units, base_units = (float(str(value).strip().replace(",", ".")) for value in (quantity, base_quantity))
+                    units = float(str(quantity).strip().replace(",", "."))
                 except ValueError:
-                    raise ValueError(f"Fila {row_number}: cantidades no válidas.") from None
-                if not isfinite(units) or units <= 0 or units != base_units or str(unit).strip().upper() != "UNI":
-                    raise ValueError(f"Fila {row_number}: Cantidad y Cantidad U.B. deben coincidir, ser positivas y usar UNI.")
-                weight = re.fullmatch(r"(\d+(?:[,.]\d+)?)\s*(KG|K|G)", str(package or "").strip().upper())
-                kg = None
-                if weight:
-                    kg = float(weight[1].replace(",", ".")) / (1000 if weight[2] == "G" else 1)
-                issue = ""
-                if kg is None or not isfinite(kg) or kg <= 0:
-                    kg = None
-                    issue = f"Fila {row_number}: envase «{package or ''}» sin peso verificable en kg o g"
-                lines.append(CadelsaLine(code, str(description).strip(), units, kg, issue))
+                    raise ValueError(f"Fila {row_number}: cantidad no válida.") from None
+                if not isfinite(units) or units <= 0:
+                    raise ValueError(f"Fila {row_number}: la cantidad debe ser positiva.")
+                lines.append(CadelsaLine(code, "", units, None))
             if not lines:
                 raise ValueError("El Excel no contiene líneas de pedido.")
             return tuple(lines)
@@ -166,19 +162,19 @@ class CadelsaOrderImportService:
                     ids = {correct[0].articulo_id}
             if len(ids) != 1 or len(matches) != 1:
                 issue = "Equivalencia IGSA inexistente o ambigua"
-                if line.issue:
-                    issue = f"{line.issue}. {issue}"
                 resolved.append(CadelsaResolvedLine(line, "", "", "", issue))
                 continue
             product = matches[0]
-            issue = line.issue
-            if not issue and not product.articulo_status_activo:
+            issue = ""
+            catalog_weight = float(product.articulo_envase_peso_total or 0)
+            if not product.articulo_status_activo:
                 issue = "Producto inactivo"
-            elif not issue and line.weight_kg is not None and not isclose(
-                float(product.articulo_envase_peso_total or 0), line.weight_kg, abs_tol=0.0001,
-            ):
+            elif line.weight_kg is not None and not isclose(catalog_weight, line.weight_kg, abs_tol=0.0001):
                 issue = f"Envase distinto: ficha {product.articulo_envase_peso_total:g} kg / archivo {line.weight_kg:g} kg"
-            resolved.append(CadelsaResolvedLine(line, product.articulo_id, product.articulo_referencia, product.articulo_descripcion, issue))
+            resolved.append(CadelsaResolvedLine(
+                line, product.articulo_id, product.articulo_referencia, product.articulo_descripcion, issue,
+                catalog_weight if isfinite(catalog_weight) and catalog_weight > 0 else None,
+            ))
         return tuple(resolved)
 
     def preview(self, path: Path, client_id: str) -> CadelsaPreview:

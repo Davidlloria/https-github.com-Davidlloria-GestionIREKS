@@ -26,16 +26,17 @@ class CadelsaOrderPreviewDialog(QDialog):
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        known_weights = []
         for index, row in enumerate(preview.lines):
-            weight = row.source.weight_kg
+            weight = row.display_weight_kg
+            if weight is not None:
+                known_weights.append(row.source.units * weight)
             values = [row.source.code, row.reference, row.name or row.source.description,
                       f"{row.source.units:g}", f"{weight:g}" if weight is not None else "",
                       f"{row.source.units * weight:g}" if weight is not None else "", row.issue]
             for column, value in enumerate(values):
                 table.setItem(index, column, QTableWidgetItem(value))
         layout.addWidget(table)
-        known_weights = [row.source.units * row.source.weight_kg
-                         for row in preview.lines if row.source.weight_kg is not None]
         if len(known_weights) == len(preview.lines):
             summary = f"{len(preview.lines)} líneas · Total: {sum(known_weights):g} kg"
         else:

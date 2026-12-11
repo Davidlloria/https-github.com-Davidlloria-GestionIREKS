@@ -88,7 +88,7 @@ class OrderExportService:
         ws["C4"] = "Nº de pedido: "
         is_internal_cadelsa_number = (
             pedido_numero.startswith("CAD-")
-            and str(getattr(pedido, "pedido_ref", "") or "").startswith("CADELSA-PDF:")
+            and str(getattr(pedido, "pedido_ref", "") or "").startswith(("CADELSA-PDF:", "CADELSA-XLSX:"))
         )
         ws["D4"] = None if is_internal_cadelsa_number else pedido_numero
         ws.merge_cells("D4:E4")

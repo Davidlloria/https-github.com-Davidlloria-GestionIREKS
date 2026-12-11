@@ -84,28 +84,24 @@ def test_preview_and_save_use_igsa_user_date_and_internal_number(catalog, pdf):
         service.preview(pdf, "cad")
 
 
-def test_excel_preview_blocks_unverified_packaging_and_imports_corrected_quantities(catalog, tmp_path):
+@pytest.mark.parametrize("extra_columns", [False, True])
+def test_excel_import_uses_only_code_and_quantity_and_resolves_catalog(catalog, tmp_path, extra_columns):
     workbook = Workbook()
     sheet = workbook.active
-    sheet.append(["Artículo", "Descripción", "Envase", "Cantidad", "Cantidad U.B.", "Precio", "FMT"])
-    sheet.append([505, "Producto de prueba", "12,5K", 60, 60, 24.7, "UNI"])
-    sheet.append(["00005778", "Aroma de prueba", ")0G", "2,00", 2, 15.9, "UNI"])
+    sheet.append(["Artículo", "Cantidad"] + (["Descripción", "Envase", "Cantidad U.B.", "FMT"] if extra_columns else []))
+    sheet.append([505, 60] + (["Otro nombre", "1L", 999, "KG"] if extra_columns else []))
+    sheet.append(["00005778", "2,00"] + (["Otro aroma", ")0G", 99, None] if extra_columns else []))
     path = tmp_path / "pedido.xlsx"
     workbook.save(path)
     service = CadelsaOrderImportService()
 
     preview = service.preview(path, "cad")
-    assert not preview.lines[0].issue
-    assert preview.lines[1].source.weight_kg is None
-    assert "Fila 3" in preview.lines[1].issue
-    with pytest.raises(ValueError, match="incidencias"):
-        service.save(preview, date(2026, 10, 7))
+    assert not any(line.issue for line in preview.lines)
+    assert [line.name for line in preview.lines] == ["Producto 505", "Producto 5778"]
+    assert [line.display_weight_kg for line in preview.lines] == [12.5, 0.5]
     with Session(catalog) as session:
         assert not session.exec(select(Pedido)).all()
 
-    sheet["C3"] = "500G"
-    workbook.save(path)
-    preview = service.preview(path, "cad")
     assert preview.source_ref.startswith("CADELSA-XLSX:")
     order_id = service.save(preview, date(2026, 10, 7))
     with Session(catalog) as session:
@@ -162,9 +158,17 @@ def test_wrong_client_and_changed_catalog_are_rejected(catalog, pdf):
         service.save(preview, date.today())
 
 
-def test_albaran_replaces_internal_number_and_duplicate_protection_remains(catalog, pdf):
+@pytest.mark.parametrize("suffix", [".pdf", ".xlsx"])
+def test_albaran_replaces_internal_number_and_duplicate_protection_remains(catalog, pdf, suffix):
+    path = pdf
+    if suffix == ".xlsx":
+        path = pdf.with_suffix(suffix)
+        workbook = Workbook()
+        workbook.active.append(["Artículo", "Cantidad"])
+        workbook.active.append([505, 60])
+        workbook.save(path)
     service = CadelsaOrderImportService()
-    preview = service.preview(pdf, "cad")
+    preview = service.preview(path, "cad")
     order_id = service.save(preview, date(2026, 9, 7))
     result = order_document_import_service.OrderDocumentImportService().import_albaran(
         order_id,
@@ -176,7 +180,7 @@ def test_albaran_replaces_internal_number_and_duplicate_protection_remains(catal
         assert session.get(Pedido, order_id).pedido_numero == "12345"
         assert all(i.pedido_numero == "12345" for i in session.exec(select(PedidoItem)).all())
     with pytest.raises(ValueError, match="ya se ha importado"):
-        service.preview(pdf, "cad")
+        service.preview(path, "cad")
 
 
 def test_failed_item_write_rolls_back_header_and_all_lines(catalog, pdf):

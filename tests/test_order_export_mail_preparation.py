@@ -15,6 +15,7 @@ from app.services.order_export_service import OrderExportService, OrderMailPrepa
 
 @pytest.mark.parametrize("number,reference,expected", [
     ("CAD-INTERNAL", "CADELSA-PDF:hash", None),
+    ("CAD-INTERNAL", "CADELSA-XLSX:hash", None),
     ("12345", "CADELSA-PDF:hash", "12345"),
     ("PED-1", "", "PED-1"),
 ])

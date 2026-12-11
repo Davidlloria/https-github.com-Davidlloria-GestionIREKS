@@ -58,17 +58,16 @@ def test_preview_displays_quantities_date_and_blocks_issues():
     dialog.close()
 
 
-def test_excel_preview_displays_unknown_weight_without_enabling_save():
+def test_excel_preview_allows_valid_product_without_weight_in_catalog():
     application()
     row = CadelsaResolvedLine(
-        CadelsaLine("5776", "Aroma Mantequilla", 24, None), "a", "I5776", "Aroma Mantequilla",
-        "Envase 1L sin peso verificable",
+        CadelsaLine("5776", "", 24, None), "a", "I5776", "Aroma Mantequilla",
     )
     dialog = CadelsaOrderPreviewDialog(CadelsaPreview("cad", "CADELSA-XLSX:hash", (row,)))
-    assert not dialog.save_button.isEnabled()
+    assert dialog.save_button.isEnabled()
     assert dialog.table.item(0, 4).text() == ""
     assert dialog.table.item(0, 5).text() == ""
-    assert "1L" in dialog.table.item(0, 6).text()
+    assert dialog.table.item(0, 6).text() == ""
     dialog.close()
 
 
