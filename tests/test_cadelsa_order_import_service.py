@@ -2,6 +2,7 @@ from datetime import date
 
 import fitz
 import pytest
+from openpyxl import Workbook
 from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
@@ -81,6 +82,37 @@ def test_preview_and_save_use_igsa_user_date_and_internal_number(catalog, pdf):
         service.save(preview, date.today())
     with pytest.raises(ValueError, match="ya se ha importado"):
         service.preview(pdf, "cad")
+
+
+def test_excel_preview_blocks_unverified_packaging_and_imports_corrected_quantities(catalog, tmp_path):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Artículo", "Descripción", "Envase", "Cantidad", "Cantidad U.B.", "Precio", "FMT"])
+    sheet.append([505, "Producto de prueba", "12,5K", 60, 60, 24.7, "UNI"])
+    sheet.append(["00005778", "Aroma de prueba", ")0G", "2,00", 2, 15.9, "UNI"])
+    path = tmp_path / "pedido.xlsx"
+    workbook.save(path)
+    service = CadelsaOrderImportService()
+
+    preview = service.preview(path, "cad")
+    assert not preview.lines[0].issue
+    assert preview.lines[1].source.weight_kg is None
+    assert "Fila 3" in preview.lines[1].issue
+    with pytest.raises(ValueError, match="incidencias"):
+        service.save(preview, date(2026, 10, 7))
+    with Session(catalog) as session:
+        assert not session.exec(select(Pedido)).all()
+
+    sheet["C3"] = "500G"
+    workbook.save(path)
+    preview = service.preview(path, "cad")
+    assert preview.source_ref.startswith("CADELSA-XLSX:")
+    order_id = service.save(preview, date(2026, 10, 7))
+    with Session(catalog) as session:
+        items = session.exec(select(PedidoItem).where(PedidoItem.pedido_id == order_id)).all()
+        assert {item.articulo_id: item.articulo_cantidad for item in items} == {"505": 60, "5778": 2}
+    with pytest.raises(ValueError, match="ya se ha importado"):
+        service.preview(path, "cad")
 
 
 @pytest.mark.parametrize("change", ["missing", "ambiguous", "weight", "inactive"])

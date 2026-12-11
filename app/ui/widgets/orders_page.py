@@ -3600,7 +3600,7 @@ class OrdersPage(QWidget):
         if not self.cadelsa_btn.isEnabled():
             return
         client_id = str(self.almacen_filter.currentData() or "")
-        filename, _ = QFileDialog.getOpenFileName(self, "Importar pedido CADELSA", "", "PDF (*.pdf)")
+        filename, _ = QFileDialog.getOpenFileName(self, "Importar pedido CADELSA", "", "Pedidos (*.pdf *.xlsx)")
         if not filename:
             return
         try:

@@ -3,12 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from hashlib import sha256
-from math import isclose
+from io import BytesIO
+from math import isclose, isfinite
 from pathlib import Path
 import re
 from uuid import uuid4
 
 import fitz
+from openpyxl import load_workbook
 from sqlmodel import Session, select
 
 from app.core.database import engine
@@ -21,7 +23,8 @@ class CadelsaLine:
     code: str
     description: str
     units: float
-    weight_kg: float
+    weight_kg: float | None
+    issue: str = ""
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,7 @@ class CadelsaPreview:
 
 
 class CadelsaOrderImportService:
-    """Importación del formato de pedido CADELSA, sin OCR ni efectos en la vista previa."""
+    """Importación de pedidos CADELSA en PDF con texto o Excel, con vista previa."""
 
     @staticmethod
     def is_cadelsa_client(client: Cliente | None) -> bool:
@@ -91,6 +94,49 @@ class CadelsaOrderImportService:
             lines.append(CadelsaLine(code, description, units, kg))
         return tuple(lines)
 
+    @staticmethod
+    def parse_excel(data: bytes) -> tuple[CadelsaLine, ...]:
+        required = ("artículo", "descripción", "envase", "cantidad", "cantidad u.b.", "fmt")
+        workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
+        try:
+            if len(workbook.worksheets) != 1:
+                raise ValueError("El Excel debe tener una sola hoja de pedido.")
+            rows = workbook.worksheets[0].values
+            headers = [str(value or "").strip().casefold() for value in next(rows, ())]
+            if any(headers.count(name) != 1 for name in required):
+                raise ValueError("El Excel debe contener Artículo, Descripción, Envase, Cantidad, Cantidad U.B. y FMT.")
+            columns = [headers.index(name) for name in required]
+            lines = []
+            for row_number, row in enumerate(rows, 2):
+                if all(value is None or value == "" for value in row):
+                    continue
+                raw_code, description, package, quantity, base_quantity, unit = (row[index] for index in columns)
+                code = str(raw_code or "").strip()
+                if isinstance(raw_code, float) and raw_code.is_integer():
+                    code = str(int(raw_code))
+                if not re.fullmatch(r"[0-9]{1,8}", code) or int(code) == 0 or not str(description or "").strip():
+                    raise ValueError(f"Fila {row_number}: artículo o descripción no válidos.")
+                try:
+                    units, base_units = (float(str(value).strip().replace(",", ".")) for value in (quantity, base_quantity))
+                except ValueError:
+                    raise ValueError(f"Fila {row_number}: cantidades no válidas.") from None
+                if not isfinite(units) or units <= 0 or units != base_units or str(unit).strip().upper() != "UNI":
+                    raise ValueError(f"Fila {row_number}: Cantidad y Cantidad U.B. deben coincidir, ser positivas y usar UNI.")
+                weight = re.fullmatch(r"(\d+(?:[,.]\d+)?)\s*(KG|K|G)", str(package or "").strip().upper())
+                kg = None
+                if weight:
+                    kg = float(weight[1].replace(",", ".")) / (1000 if weight[2] == "G" else 1)
+                issue = ""
+                if kg is None or not isfinite(kg) or kg <= 0:
+                    kg = None
+                    issue = f"Fila {row_number}: envase «{package or ''}» sin peso verificable en kg o g"
+                lines.append(CadelsaLine(code, str(description).strip(), units, kg, issue))
+            if not lines:
+                raise ValueError("El Excel no contiene líneas de pedido.")
+            return tuple(lines)
+        finally:
+            workbook.close()
+
     def _resolve(self, session: Session, lines: tuple[CadelsaLine, ...]) -> tuple[CadelsaResolvedLine, ...]:
         distributors = list(session.exec(select(Distribuidor)))
         igsa_ids = {d.distribuidor_id for d in distributors if d.distribuidor_nombre_comercial.strip().upper() == "IGSA"}
@@ -119,30 +165,43 @@ class CadelsaOrderImportService:
                     matches = correct
                     ids = {correct[0].articulo_id}
             if len(ids) != 1 or len(matches) != 1:
-                resolved.append(CadelsaResolvedLine(line, "", "", "", "Equivalencia IGSA inexistente o ambigua"))
+                issue = "Equivalencia IGSA inexistente o ambigua"
+                if line.issue:
+                    issue = f"{line.issue}. {issue}"
+                resolved.append(CadelsaResolvedLine(line, "", "", "", issue))
                 continue
             product = matches[0]
-            issue = ""
-            if not product.articulo_status_activo:
+            issue = line.issue
+            if not issue and not product.articulo_status_activo:
                 issue = "Producto inactivo"
-            elif not isclose(float(product.articulo_envase_peso_total or 0), line.weight_kg, abs_tol=0.0001):
-                issue = f"Envase distinto: ficha {product.articulo_envase_peso_total:g} kg / PDF {line.weight_kg:g} kg"
+            elif not issue and line.weight_kg is not None and not isclose(
+                float(product.articulo_envase_peso_total or 0), line.weight_kg, abs_tol=0.0001,
+            ):
+                issue = f"Envase distinto: ficha {product.articulo_envase_peso_total:g} kg / archivo {line.weight_kg:g} kg"
             resolved.append(CadelsaResolvedLine(line, product.articulo_id, product.articulo_referencia, product.articulo_descripcion, issue))
         return tuple(resolved)
 
     def preview(self, path: Path, client_id: str) -> CadelsaPreview:
-        if path.suffix.lower() != ".pdf":
-            raise ValueError("Selecciona un archivo PDF.")
+        suffix = path.suffix.lower()
+        if suffix not in {".pdf", ".xlsx"}:
+            raise ValueError("Selecciona un archivo PDF o Excel (.xlsx).")
         data = path.read_bytes()
-        with fitz.open(stream=data, filetype="pdf") as document:
+        if suffix == ".xlsx":
+            lines = self.parse_excel(data)
+            source_ref = "CADELSA-XLSX:" + sha256(data).hexdigest()
+        else:
+            with fitz.open(stream=data, filetype="pdf") as document:
+                pages = [page.get_text() for page in document]
+            if not pages or any(not page.strip() for page in pages):
+                raise ValueError("El PDF contiene páginas sin texto seleccionable. Usa el Excel del pedido.")
             # Procesar cada página evita mezclar cabeceras repetidas con las líneas.
-            lines = tuple(line for page in document for line in self.parse_text(page.get_text()))
-        source_ref = "CADELSA-PDF:" + sha256(data).hexdigest()
+            lines = tuple(line for page in pages for line in self.parse_text(page))
+            source_ref = "CADELSA-PDF:" + sha256(data).hexdigest()
         with Session(engine) as session:
             if not self.is_cadelsa_client(session.get(Cliente, client_id)):
                 raise ValueError("Selecciona el cliente directo CADELSA LZA.")
             if session.exec(select(Pedido).where(Pedido.almacen_id == client_id, Pedido.pedido_ref == source_ref)).first():
-                raise ValueError("Este PDF ya se ha importado para CADELSA LZA.")
+                raise ValueError("Este archivo ya se ha importado para CADELSA LZA.")
             return CadelsaPreview(client_id, source_ref, self._resolve(session, lines))
 
     def save(self, preview: CadelsaPreview, order_date: date) -> str:

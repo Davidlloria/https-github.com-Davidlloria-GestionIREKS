@@ -14,6 +14,8 @@ class CadelsaOrderPreviewDialog(QDialog):
         self.resize(1000, 640)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Selecciona la fecha del pedido. Se asignará un número interno al guardar."))
+        if preview.source_ref.startswith("CADELSA-XLSX:"):
+            layout.addWidget(QLabel("Todas las líneas del Excel se guardarán en un solo pedido."))
         self.order_date = QDateEdit(QDate.currentDate())
         self.order_date.setCalendarPopup(True)
         self.order_date.setDisplayFormat("dd/MM/yyyy")
@@ -25,17 +27,23 @@ class CadelsaOrderPreviewDialog(QDialog):
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         for index, row in enumerate(preview.lines):
+            weight = row.source.weight_kg
             values = [row.source.code, row.reference, row.name or row.source.description,
-                      f"{row.source.units:g}", f"{row.source.weight_kg:g}",
-                      f"{row.source.units * row.source.weight_kg:g}", row.issue]
+                      f"{row.source.units:g}", f"{weight:g}" if weight is not None else "",
+                      f"{row.source.units * weight:g}" if weight is not None else "", row.issue]
             for column, value in enumerate(values):
                 table.setItem(index, column, QTableWidgetItem(value))
         layout.addWidget(table)
-        total = sum(row.source.units * row.source.weight_kg for row in preview.lines)
-        layout.addWidget(QLabel(f"{len(preview.lines)} líneas · Total: {total:g} kg"))
+        known_weights = [row.source.units * row.source.weight_kg
+                         for row in preview.lines if row.source.weight_kg is not None]
+        if len(known_weights) == len(preview.lines):
+            summary = f"{len(preview.lines)} líneas · Total: {sum(known_weights):g} kg"
+        else:
+            summary = f"{len(preview.lines)} líneas · Total de kg pendiente de verificar"
+        layout.addWidget(QLabel(summary))
         has_issues = not preview.lines or any(row.issue for row in preview.lines)
         if has_issues:
-            message = QLabel("Corrige las equivalencias o fichas de producto y vuelve a importar. No se guardará un pedido incompleto.")
+            message = QLabel("Revisa las incidencias de las líneas y vuelve a importar.")
             message.setWordWrap(True)
             layout.addWidget(message)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
