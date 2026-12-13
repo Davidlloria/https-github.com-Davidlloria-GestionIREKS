@@ -63,6 +63,50 @@ def page(monkeypatch):
     widget.close()
 
 
+@pytest.mark.parametrize(("original", "target", "before", "after"), [
+    ("Levadura fresca", "instant", 30, 10),
+    ("Levadura liofilizada", "fresh", 10, 30),
+])
+def test_yeast_selector_previews_conversion_without_changing_water(page, monkeypatch, original, target, before, after):
+    from app.services.recipe_calculation_service import RecipeCalculationService
+
+    monkeypatch.setattr(page.recipe_service, "search_ingredients", lambda term: [])
+    monkeypatch.setattr(page.recipe_service, "calculate",
+                        lambda recipe, lines, **kwargs: RecipeCalculationService().calculate(recipe, lines))
+    water = RecetaLinea(receta_id=0, nombre_mostrado="Agua", es_liquido=True, cantidad_base_g=625)
+    baking_powder = RecetaLinea(receta_id=0, nombre_mostrado="Levadura química", cantidad_base_g=5)
+    page._render_lines([water, baking_powder])
+    assert page.yeast_type_combo.isHidden()
+
+    yeast = RecetaLinea(receta_id=0, nombre_mostrado=original, cantidad_base_g=before,
+                       precio_kg_snapshot=4.5, proceso_nombre="Frutas", notas="Al final")
+    page._render_lines([water, baking_powder, yeast])
+    assert not page.yeast_type_combo.isHidden()
+    original_type = page.yeast_type_combo.currentData()
+    summaries = []
+
+    def confirm(*args):
+        summaries.append(args[2])
+        assert page._line_from_row(2).cantidad_base_g == before
+        return QMessageBox.StandardButton.Cancel if len(summaries) == 1 else QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", confirm)
+    combo = page.yeast_type_combo
+    combo.activated.emit(combo.findData(target))
+    assert combo.currentData() == original_type
+    assert page._line_from_row(2).cantidad_base_g == before
+
+    combo.activated.emit(combo.findData(target))
+    assert f"{before},00 g" in summaries[-1] and f"{after},00 g" in summaries[-1]
+    assert combo.currentData() == target
+    result = page._line_from_row(2)
+    assert result.cantidad_base_g == after
+    assert result.proceso_nombre == "Frutas" and result.notas == "Al final"
+    assert result.precio_kg_snapshot == 0
+    assert page._line_from_row(0).cantidad_base_g == 625
+    assert page._line_from_row(1).cantidad_base_g == 5
+
+
 def test_recalculate_displays_formula_flour_percentages_across_processes(page, monkeypatch):
     from app.services.recipe_calculation_service import RecipeCalculationService
 

@@ -140,6 +140,23 @@ def _white_icon_from_svg(svg_path: Path, *, keep_white_when_disabled: bool = Fal
     return icon
 
 
+def _bakers_yeast_type(name: str) -> str | None:
+    words = set(re.findall(r"\w+", name.casefold()))
+    if "levadura" not in words or words & {
+        "química", "quimica", "cerveza", "nutricional", "inactiva", "gasificante", "royal", "madre",
+    }:
+        return None
+    if words & {"instantánea", "instantanea", "instant", "liofilizada"}:
+        return "instant"
+    if {"seca", "activa"} <= words:
+        return None
+    if "seca" in words or "activa" in words:
+        return "unknown"
+    if words & {"fresca", "prensada"}:
+        return "fresh"
+    return "unknown"
+
+
 def _unique_process_names(values: list[str]) -> list[str]:
     names: list[str] = []
     for value in values:
@@ -1697,6 +1714,14 @@ class RecipesPage(QWidget):
         lines_layout.setContentsMargins(6, 2, 6, 6)
         lines_layout.setSpacing(5)
         lines_toolbar = QHBoxLayout()
+        self.yeast_type_combo = QComboBox()
+        self.yeast_type_combo.setAccessibleName("Tipo de levadura")
+        self.yeast_type_combo.addItem("Tipo de levadura", None)
+        self.yeast_type_combo.addItem("Levadura fresca", "fresh")
+        self.yeast_type_combo.addItem("Levadura seca instantánea", "instant")
+        self.yeast_type_combo.activated.connect(self._change_yeast_type)
+        self.yeast_type_combo.hide()
+        lines_toolbar.addWidget(self.yeast_type_combo)
         lines_toolbar.addStretch()
         self.move_line_up_btn = QPushButton()
         self.move_line_down_btn = QPushButton()
@@ -2879,6 +2904,7 @@ class RecipesPage(QWidget):
             self.lines_table.setRowHidden(row, proc != active)
         self._refresh_recipe_lines_totals()
         self._update_line_move_buttons()
+        self._refresh_yeast_type()
 
     def _add_process(self) -> None:
         raw, ok = QInputDialog.getText(self, "Nuevo proceso", "Nombre del proceso")
@@ -3475,6 +3501,97 @@ class RecipesPage(QWidget):
         self._ensure_trailing_empty_line()
         self._on_lines_changed()
 
+    def _yeast_lines(self) -> list[tuple[int, RecetaLinea, str]]:
+        rows = []
+        for row in range(self.lines_table.rowCount()):
+            yeast_type = _bakers_yeast_type(self._cell_text(row, self.COL_INGREDIENTE))
+            if yeast_type is None:
+                continue
+            line = self._line_from_row(row)
+            if line.tipo_linea == "ingrediente" and not line.es_subreceta:
+                rows.append((row, line, yeast_type))
+        return rows
+
+    def _refresh_yeast_type(self) -> None:
+        yeast_lines = self._yeast_lines()
+        types = {yeast_type for _, _, yeast_type in yeast_lines}
+        combo = self.yeast_type_combo
+        combo.setVisible(bool(types))
+        selected = combo.findData(next(iter(types))) if len(types) == 1 else -1
+        combo.setCurrentIndex(max(0, selected))
+
+    def _change_yeast_type(self, index: int) -> None:
+        target = self.yeast_type_combo.itemData(index)
+        self._refresh_yeast_type()
+        if target is None:
+            return
+        labels = {"fresh": "Levadura fresca", "instant": "Levadura seca instantánea"}
+        changes = []
+        for row, line, current in self._yeast_lines():
+            if current == "unknown":
+                selected, accepted = QInputDialog.getItem(
+                    self, "Identificar levadura",
+                    f"¿Qué tipo de levadura es «{line.nombre_mostrado}» en {line.proceso_nombre}?",
+                    ["", *labels.values()], 0, False,
+                )
+                if not accepted or not selected:
+                    return
+                current = next(key for key, label in labels.items() if label == selected)
+            if current == target:
+                continue
+            qty = line.cantidad_base_g
+            converted = round(qty / 3 if target == "instant" else qty * 3, 2)
+            if not isfinite(converted) or converted <= 0:
+                QMessageBox.warning(self, "Cambiar levadura", "Introduce una dosis válida antes de convertir.")
+                return
+            changes.append((row, line, converted))
+        if not changes:
+            return
+
+        choices = [item for item in self.recipe_service.search_ingredients("levadura")
+                   if _bakers_yeast_type(item.nombre) == target]
+        ingredient = choices[0] if len(choices) == 1 else None
+        if len(choices) > 1:
+            names = [f"{item.nombre} · {item.codigo or item.tipo_origen}" for item in choices]
+            options = [f"{i + 1}. {name}" for i, name in enumerate(names)]
+            selected, accepted = QInputDialog.getItem(
+                self, "Elegir levadura", "Selecciona la ficha que vas a usar:", options, 0, False,
+            )
+            if not accepted:
+                return
+            ingredient = choices[options.index(selected)]
+        name = ingredient.nombre if ingredient else ("Levadura liofilizada" if target == "instant" else labels[target])
+        preview = "\n".join(
+            f"{line.proceso_nombre}: {line.nombre_mostrado} {self._format_number(line.cantidad_base_g)} g"
+            f" → {name} {self._format_number(converted)} g"
+            for _, line, converted in changes
+        )
+        if ingredient is None or ingredient.precio_kg <= 0:
+            preview += "\n\nLa levadura de destino queda sin precio. Puedes introducirlo en Escandallo."
+        answer = QMessageBox.question(
+            self, "Cambiar levadura", f"{preview}\n\n¿Aplicar estas dosis? El agua seguirá igual.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        signals_blocked = self.lines_table.blockSignals(True)
+        try:
+            for row, line, converted in changes:
+                self._set_line_row(row, RecetaLinea(
+                    receta_id=line.receta_id, orden=line.orden, proceso_nombre=line.proceso_nombre,
+                    notas=line.notas, cantidad_base_g=converted, nombre_mostrado=name,
+                    tipo_origen=ingredient.tipo_origen if ingredient else "std",
+                    ingrediente_id=(ingredient.ingrediente_id or None) if ingredient else None,
+                    codigo_ingrediente=ingredient.codigo if ingredient else "",
+                    familia=ingredient.familia if ingredient else "Levaduras",
+                    subfamilia=ingredient.subfamilia if ingredient else "",
+                    precio_kg_snapshot=ingredient.precio_kg if ingredient else 0.0,
+                ))
+        finally:
+            self.lines_table.blockSignals(signals_blocked)
+        self._on_lines_changed()
+
     def _ensure_trailing_empty_line(self) -> None:
         """Mantiene una fila libre al final para que la tabla pueda crecer sin límite."""
         if self.lines_table.rowCount() <= 0:
@@ -3614,6 +3731,7 @@ class RecipesPage(QWidget):
         if hasattr(self, "documents_tab") and self.editor_tabs.currentIndex() == 5:
             self.documents_tab.refresh(self.current_recipe_id, self._build_lines())
         self._update_line_move_buttons()
+        self._refresh_yeast_type()
         self._auto_recalculate_summary()
         self._refresh_escandallo_table()
         self._schedule_autosave()
