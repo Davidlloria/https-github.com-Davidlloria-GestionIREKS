@@ -4,11 +4,51 @@ import json
 from pathlib import Path
 import pytest
 from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QWidget
 from app.repositories.recipe_repository import CustomerRecipePrice
 from app.ui.widgets.recipes_page import RecipesPage
-from app.models import RecetaLinea
+from app.models import Receta, RecetaLinea
 from app.viewmodels import IngredientChoice
+
+
+def test_customer_recipe_list_keeps_loaded_recipe_selected_after_refresh(monkeypatch):
+    from app.repositories.recipe_repository import RecipeAggregate
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(RecipesPage, "_load_customers", lambda self: None)
+    monkeypatch.setattr(RecipesPage, "_flush_autosave", lambda self: None)
+    recipes = [Receta(id=12, nombre="Primera", cliente_id="c1"), Receta(id=34, nombre="Segunda", cliente_id="c1")]
+    monkeypatch.setattr("app.services.recipe_service.RecipeService.list_recipes", lambda self, **kwargs: recipes)
+    monkeypatch.setattr("app.services.recipe_service.RecipeService.get_recipe",
+                        lambda self, recipe_id, **kwargs: RecipeAggregate(next(r for r in recipes if r.id == recipe_id), []))
+    page = RecipesPage()
+    try:
+        page.recipe_tabs.setCurrentIndex(1)
+        table = page.customer_recipe_table
+        table.sortItems(1, Qt.SortOrder.AscendingOrder)
+        page.show()
+        app.processEvents()
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton,
+                         pos=table.visualItemRect(table.item(0, 1)).center())
+        assert page.current_recipe_id == 12
+
+        # A refresh must follow the formula's identity when its row moves.
+        recipes[0].nombre = "Última"
+        recipes.reverse()
+        page._reload_recipe_list()
+        assert table.currentRow() == 1
+        selected = table.selectionModel().selectedRows()
+        assert len(selected) == 1
+        assert selected[0].data(Qt.ItemDataRole.UserRole) == page.current_recipe_id
+
+        recipes.pop()
+        page._reload_recipe_list()
+        assert not table.selectionModel().selectedRows()
+        assert table.currentRow() == -1
+    finally:
+        page.close()
 
 
 @pytest.fixture

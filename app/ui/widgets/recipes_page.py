@@ -2788,16 +2788,17 @@ class RecipesPage(QWidget):
                     cell.setData(Qt.ItemDataRole.UserRole, recipe_id)
                 active_table.setItem(row, col, cell)
         active_table.setSortingEnabled(True)
+        self._select_recipe_in_active_table(self.current_recipe_id)
 
     def _select_recipe_in_active_table(self, recipe_id: int | None) -> None:
-        if not recipe_id:
-            return
         table = self._active_recipe_table()
-        for row in range(table.rowCount()):
-            item = table.item(row, 0)
-            if item and int(item.data(Qt.ItemDataRole.UserRole) or 0) == recipe_id:
-                table.selectRow(row)
-                return
+        if recipe_id:
+            for row in range(table.rowCount()):
+                item = table.item(row, 0)
+                if item and item.data(Qt.ItemDataRole.UserRole) == recipe_id:
+                    table.selectRow(row)
+                    return
+        table.selectionModel().clear()
 
     def _active_recipe_table(self) -> QTableWidget:
         if self.recipe_tabs.currentIndex() == 0:
@@ -3122,7 +3123,6 @@ class RecipesPage(QWidget):
         if not recipe_id:
             return
         self._flush_autosave()
-        self._select_recipe_in_active_table(recipe_id)
         self._load_recipe(recipe_id)
 
     def _load_recipe(self, recipe_id: int) -> None:
@@ -3167,6 +3167,7 @@ class RecipesPage(QWidget):
             self._update_inline_customer_name()
         finally:
             self._is_loading_recipe = False
+        self._select_recipe_in_active_table(self.current_recipe_id)
         if images_migrated:
             self._schedule_autosave()
 
@@ -3253,7 +3254,6 @@ class RecipesPage(QWidget):
         self.customer_filter_selected_id = dialog.selected_customer_id
         self._refresh_customer_filter_input(dialog.selected_customer_label)
         self._reload_recipe_list()
-        self._select_recipe_in_active_table(self.current_recipe_id)
         self._load_recipe(self.current_recipe_id)
         QMessageBox.information(self, "Recetas", "Cliente de la receta actualizado.")
 
@@ -3969,7 +3969,6 @@ class RecipesPage(QWidget):
                 return
             self.current_recipe_id = result.saved_recipe_id
             self._reload_recipe_list()
-            self._select_recipe_in_active_table(self.current_recipe_id)
         except Exception as exc:
             print(f"[AUTOSAVE] Error guardando receta: {exc}")
             traceback.print_exc()
