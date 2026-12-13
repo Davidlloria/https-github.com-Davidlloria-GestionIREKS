@@ -125,7 +125,7 @@ def _customer_display_name(customer: Any) -> str:
     ).strip()
 
 
-def _white_icon_from_svg(svg_path: Path) -> QIcon:
+def _white_icon_from_svg(svg_path: Path, *, keep_white_when_disabled: bool = False) -> QIcon:
     source = QPixmap(str(svg_path))
     white = QPixmap(source.size())
     white.fill(Qt.GlobalColor.transparent)
@@ -134,7 +134,10 @@ def _white_icon_from_svg(svg_path: Path) -> QIcon:
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
     painter.fillRect(white.rect(), QColor("#FFFFFF"))
     painter.end()
-    return QIcon(white)
+    icon = QIcon(white)
+    if keep_white_when_disabled:
+        icon.addPixmap(white, QIcon.Mode.Disabled)
+    return icon
 
 
 def _unique_process_names(values: list[str]) -> list[str]:
@@ -1701,14 +1704,17 @@ class RecipesPage(QWidget):
             label = "Subir línea" if direction == -1 else "Bajar línea"
             icon = "arrow-up.svg" if direction == -1 else "arrow-down.svg"
             color, hover = ("#2563EB", "#1D4ED8") if direction == -1 else ("#16805D", "#116747")
-            button.setIcon(_white_icon_from_svg(Path(__file__).resolve().parents[3] / "assets" / "icons" / icon))
+            button.setIcon(_white_icon_from_svg(
+                Path(__file__).resolve().parents[3] / "assets" / "icons" / icon,
+                keep_white_when_disabled=True,
+            ))
             button.setIconSize(QSize(16, 16))
             button.setFixedSize(28, 28)
             button.setStyleSheet(
                 "QPushButton { min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px; "
                 f"padding: 0; border: none; border-radius: 4px; background: {color}; }}"
                 f"QPushButton:hover {{ background: {hover}; }}"
-                "QPushButton:disabled { background: #CBD5E1; }"
+                "QPushButton:disabled { background: #64748B; }"
             )
             button.setToolTip(f"{label} dentro del proceso activo")
             button.setAccessibleName(label)

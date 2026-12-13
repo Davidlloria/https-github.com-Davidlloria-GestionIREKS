@@ -3,7 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 import json
 from pathlib import Path
 import pytest
-from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtGui import QContextMenuEvent, QIcon
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QWidget
@@ -503,6 +503,12 @@ def test_move_line_skips_other_processes_and_empty_rows(page, monkeypatch):
     page.lines_table.selectRow(2)
     assert not page.move_line_up_btn.isEnabled() and not page.move_line_down_btn.isEnabled()
     page.lines_table.clearSelection()
+    for button in (page.move_line_up_btn, page.move_line_down_btn):
+        assert not button.isEnabled()
+        normal = button.icon().pixmap(button.iconSize(), QIcon.Mode.Normal).toImage()
+        disabled = button.icon().pixmap(button.iconSize(), QIcon.Mode.Disabled).toImage()
+        assert not normal.isNull()
+        assert disabled == normal
     page._move_line(1)
     assert saves == [True, True]
 
