@@ -51,6 +51,59 @@ def test_customer_recipe_list_keeps_loaded_recipe_selected_after_refresh(monkeyp
         page.close()
 
 
+def test_opening_customer_recipes_keeps_order_and_only_saves_pending_edits(monkeypatch):
+    from app.repositories.recipe_repository import RecipeAggregate
+    from app.services.recipe_active_flow_service import RecipeActiveFlowResult
+
+    app = QApplication.instance() or QApplication([])
+    recipes = [Receta(id=i, nombre="Pan", cliente_id="c1") for i in (12, 34, 56)]
+    monkeypatch.setattr(RecipesPage, "_load_customers", lambda self: None)
+    monkeypatch.setattr("app.services.recipe_service.RecipeService.list_recipes", lambda self, **kwargs: recipes)
+    monkeypatch.setattr("app.services.recipe_service.RecipeService.get_recipe",
+                        lambda self, recipe_id, **kwargs: RecipeAggregate(next(r for r in recipes if r.id == recipe_id), []))
+    page = RecipesPage()
+    writes = []
+
+    def save(payload, lines, **kwargs):
+        recipe = next(r for r in recipes if r.id == payload.recipe_id)
+        writes.append((recipe.id, payload.observaciones))
+        recipes.remove(recipe)
+        recipes.insert(0, recipe)
+        return RecipeActiveFlowResult(status="saved", receta=recipe, saved_recipe_id=recipe.id)
+
+    monkeypatch.setattr(page.recipe_active_flow_service, "autosave_recipe", save)
+    try:
+        page.recipe_tabs.setCurrentIndex(1)
+        page.cliente_combo.addItem("Cliente de prueba", "c1")
+        table = page.customer_recipe_table
+        table.sortItems(1, Qt.SortOrder.AscendingOrder)
+        page.show()
+        app.processEvents()
+
+        def listed_ids():
+            return [table.item(row, 0).data(Qt.ItemDataRole.UserRole) for row in range(table.rowCount())]
+
+        def click(row):
+            QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton,
+                             pos=table.visualItemRect(table.item(row, 1)).center())
+
+        original = listed_ids()
+        click(0)
+        click(1)
+        assert page.current_recipe_id == original[1]
+        assert writes == []
+        assert listed_ids() == original
+
+        page.observaciones_input.setPlainText("Observación pendiente")
+        click(2)
+        assert writes == [(original[1], "Observación pendiente")]
+        assert page.current_recipe_id == original[2]
+        assert listed_ids() == original
+        assert table.currentRow() == 2
+    finally:
+        page.close()
+
+
 @pytest.fixture
 def page(monkeypatch):
     app = QApplication.instance() or QApplication([])

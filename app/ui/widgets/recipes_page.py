@@ -1592,6 +1592,8 @@ class RecipesPage(QWidget):
         self.codigo_input = QLineEdit()
         self.version_input = QLineEdit("1.0")
         self.estado_input = QLineEdit("borrador")
+        for field in (self.codigo_input, self.version_input, self.estado_input):
+            field.textChanged.connect(self._schedule_autosave)
         self.masa_spin = self._double_spin(0, 1_000_000, 2)
         self.peso_spin = self._double_spin(0, 100_000, 2)
         self.piezas_spin = QSpinBox()
@@ -1600,6 +1602,8 @@ class RecipesPage(QWidget):
         self.peso_spin.valueChanged.connect(self._refresh_escandallo_table)
         self.piezas_spin.valueChanged.connect(self._refresh_escandallo_table)
         self.merma_spin = self._double_spin(0, 100, 2)
+        for field in (self.masa_spin, self.peso_spin, self.piezas_spin, self.merma_spin):
+            field.valueChanged.connect(self._schedule_autosave)
 
         self.customer_header_box = QGroupBox("Cliente")
         self.customer_header_box.setObjectName("customerHeaderBox")
@@ -1930,6 +1934,7 @@ class RecipesPage(QWidget):
         notes_group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         notes_layout = QVBoxLayout(notes_group)
         self.observaciones_input = QPlainTextEdit()
+        self.observaciones_input.textChanged.connect(self._schedule_autosave)
         self.observaciones_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.observaciones_input.setPlaceholderText("Observaciones...")
         self.proceso_input = ExpandablePlainTextEdit(self._open_process_editor_dialog)
@@ -2821,15 +2826,22 @@ class RecipesPage(QWidget):
         active_table.setSortingEnabled(True)
         self._select_recipe_in_active_table(self.current_recipe_id)
 
-    def _select_recipe_in_active_table(self, recipe_id: int | None) -> None:
-        table = self._active_recipe_table()
+    @staticmethod
+    def _recipe_row(table: QTableWidget, recipe_id: int | None) -> int | None:
         if recipe_id:
             for row in range(table.rowCount()):
                 item = table.item(row, 0)
                 if item and item.data(Qt.ItemDataRole.UserRole) == recipe_id:
-                    table.selectRow(row)
-                    return
-        table.selectionModel().clear()
+                    return row
+        return None
+
+    def _select_recipe_in_active_table(self, recipe_id: int | None) -> None:
+        table = self._active_recipe_table()
+        row = self._recipe_row(table, recipe_id)
+        if row is None:
+            table.selectionModel().clear()
+        else:
+            table.selectRow(row)
 
     def _active_recipe_table(self) -> QTableWidget:
         if self.recipe_tabs.currentIndex() == 0:
@@ -4072,7 +4084,7 @@ class RecipesPage(QWidget):
         super().hideEvent(event)
 
     def _flush_autosave(self) -> None:
-        if self._is_loading_recipe or self._document_import_pending:
+        if self._is_loading_recipe or self._document_import_pending or not self._autosave_timer.isActive():
             return
         self._autosave_timer.stop()
         self._perform_autosave()
@@ -4092,7 +4104,13 @@ class RecipesPage(QWidget):
                     print(f"[AUTOSAVE] Error guardando receta: {result.message}")
                 return
             self.current_recipe_id = result.saved_recipe_id
-            self._reload_recipe_list()
+            table = self._active_recipe_table()
+            row = self._recipe_row(table, self.current_recipe_id)
+            name = table.item(row, 1) if row is not None else None
+            # Saving content without a visible list change must not reorder equal titles.
+            search_active = table is self.ireks_recipe_table and bool(self.ireks_recipe_search.text().strip())
+            if search_active or name is None or result.receta is None or name.text() != result.receta.nombre:
+                self._reload_recipe_list()
         except Exception as exc:
             print(f"[AUTOSAVE] Error guardando receta: {exc}")
             traceback.print_exc()
