@@ -871,6 +871,10 @@ class PdfService:
             story.append(self._build_minimal_escandallo_table(escandallo_lines, body_style, body_right, header_style))
             story.append(Spacer(1, 3 * mm))
             story.append(self._build_minimal_escandallo_pills(receta, escandallo_lines, body_style, body_right))
+        observations = (receta.observaciones or "").strip()
+        if observations:
+            story.append(Paragraph("OBSERVACIONES", section_style))
+            story.append(Paragraph(escape(observations).replace("\n", "<br/>"), body_style))
         if include_nutrition:
             story.append(Paragraph("VALORES NUTRICIONALES", section_style))
             story.append(self._build_minimal_nutrition_table(receta, lineas, body_style, body_right, header_style))

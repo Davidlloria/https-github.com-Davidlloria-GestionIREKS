@@ -21,6 +21,7 @@ def test_minimal_recipe_pdf_includes_recipe_and_optional_escandallo(tmp_path) ->
         peso_pieza_g=250,
         merma_pct=14,
         proceso="Amasar durante 10 minutos.\nFermentar 30 minutos.",
+        observaciones="Mantener la masa a < 24 °C.\nComprobar volumen y textura.",
         escandallo_detalle_json=json.dumps({"costes_fijos": "1,20"}),
     )
     lines = [
@@ -78,13 +79,17 @@ def test_minimal_recipe_pdf_includes_recipe_and_optional_escandallo(tmp_path) ->
     assert "215,00 g" in text
     assert "TOTAL PIEZAS" in text
     assert "COSTE UNITARIO" in text
+    assert "Mantener la masa a < 24 °C." in text
+    assert "Comprobar volumen y textura." in text
+    assert text.index("COSTE UNITARIO") < text.index("OBSERVACIONES") < text.index("VALORES NUTRICIONALES")
     assert "TOTAL" in text
     assert "VALORES NUTRICIONALES" in text
     assert "INFORMACIÓN NUTRICIONAL" in text
 
 
 def test_minimal_recipe_pdf_shows_baked_weight_without_costing_or_baker_percentage(tmp_path) -> None:
-    recipe = Receta(cliente_id="cliente-1", nombre="Pan", codigo_receta="PAN-1", peso_pieza_g=100, merma_pct=19)
+    recipe = Receta(cliente_id="cliente-1", nombre="Pan", codigo_receta="PAN-1", peso_pieza_g=100, merma_pct=19,
+                    observaciones="Enfriar en rejilla.")
     lines = [
         RecetaLinea(
             receta_id=1,
@@ -110,6 +115,7 @@ def test_minimal_recipe_pdf_shows_baked_weight_without_costing_or_baker_percenta
     assert "CANTIDAD" in text
     assert "100,00 %" not in text
     assert "ESCANDALLO" not in text
+    assert "OBSERVACIONES" in text and "Enfriar en rejilla." in text
     assert "19,00 %" in text
     assert "81,00 g" in text
 
