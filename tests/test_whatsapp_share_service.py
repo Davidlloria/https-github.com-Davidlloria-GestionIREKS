@@ -86,8 +86,8 @@ def test_reveal_file_uses_windows_explorer_selection(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    path = tmp_path / "Ficha técnica.pdf"
-    calls: list[tuple[list[str], int]] = []
+    path = tmp_path / "Documentación del producto" / "Ficha técnica, versión 2.pdf"
+    calls: list[tuple[str, int]] = []
     monkeypatch.setattr(
         service_module.subprocess,
         "Popen",
@@ -95,4 +95,4 @@ def test_reveal_file_uses_windows_explorer_selection(
     )
 
     assert WhatsAppShareService.reveal_file(path) is True
-    assert calls[0][0] == ["explorer.exe", f"/select,{path.resolve()}"]
+    assert calls[0][0] == f'explorer.exe /select,"{path.resolve()}"'

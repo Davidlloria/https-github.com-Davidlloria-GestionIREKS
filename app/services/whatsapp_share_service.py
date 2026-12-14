@@ -102,8 +102,9 @@ class WhatsAppShareService:
     def reveal_file(path: Path) -> bool:
         resolved = Path(path).resolve()
         try:
+            # Explorer parses /select, itself. Quote the path, not the whole switch.
             subprocess.Popen(
-                ["explorer.exe", f"/select,{resolved}"],
+                f'explorer.exe /select,"{resolved}"',
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except OSError:
