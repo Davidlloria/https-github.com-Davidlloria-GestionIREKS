@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QPoint, QUrl
 from PySide6.QtWidgets import QApplication, QDialog
 
 import app.ui.widgets.ingredients_page as page_module
@@ -101,6 +101,30 @@ def test_product_documents_tab_lists_and_opens_related_sheet(
 
     assert library.resolved_ids == ["document-1"]
     assert [Path(url.toLocalFile()) for url in opened_urls] == [library.path]
+    page.close()
+
+
+def test_product_document_context_menu_opens_its_source_folder(monkeypatch, tmp_path: Path) -> None:
+    app = _application()
+    page, _links, library, _whatsapp = _page(monkeypatch, tmp_path)
+    opened = []
+    enabled = []
+    monkeypatch.setattr(page_module.QDesktopServices, "openUrl", lambda url: opened.append(Path(url.toLocalFile())) or True)
+
+    class TestMenu(page_module.QMenu):
+        def exec(self, position):
+            action = next(action for action in self.actions() if action.text() == "Abrir carpeta de origen")
+            enabled.append(action.isEnabled())
+            if action.isEnabled():
+                action.trigger()
+
+    monkeypatch.setattr(page_module, "QMenu", TestMenu)
+    page._reload_product_documents("product-1")
+    page._show_product_document_menu(QPoint(1, 1))
+    page._show_product_document_menu(QPoint(1, page.product_documents_table.rowHeight(0) + 1))
+    assert enabled == [True, False]
+    assert library.resolved_ids == ["document-1"]
+    assert opened == [library.path.parent]
     page.close()
 
 

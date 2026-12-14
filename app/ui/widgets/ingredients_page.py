@@ -2951,6 +2951,10 @@ class IngredientsIreksPage(QWidget):
             self.product_documents_table.selectRow(row)
         document = self._selected_product_document() if row >= 0 else None
         menu = QMenu(self)
+        open_folder = menu.addAction("Abrir carpeta de origen")
+        open_folder.setEnabled(document is not None)
+        open_folder.triggered.connect(lambda: self._open_selected_product_document(folder=True))
+        menu.addSeparator()
         add = menu.addAction("Añadir ficha al correo")
         add.setEnabled(bool(document and document.relation_type == "technical_sheet" and document.document_id not in self._mail_technical_sheets))
         add.triggered.connect(self._add_product_document_to_mail)
@@ -3000,7 +3004,7 @@ class IngredientsIreksPage(QWidget):
             return
         self.product_documents_status.setText("Correo preparado en Outlook para su revisión.")
 
-    def _open_selected_product_document(self) -> None:
+    def _open_selected_product_document(self, *, folder: bool = False) -> None:
         document = self._selected_product_document()
         if document is None:
             return
@@ -3009,11 +3013,13 @@ class IngredientsIreksPage(QWidget):
         except (DocumentNotFoundError, UnsafeDocumentPathError) as exc:
             QMessageBox.warning(self, "Documentos", str(exc))
             return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+        target = path.parent if folder else path
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
             QMessageBox.warning(
                 self,
                 "Documentos",
-                "Windows no pudo abrir el documento con la aplicación predeterminada.",
+                "Windows no pudo abrir la carpeta de origen." if folder
+                else "Windows no pudo abrir el documento con la aplicación predeterminada.",
             )
 
     def _share_selected_product_document(self) -> None:
