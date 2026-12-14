@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QUrl
@@ -104,12 +105,13 @@ def test_product_documents_tab_lists_and_opens_related_sheet(
     page.close()
 
 
-def test_product_document_context_menu_opens_its_source_folder(monkeypatch, tmp_path: Path) -> None:
+def test_product_document_context_menu_reveals_the_right_clicked_file(monkeypatch, tmp_path: Path) -> None:
     app = _application()
-    page, _links, library, _whatsapp = _page(monkeypatch, tmp_path)
-    opened = []
+    first = _document()
+    second = replace(first, document_id="document-2", name="Otra ficha.pdf")
+    page, _links, library, whatsapp = _page(monkeypatch, tmp_path, documents=[first, second])
+    library.path = tmp_path / second.name
     enabled = []
-    monkeypatch.setattr(page_module.QDesktopServices, "openUrl", lambda url: opened.append(Path(url.toLocalFile())) or True)
 
     class TestMenu(page_module.QMenu):
         def exec(self, position):
@@ -120,11 +122,14 @@ def test_product_document_context_menu_opens_its_source_folder(monkeypatch, tmp_
 
     monkeypatch.setattr(page_module, "QMenu", TestMenu)
     page._reload_product_documents("product-1")
-    page._show_product_document_menu(QPoint(1, 1))
-    page._show_product_document_menu(QPoint(1, page.product_documents_table.rowHeight(0) + 1))
+    table = page.product_documents_table
+    clicked_row = next(row for row in range(table.rowCount()) if table.item(row, 0).text() == second.name)
+    table.selectRow(1 - clicked_row)
+    page._show_product_document_menu(QPoint(1, table.rowViewportPosition(clicked_row) + 1))
+    page._show_product_document_menu(QPoint(1, table.rowViewportPosition(1) + table.rowHeight(1) + 1))
     assert enabled == [True, False]
-    assert library.resolved_ids == ["document-1"]
-    assert opened == [library.path.parent]
+    assert library.resolved_ids == ["document-2"]
+    assert whatsapp.revealed == [library.path]
     page.close()
 
 

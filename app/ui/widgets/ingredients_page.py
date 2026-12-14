@@ -3013,12 +3013,15 @@ class IngredientsIreksPage(QWidget):
         except (DocumentNotFoundError, UnsafeDocumentPathError) as exc:
             QMessageBox.warning(self, "Documentos", str(exc))
             return
-        target = path.parent if folder else path
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
+        opened = (
+            self.whatsapp_share_service.reveal_file(path)
+            if folder else QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        )
+        if not opened:
             QMessageBox.warning(
                 self,
                 "Documentos",
-                "Windows no pudo abrir la carpeta de origen." if folder
+                "Windows no pudo mostrar el documento en su carpeta de origen." if folder
                 else "Windows no pudo abrir el documento con la aplicación predeterminada.",
             )
 
