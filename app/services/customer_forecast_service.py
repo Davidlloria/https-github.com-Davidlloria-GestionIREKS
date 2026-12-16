@@ -73,8 +73,12 @@ class CustomerForecastService:
                 price_kg = None
                 if price is not None and kg > 0:
                     price_kg = (price / kg).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                name = product.articulo_descripcion or product.articulo_referencia
+                if kg > 0:
+                    weight = format(kg.normalize(), "f").replace(".", ",")
+                    name += f" · {weight} kg"
                 result.append(ForecastProduct(
-                    label, price, product.articulo_id, product.articulo_descripcion,
+                    label, price, product.articulo_id, name,
                     codes.get(product.articulo_id, ""), price_kg,
                 ))
             return "IREKS" if direct else "Distribuidor", result

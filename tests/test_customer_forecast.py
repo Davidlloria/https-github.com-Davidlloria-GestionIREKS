@@ -291,6 +291,7 @@ def test_text_inputs_keyboard_paste_validation_and_no_warehouse(monkeypatch):
 
 def test_export_excel_cancel_failure_and_current_values(monkeypatch):
     from app.ui.widgets import customer_forecast_dialog as module
+    monkeypatch.setattr(CustomerForecastDialog, "_select_columns", lambda *args: tuple(range(11)))
     application()
     dialog = CustomerForecastDialog(SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente"), service=FakeService())
     assert not dialog.excel_button.isEnabled()
@@ -358,6 +359,7 @@ def test_export_workbook_numbers_dates_pending_and_literal_text():
 @pytest.mark.parametrize("kind", ["Presupuesto", "Previsión"])
 def test_local_preview(monkeypatch, kind):
     from PySide6.QtWidgets import QDialog, QPlainTextEdit, QLineEdit
+    monkeypatch.setattr(CustomerForecastDialog, "_select_columns", lambda *args: tuple(range(11)))
     application()
     customer = SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente", cliente_email="c@example.org")
     dialog = CustomerForecastDialog(customer, service=FakeService())
@@ -390,6 +392,7 @@ def test_edited_preview_opens_unsent_text_draft(monkeypatch, tmp_path):
     from PySide6.QtWidgets import QDialog, QLineEdit, QPlainTextEdit, QPushButton
     from app.ui.widgets import customer_forecast_dialog as module
 
+    monkeypatch.setattr(CustomerForecastDialog, "_select_columns", lambda *args: tuple(range(11)))
     application()
     calls = []
     outlook = tmp_path / "olk.exe"
@@ -456,7 +459,7 @@ def test_forecast_product_columns_and_distributor_reference():
     table = dialog.table
     columns = [table.horizontalHeader().logicalIndex(i) for i in range(table.columnCount())]
     assert [table.item(0, c).text() if table.item(0, c) else table.cellWidget(0, c).text()
-            for c in columns[:6]] == ["001", "Mezcla", "L1", "1", "2,50", "25,0"]
+            for c in columns[:6]] == ["001", "Mezcla · 10 kg", "L1", "1", "2,50", "25,0"]
     assert table.item(0, 8).text() == "12"
     for c in (2, 10, 8):
         assert table.item(0, c).textAlignment() & Qt.AlignmentFlag.AlignRight
@@ -468,4 +471,45 @@ def test_forecast_product_columns_and_distributor_reference():
         assert table.horizontalScrollBar().maximum() == 0
         assert table.columnWidth(0) >= 80
     dialog.hide()
+    dialog.deleteLater()
+
+
+def test_choose_columns_for_mail_and_excel(monkeypatch, tmp_path):
+    from openpyxl import load_workbook
+    from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QPlainTextEdit, QPushButton
+    application()
+    dialog = CustomerForecastDialog(SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente"), service=FakeService())
+    dialog._add_line(ForecastProduct("REF", Decimal("120"), name="Mezcla · 10 kg", distributor_code="007"))
+    previews = []
+    def choose(window):
+        checks = window.findChildren(QCheckBox)
+        if checks:
+            for check in checks:
+                check.setChecked(False)
+            confirm = next(b for b in window.findChildren(QPushButton) if b.text() == "Continuar")
+            assert not confirm.isEnabled()
+            for check in checks:
+                check.setChecked(check.text() in ("Cód. distribuidor", "Producto IREKS"))
+            confirm.click()
+            return window.result()
+        previews.append(window.findChild(QPlainTextEdit).toPlainText())
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", choose)
+    dialog.preview_button.click()
+    assert "007" in previews[0] and "Mezcla · 10 kg" in previews[0]
+    assert "120" not in previews[0] and "Total" not in previews[0] and "Lote" not in previews[0]
+    path = tmp_path / "selected.xlsx"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(path), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    dialog.excel_button.click()
+    wb = load_workbook(path)
+    assert wb.active.max_column == 2
+    assert list(wb.active.values)[3] == ("007", "Mezcla · 10 kg")
+    assert wb.active.auto_filter.ref == "A3:B4"
+    assert wb.active.max_row == 5
+    wb.close()
+    monkeypatch.setattr(QDialog, "exec", lambda window: QDialog.DialogCode.Rejected)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: pytest.fail("cancelled"))
+    dialog.excel_button.click()
     dialog.deleteLater()

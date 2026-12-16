@@ -6,14 +6,14 @@ import unicodedata
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor, QIntValidator, QTextCharFormat
 from PySide6.QtWidgets import (
-    QCalendarWidget, QComboBox, QPlainTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+    QCheckBox, QCalendarWidget, QComboBox, QPlainTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
     QFileDialog, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from app.services.recipe_mail_service import RecipeMailService
 from app.services.customer_forecast_service import CustomerForecastService
-from app.services.customer_forecast_export_service import export_forecast_excel
+from app.services.customer_forecast_export_service import COLUMNS, OUTPUT_ORDER, export_forecast_excel
 
 
 FORECAST_STYLE = """
@@ -313,7 +313,7 @@ class CustomerForecastDialog(QDialog):
         calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
         calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
         calendar.setStyleSheet("""
-            QCalendarWidget, QCalendarWidget * { font-family: "Segoe UI"; }
+            QCheckBox, QCalendarWidget, QCalendarWidget * { font-family: "Segoe UI"; }
             QCalendarWidget { background: white; color: #17365c; }
             QCalendarWidget QWidget#qt_calendar_navigationbar { background: #17365c; }
             QCalendarWidget QToolButton {
@@ -449,7 +449,49 @@ class CustomerForecastDialog(QDialog):
         self.status.setText(" · ".join(notices))
         self.status.setVisible(bool(notices))
 
+    def _select_columns(self, destination):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Columnas para {destination}")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Selecciona las columnas que quieres incluir"))
+        checks = {}
+        confirm = QPushButton("Continuar")
+        for column in OUTPUT_ORDER:
+            check = QCheckBox(COLUMNS[column])
+            check.setChecked(True)
+            checks[column] = check
+            layout.addWidget(check)
+            check.toggled.connect(lambda: confirm.setEnabled(any(c.isChecked() for c in checks.values())))
+        confirm.clicked.connect(dialog.accept)
+        layout.addWidget(confirm)
+        cancel = QPushButton("Cancelar")
+        cancel.clicked.connect(dialog.reject)
+        layout.addWidget(cancel)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        return tuple(k for k, c in checks.items() if c.isChecked()) if accepted else ()
+
+    def _output_rows(self):
+        rows = []
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            product = item.data(Qt.ItemDataRole.UserRole)
+            lot = item.data(Qt.ItemDataRole.UserRole + 1)
+            quantity = self.table.cellWidget(row, 1).value()
+            dates = [self.table.cellWidget(row, c) for c in (4, 5)]
+            rows.append([
+                item.text(), self.table.item(row, 7).text(), quantity, product.price,
+                self.service.amount(quantity, product.price),
+                *[e.date().toPython() if e.date() != e.minimumDate() else None for e in dates],
+                self.table.item(row, 6).text(), product.distributor_code or "—", product.price_kg,
+                lot.available if lot else None,
+            ])
+        return rows
+
     def _preview(self):
+        columns = self._select_columns("correo")
+        if not columns:
+            return
         kind = self.kind.currentText()
         dialog = QDialog(self)
         dialog.setWindowTitle("Vista previa del correo")
@@ -462,28 +504,27 @@ class CustomerForecastDialog(QDialog):
         subject = QLineEdit(f"{kind} de suministro · {self.customer_name}")
         layout.addWidget(subject)
         lines = ["Buenos días,", "", f"{kind} de suministro para {self.customer_name}", ""]
-        for row in range(self.table.rowCount()):
-            item = self.table.item(row, 0)
-            product = item.data(Qt.ItemDataRole.UserRole)
-            lot = item.data(Qt.ItemDataRole.UserRole + 1)
-            quantity = self.table.cellWidget(row, 1).value()
-            price = self._money(product.price) + " €/envase" if product.price else "Precio pendiente"
-            amount = self.table.item(row, 3).text() + " €" if product.price else "Pendiente"
-            lines.append(f"{product.label} · {quantity} envases · {price} · Importe: {amount}")
-            if lot:
-                lines.append(f"Lote {lot.lot or 'sin número'} · Stock consultado: {lot.available:g} env. · {lot.consulted:%d/%m/%Y %H:%M}")
-            else:
-                lines.append("Disponibilidad y lote pendientes de confirmar")
-            for column, label in ((4, "Entrega prevista"), (5, "Caducidad")):
-                editor = self.table.cellWidget(row, column)
-                value = editor.date().toString("dd/MM/yyyy") if editor.date() != editor.minimumDate() else "Pendiente"
-                lines.append(f"{label}: {value}")
-            status = self.table.item(row, 6).text()
-            if status:
-                lines.append(status)
+        for index, row in enumerate(self._output_rows()):
+            for column in columns:
+                value = row[column]
+                if column == 7 and not value:
+                    continue
+                if value is None:
+                    value = "Precio pendiente" if column in (3, 9) else "Pendiente"
+                elif isinstance(value, date):
+                    value = value.strftime("%d/%m/%Y")
+                elif isinstance(value, Decimal):
+                    value = self._money(value)
+                if column == 10 and row[column] is not None:
+                    lot = self.table.item(index, 0).data(Qt.ItemDataRole.UserRole + 1)
+                    value = f"{value} env. · {lot.consulted:%d/%m/%Y %H:%M}"
+                lines.append(f"{COLUMNS[column]}: {value}")
             lines.append("")
-        lines.extend([self.total.text(), "Importes sin impuestos ni transporte.",
-                      "Disponibilidad orientativa, sin reserva de existencias.", "", "Un saludo."])
+        if 4 in columns:
+            lines.append(self.total.text())
+        if any(c in columns for c in (3, 4, 9)):
+            lines.append("Importes sin impuestos ni transporte.")
+        lines.extend(["Disponibilidad orientativa, sin reserva de existencias.", "", "Un saludo."])
         body = QPlainTextEdit("\n".join(lines))
         layout.addWidget(body)
 
@@ -511,24 +552,17 @@ class CustomerForecastDialog(QDialog):
         self._recalculate()
         if not self.excel_button.isEnabled():
             return
+        columns = self._select_columns("Excel")
+        if not columns:
+            return
+        rows = self._output_rows()
         path, _ = QFileDialog.getSaveFileName(self, "Exportar a Excel", "prevision.xlsx" if self.kind.currentIndex() == 0 else "presupuesto.xlsx", "Excel (*.xlsx)")
         if not path:
             return
         if Path(path).suffix.lower() != ".xlsx":
             path += ".xlsx"
-        rows = []
-        for row in range(self.table.rowCount()):
-            product = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-            quantity = self.table.cellWidget(row, 1).value()
-            dates = [self.table.cellWidget(row, c) for c in (4, 5)]
-            rows.append([
-                product.label, self.table.item(row, 7).text(), quantity, product.price,
-                self.service.amount(quantity, product.price),
-                *[e.date().toPython() if e.date() != e.minimumDate() else None for e in dates],
-                self.table.item(row, 6).text(),
-            ])
         try:
-            export_forecast_excel(path, self.customer_name, self.tariff_name, self.year.value(), rows, self.kind.currentText())
+            export_forecast_excel(path, self.customer_name, self.tariff_name, self.year.value(), rows, self.kind.currentText(), columns)
         except Exception as exc:
             QMessageBox.warning(self, "Exportar a Excel", f"No se pudo guardar el Excel.\n{exc}")
             return
