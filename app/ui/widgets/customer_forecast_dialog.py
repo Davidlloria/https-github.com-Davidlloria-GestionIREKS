@@ -217,6 +217,11 @@ class CustomerForecastDialog(QDialog):
         self.year = ForecastIntegerEdit(2000, 9999, date.today().year)
         self.year.setFixedWidth(90)
         controls.addWidget(self.year)
+        self.price_button = QPushButton("Actualizar precios")
+        self.price_button.setToolTip("Aplicar la tarifa del año actual según el tipo de cliente a esta copia")
+        self.price_button.clicked.connect(self._refresh_prices)
+        self.price_button.hide()
+        controls.addWidget(self.price_button)
         layout.addLayout(controls)
         actions = QHBoxLayout()
         self.add_button = QPushButton("Añadir artículo")
@@ -288,6 +293,7 @@ class CustomerForecastDialog(QDialog):
     def restore(self, snapshot):
         tariff, year = snapshot["tariff"].rsplit(" · ", 1)
         self.refresh_button.show()
+        self.price_button.show()
         self.preview_button.setText("Volver a preparar correo")
         self.customer_name = snapshot["customer"]
         self.setWindowTitle(f"Historial · {self.customer_name} · Precios y stock guardados")
@@ -421,6 +427,54 @@ class CustomerForecastDialog(QDialog):
         editor.setEnabled(lot is None)
         editor.blockSignals(False)
 
+    @staticmethod
+    def _catalog_match(product, catalog):
+        if product.article_id and not product.article_id.startswith("legacy:"):
+            matches = [p for p in catalog if p.article_id == product.article_id]
+        else:
+            matches = [p for p in catalog if p.name == product.name and
+                       (not product.distributor_code or p.distributor_code == product.distributor_code)]
+        return matches[0] if len(matches) == 1 else None
+
+    def _refresh_prices(self):
+        year = date.today().year
+        try:
+            tariff, catalog = self.service.catalog(self.customer_id, year)
+        except Exception as exc:
+            QMessageBox.warning(self, "Actualizar precios", f"No se pudo consultar la tarifa.\n{exc}")
+            return
+        updated = []
+        missing = []
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            product = item.data(Qt.ItemDataRole.UserRole)
+            match = self._catalog_match(product, catalog)
+            if not match or match.price is None:
+                missing.append(item.text())
+            updated.append(replace(
+                product, article_id=match.article_id if match else product.article_id,
+                price=match.price if match else None, price_kg=match.price_kg if match else None,
+            ))
+        if missing:
+            message = (f"Tarifa {tariff} · {year}. Estos artículos no tienen precio confirmado y quedarán "
+                       "sin tarifa en la copia:\n\n" + "\n".join(missing) + "\n\n¿Aplicar la actualización?")
+            if QMessageBox.question(self, "Actualizar precios", message,
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                return
+        self.year.blockSignals(True)
+        self.year.setValue(year)
+        self.year.blockSignals(False)
+        self.tariff_name = tariff
+        self.distributor.setText(f"Tarifa aplicada: {tariff}")
+        self._catalog = catalog
+        self.add_button.setEnabled(bool(catalog))
+        for row, product in enumerate(updated):
+            self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, product)
+            self.table.item(row, 10).setText(self._money(product.price_kg) if product.price_kg is not None else "—")
+        self.setWindowTitle(f"Historial · {self.customer_name} · Precios actualizados a {year}")
+        self._recalculate()
+
     def _refresh_stock(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Actualizar stock, lotes y caducidad")
@@ -446,13 +500,12 @@ class CustomerForecastDialog(QDialog):
             combo = QComboBox()
             table.setCellWidget(row, 2, combo)
             if not product.article_id or product.article_id.startswith("legacy:"):
-                matches = [p for p in self._catalog if p.name == product.name and
-                           (not product.distributor_code or p.distributor_code == product.distributor_code)]
-                if len(matches) != 1:
+                match = self._catalog_match(product, self._catalog)
+                if not match:
                     combo.addItem("Artículo sin identificar · Se conserva la línea histórica")
                     combo.setEnabled(False)
                     continue
-                product = replace(product, article_id=matches[0].article_id)
+                product = replace(product, article_id=match.article_id)
             try:
                 if product.article_id not in cache:
                     cache[product.article_id] = self.service.lots(product.article_id)
@@ -507,6 +560,7 @@ class CustomerForecastDialog(QDialog):
         self.excel_button.setEnabled(bool(self.table.rowCount()) and not invalid and self.year.value() is not None)
         self.preview_button.setEnabled(self.excel_button.isEnabled())
         self.refresh_button.setEnabled(self.excel_button.isEnabled())
+        self.price_button.setEnabled(self.excel_button.isEnabled())
         self.save_button.setEnabled(False)
         if invalid:
             self.total.setText("Total pendiente: revisa las cantidades")

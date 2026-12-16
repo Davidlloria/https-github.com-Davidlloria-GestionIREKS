@@ -670,3 +670,53 @@ def test_refresh_history_copy_and_prepare_mail(monkeypatch):
     assert copy.table.cellWidget(0, 5).text() == "Pendiente"
     copy.deleteLater()
     editor.deleteLater()
+
+
+@pytest.mark.parametrize("customer_type,tariff,expected", [
+    ("directo", "IREKS", Decimal("20")),
+    ("indirecto", "Distribuidor", Decimal("30")),
+])
+def test_current_prices_on_history_copy(monkeypatch, customer_type, tariff, expected):
+    import json
+    application()
+    year = date.today().year
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all([
+            Cliente(cliente_id="c", cliente_tipo=customer_type),
+            IngredienteIreks(articulo_id="p", articulo_descripcion="Mix", articulo_envase_peso_total=10),
+            TarifaPrecioIreks(articulo_id="p", tarifa_ano=year, precio_fabricante=20, precio_distribuidor=30),
+        ])
+        session.commit()
+    service = CustomerForecastService(engine)
+    customer = SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente")
+    original = CustomerForecastDialog(customer, service=service)
+    assert original.price_button.isHidden()
+    original.year.setValue(year - 1)
+    original.tariff_name = "Distribuidor" if tariff == "IREKS" else "IREKS"
+    original._add_line(ForecastProduct("Mix", Decimal("12"), "p"),
+                       ForecastLot("w", "Principal", "L1", date(2035, 1, 1), Decimal("10")))
+    original.table.cellWidget(0, 1).setValue(3)
+    original._add_line(ForecastProduct("Sin tarifa", Decimal("8"), "missing"))
+    original._save()
+    saved = service.history("c")[0].contenido
+    dialog = CustomerForecastDialog(customer, service=service)
+    dialog.restore(json.loads(saved))
+    assert not dialog.price_button.isHidden()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    dialog.price_button.click()
+    assert dialog.year.value() == year - 1 and not dialog.save_button.isEnabled()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    dialog.price_button.click()
+    assert dialog.year.value() == year and dialog.tariff_name == tariff
+    rows = dialog._output_rows()
+    assert rows[0][1:5] == ["L1", 3, expected, expected * 3]
+    assert rows[0][9:] == [expected / 10, Decimal("10")]
+    assert rows[1][3] is None and "Incompleto" in dialog.total.text()
+    assert len(service.history("c")) == 1
+    dialog.save_button.click()
+    latest, previous = service.history("c")
+    assert previous.contenido == saved and latest.tarifa == f"{tariff} · {year}"
+    original.deleteLater()
+    dialog.deleteLater()
