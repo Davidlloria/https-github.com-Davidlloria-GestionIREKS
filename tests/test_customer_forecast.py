@@ -517,3 +517,55 @@ def test_choose_columns_for_mail_and_excel(monkeypatch, tmp_path):
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: pytest.fail("cancelled"))
     dialog.excel_button.click()
     dialog.deleteLater()
+
+
+def test_saved_versions_survive_reopening_and_history_follows_customer(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QTableWidget
+    from sqlmodel import create_engine
+    application()
+    url = "sqlite:///" + (tmp_path / "history.db").as_posix()
+    engine = create_engine(url)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all([Cliente(cliente_id="a", cliente_codigo=1), Cliente(cliente_id="b", cliente_codigo=2)])
+        session.commit()
+    customer = SimpleNamespace(cliente_id="a", cliente_nombre_comercial="Cliente")
+    dialog = CustomerForecastDialog(customer, service=CustomerForecastService(engine))
+    assert not dialog.save_button.isEnabled()
+    dialog._add_line(ForecastProduct("Mezcla", Decimal("12.50")), ForecastLot(
+        "w", "Principal", "L123", date(2030, 1, 1), Decimal("10")))
+    dialog.save_button.click()
+    assert not dialog.save_button.isEnabled()
+    dialog.kind.setCurrentText("Presupuesto")
+    dialog.table.cellWidget(0, 1).setValue(3)
+    dialog.save_button.click()
+    assert not dialog.save_button.isEnabled()
+    dialog.reject()
+    engine.dispose()
+
+    monkeypatch.setattr(CustomersPage, "reload", lambda self: None)
+    page = CustomersPage()
+    tab = page.forecast_history
+    tab.service = CustomerForecastService(create_engine(url))
+    monkeypatch.setattr(page, "_selected_row", lambda: customer)
+    page.customer_tabs.setCurrentWidget(tab)
+    assert tab.table.rowCount() == 2
+    assert tab.table.item(0, 1).text() == "Presupuesto"
+    assert "37,50" in tab.table.item(0, 4).text()
+    assert tab.table.item(1, 1).text() == "Previsión"
+    assert "12,50" in tab.table.item(1, 4).text()
+    details = []
+    def inspect(window):
+        table = window.findChild(QTableWidget)
+        details.extend(table.item(0, c).text() for c in range(table.columnCount()))
+        return 0
+    monkeypatch.setattr(QDialog, "exec", inspect)
+    tab.table.cellDoubleClicked.emit(1, 0)
+    assert "L123" in details and "01/01/2030" in details and "12,50" in details
+    tab.load_customer(SimpleNamespace(cliente_id="b"))
+    assert tab.table.rowCount() == 0
+    assert "no tiene" in tab.message.text()
+    tab.service.engine.dispose()
+    page.close()
+    page.deleteLater()
+    dialog.deleteLater()

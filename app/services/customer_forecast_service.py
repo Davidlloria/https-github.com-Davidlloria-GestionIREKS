@@ -1,4 +1,5 @@
-"""Read-only catalogue and monetary calculations for customer supply forecasts."""
+"""Customer supply forecasts and their saved snapshots."""
+import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
@@ -7,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.core.database import engine
 from app.models import AlmacenCatalogo, AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, ReferenciaDistribuidor, TarifaPrecioIreks
+from app.models.entities import ClientePrevision
 from app.services.warehouse_inventory_service import compute_current_stock_rows
 
 
@@ -33,6 +35,24 @@ class ForecastLot:
 class CustomerForecastService:
     def __init__(self, db_engine=None):
         self.engine = db_engine if db_engine is not None else engine
+
+    def save(self, customer_id, kind, tariff, total, snapshot):
+        if kind not in ("Previsión", "Presupuesto") or not snapshot["rows"]:
+            raise ValueError("Selecciona un tipo válido y añade algún artículo.")
+        with Session(self.engine) as session:
+            if not customer_id or session.get(Cliente, customer_id) is None:
+                raise ValueError("No se encuentra el cliente.")
+            session.add(ClientePrevision(
+                cliente_id=customer_id, tipo=kind, tarifa=tariff, total=total,
+                lineas=len(snapshot["rows"]), contenido=json.dumps(snapshot, ensure_ascii=False),
+            ))
+            session.commit()
+
+    def history(self, customer_id: str) -> list[ClientePrevision]:
+        with Session(self.engine) as session:
+            return list(session.exec(select(ClientePrevision).where(
+                ClientePrevision.cliente_id == customer_id,
+            ).order_by(ClientePrevision.fecha.desc(), ClientePrevision.id.desc())))
 
     def distributor_name(self, distributor_id: str) -> str:
         with Session(self.engine) as session:

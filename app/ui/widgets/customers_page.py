@@ -57,7 +57,7 @@ from app.services.customer_report_flow_service import CustomerReportFlowResult, 
 from app.services.customer_query_service import CustomerQueryService
 from app.services.customer_service import CustomerService
 from app.ui.widgets.customer_queries_dialog import CustomerQueriesDialog
-from app.ui.widgets.customer_forecast_dialog import CustomerForecastDialog
+from app.ui.widgets.customer_forecast_dialog import CustomerForecastDialog, ForecastHistoryTab
 from app.ui.widgets.customer_ai_summary_dialog import CustomerAISummaryDialog
 from app.services.customer_report_service import CustomerReportIntentService, CustomerReportResult, CustomerReportService
 from app.services.report_export_service import ReportExportService
@@ -1353,6 +1353,8 @@ class CustomersPage(QWidget):
         self.customer_tabs.addTab(self._build_contacts_tab(), "Contactos")
         self.customer_tabs.addTab(self._build_recipes_tab(), "Recetas")
         self.customer_tabs.addTab(self._build_agenda_tab(), "Agenda")
+        self.forecast_history = ForecastHistoryTab()
+        self.customer_tabs.addTab(self.forecast_history, "Previsiones y presupuestos")
         self._customer_sales_tab_index = 0
         self.customer_tabs.currentChanged.connect(self._handle_customer_tab_changed)
         self.customer_tabs.setTabIcon(0, QIcon(str(BASE_DIR / "assets" / "icons" / "badge-euro.svg")))
@@ -1791,6 +1793,8 @@ class CustomersPage(QWidget):
         QTimer.singleShot(0, self._sync_related_sales_totals)
 
     def _handle_customer_tab_changed(self, index: int) -> None:
+        if self.customer_tabs.currentWidget() is self.forecast_history:
+            self.forecast_history.load_customer(self._selected_row())
         if index == getattr(self, "_customer_sales_tab_index", -1):
             self._reload_related_sales_years()
             self._refresh_related_sales()
@@ -3643,6 +3647,8 @@ class CustomersPage(QWidget):
     def _show_selected_details(self) -> None:
         row = self._selected_row()
         self.forecast_btn.setEnabled(row is not None)
+        if self.customer_tabs.currentWidget() is self.forecast_history:
+            self.forecast_history.load_customer(row)
         if hasattr(self, "ai_summary_btn"):
             self.ai_summary_btn.setEnabled(row is not None)
         self._is_loading_details = True
@@ -3720,6 +3726,8 @@ class CustomersPage(QWidget):
         customer = self._selected_row()
         if customer is not None:
             CustomerForecastDialog(customer, self).exec()
+            if self.customer_tabs.currentWidget() is self.forecast_history:
+                self.forecast_history.load_customer(self._selected_row())
 
     def _open_customer_ai_summary(self) -> None:
         customer = self._selected_row()

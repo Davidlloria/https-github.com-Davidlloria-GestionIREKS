@@ -1,3 +1,4 @@
+import json
 from html import escape
 from datetime import date
 from decimal import Decimal
@@ -7,7 +8,7 @@ import unicodedata
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor, QIntValidator, QTextCharFormat
 from PySide6.QtWidgets import (
-    QCheckBox, QCalendarWidget, QComboBox, QTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+    QWidget, QCheckBox, QCalendarWidget, QComboBox, QTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
     QFileDialog, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
@@ -226,6 +227,10 @@ class CustomerForecastDialog(QDialog):
         actions.addWidget(self.remove_button)
         self.excel_button = QPushButton("Exportar a Excel")
         self.excel_button.clicked.connect(self._export_excel)
+        self.saved_snapshot = None
+        self.save_button = QPushButton("Guardar")
+        self.save_button.clicked.connect(self._save)
+        actions.addWidget(self.save_button)
         actions.addWidget(self.excel_button)
         self.preview_button = QPushButton("Preparar correo")
         self.preview_button.clicked.connect(self._preview)
@@ -264,13 +269,14 @@ class CustomerForecastDialog(QDialog):
         self.total.setObjectName("forecastTotal")
         layout.addWidget(self.total, alignment=Qt.AlignmentFlag.AlignRight)
         note = QLabel(
-            "Borrador temporal · No reserva stock · Importes sin impuestos ni transporte"
+            "No reserva stock · Importes sin impuestos ni transporte"
         )
         note.setWordWrap(True)
         layout.addWidget(note)
         close_button = QPushButton("Cerrar")
         close_button.clicked.connect(self.reject)
         layout.addWidget(close_button, alignment=Qt.AlignmentFlag.AlignRight)
+        self.kind.currentTextChanged.connect(self._recalculate)
         self.year.textChanged.connect(self._load_catalog)
         self._load_catalog()
 
@@ -314,7 +320,7 @@ class CustomerForecastDialog(QDialog):
         calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
         calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
         calendar.setStyleSheet("""
-            QCheckBox, QCalendarWidget, QCalendarWidget * { font-family: "Segoe UI"; }
+            QWidget, QCheckBox, QCalendarWidget, QCalendarWidget * { font-family: "Segoe UI"; }
             QCalendarWidget { background: white; color: #17365c; }
             QCalendarWidget QWidget#qt_calendar_navigationbar { background: #17365c; }
             QCalendarWidget QToolButton {
@@ -396,6 +402,7 @@ class CustomerForecastDialog(QDialog):
         invalid = [r for r in range(self.table.rowCount()) if self.table.cellWidget(r, 1).value() is None]
         self.excel_button.setEnabled(bool(self.table.rowCount()) and not invalid and self.year.value() is not None)
         self.preview_button.setEnabled(self.excel_button.isEnabled())
+        self.save_button.setEnabled(False)
         if invalid:
             self.total.setText("Total pendiente: revisa las cantidades")
             self.status.setText("Introduce una cantidad entera de 1 a 1000000 en las líneas: " + ", ".join(str(r + 1) for r in invalid))
@@ -449,6 +456,42 @@ class CustomerForecastDialog(QDialog):
         notices = [f"Línea {r + 1}: {self.table.item(r, 6).text()}" for r in range(self.table.rowCount()) if self.table.item(r, 6).text()]
         self.status.setText(" · ".join(notices))
         self.status.setVisible(bool(notices))
+
+        if self.table.rowCount():
+            saved = self.saved_snapshot is not None and self._snapshot() == self.saved_snapshot
+            self.save_button.setEnabled(not saved)
+            self.save_button.setText("Guardado" if saved else "Guardar nueva versión" if self.saved_snapshot else "Guardar")
+
+    def _snapshot(self):
+        rows = []
+        for index, row in enumerate(self._output_rows()):
+            lot = self.table.item(index, 0).data(Qt.ItemDataRole.UserRole + 1)
+            values = []
+            for column in OUTPUT_ORDER:
+                value = row[column]
+                if isinstance(value, date):
+                    value = value.strftime("%d/%m/%Y")
+                elif isinstance(value, Decimal):
+                    value = self._money(value)
+                values.append(str(value) if value is not None else "Pendiente")
+            values.append(lot.consulted.strftime("%d/%m/%Y %H:%M") if lot else "—")
+            rows.append(values)
+        return {
+            "customer": self.customer_name, "kind": self.kind.currentText(),
+            "tariff": f"{self.tariff_name} · {self.year.value()}",
+            "headers": [COLUMNS[c] for c in OUTPUT_ORDER] + ["Fecha de consulta"],
+            "rows": rows,
+        }
+
+    def _save(self):
+        snapshot = self._snapshot()
+        try:
+            self.service.save(self.customer_id, snapshot["kind"], snapshot["tariff"], self.total.text(), snapshot)
+        except Exception as exc:
+            QMessageBox.warning(self, "Guardar", f"No se pudo guardar el documento.\n{exc}")
+            return
+        self.saved_snapshot = snapshot
+        self._recalculate()
 
     def _select_columns(self, destination):
         dialog = QDialog(self)
@@ -584,10 +627,75 @@ class CustomerForecastDialog(QDialog):
         QMessageBox.information(self, "Exportar a Excel", f"Excel guardado en:\n{path}")
 
     def reject(self):
+        if self.saved_snapshot and self.excel_button.isEnabled() and self._snapshot() == self.saved_snapshot:
+            super().reject()
+            return
         if self.table.rowCount() and QMessageBox.question(
-            self, "Cerrar borrador", "El borrador no se guarda. ¿Descartar y cerrar?",
+            self, "Cerrar borrador", "Hay cambios sin guardar. ¿Descartarlos y cerrar?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return
         super().reject()
+
+
+class ForecastHistoryTab(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.service = CustomerForecastService()
+        layout = QVBoxLayout(self)
+        self.message = QLabel("Selecciona un cliente.")
+        layout.addWidget(self.message)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Guardado", "Tipo", "Tarifa", "Líneas", "Importe"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().hide()
+        self.table.setAlternatingRowColors(True)
+        self.table.cellDoubleClicked.connect(self._open)
+        layout.addWidget(self.table)
+
+    def load_customer(self, customer):
+        self.table.setRowCount(0)
+        if customer is None:
+            self.message.setText("Selecciona un cliente.")
+            return
+        try:
+            records = self.service.history(customer.cliente_id)
+        except Exception as exc:
+            self.message.setText(f"No se pudo consultar el historial. {exc}")
+            return
+        self.message.setText("Doble clic para consultar el documento guardado." if records
+                             else "Este cliente no tiene previsiones ni presupuestos guardados.")
+        self.table.setRowCount(len(records))
+        for row, record in enumerate(records):
+            values = (record.fecha.strftime("%d/%m/%Y %H:%M"), record.tipo, record.tarifa,
+                      str(record.lineas), record.total)
+            for column, value in enumerate(values):
+                self.table.setItem(row, column, QTableWidgetItem(value))
+            self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, record.contenido)
+
+    def _open(self, row, column):
+        snapshot = json.loads(self.table.item(row, 0).data(Qt.ItemDataRole.UserRole))
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"{snapshot['kind']} · {snapshot['customer']} · {self.table.item(row, 0).text()}")
+        dialog.resize(1200, 480)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(f"Tarifa {snapshot['tariff']} · Stock histórico, sin reserva"))
+        table = QTableWidget(len(snapshot["rows"]), len(snapshot["headers"]))
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setHorizontalHeaderLabels(snapshot["headers"])
+        table.setAlternatingRowColors(True)
+        for index, values in enumerate(snapshot["rows"]):
+            for col, value in enumerate(values):
+                table.setItem(index, col, QTableWidgetItem(value))
+        table.resizeColumnsToContents()
+        layout.addWidget(table)
+        layout.addWidget(QLabel(self.table.item(row, 4).text() + " · Sin impuestos ni transporte"))
+        close = QPushButton("Cerrar")
+        close.clicked.connect(dialog.reject)
+        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+        dialog.exec()
+        dialog.deleteLater()

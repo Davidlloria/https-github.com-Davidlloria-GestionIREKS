@@ -357,6 +357,19 @@ class Contacto(TimeStampedModel, table=True):
     email: str = Field(default="", max_length=255)
 
 
+class ClientePrevision(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "clientes_previsiones"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    cliente_id: str = Field(index=True, max_length=36)
+    fecha: datetime = Field(default_factory=datetime.now)
+    tipo: str
+    tarifa: str
+    total: str
+    lineas: int
+    contenido: str
+
+
 class ClienteAgenda(TimeStampedModel, table=True):
     __tablename__: ClassVar[str] = "clientes_agenda"
 
