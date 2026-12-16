@@ -6,7 +6,7 @@ import unicodedata
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+    QComboBox, QPlainTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
     QFileDialog, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
@@ -181,7 +181,10 @@ class CustomerForecastDialog(QDialog):
         self.customer_id = customer.cliente_id
         self.customer_name = customer.cliente_nombre_comercial
         self.setObjectName("customerForecastDialog")
-        self.setWindowTitle(f"Previsión · {customer.cliente_nombre_comercial}")
+        self.email = getattr(customer, "cliente_email", "") or ""
+        self.kind = QComboBox()
+        self.kind.addItems(["Previsión", "Presupuesto"])
+        self.setWindowTitle(f"Previsión / Presupuesto · {self.customer_name}")
         self.resize(1180, 640)
         self.setStyleSheet(FORECAST_STYLE)
         layout = QVBoxLayout(self)
@@ -189,7 +192,11 @@ class CustomerForecastDialog(QDialog):
         layout.setSpacing(12)
         controls = QHBoxLayout()
         self.distributor = QLabel()
+        controls.addWidget(self.kind)
         controls.addWidget(self.distributor)
+        distributor_id = getattr(customer, "distribuidor_id", "")
+        name = self.service.distributor_name(distributor_id) if distributor_id else ""
+        controls.addWidget(QLabel(f"Distribuidor: {name or 'Sin identificar'}"))
         controls.addStretch()
         controls.addWidget(QLabel("Año de tarifa:"))
         self.year = ForecastIntegerEdit(2000, 9999, date.today().year)
@@ -207,6 +214,9 @@ class CustomerForecastDialog(QDialog):
         self.excel_button = QPushButton("Exportar a Excel")
         self.excel_button.clicked.connect(self._export_excel)
         actions.addWidget(self.excel_button)
+        self.preview_button = QPushButton("Preparar correo")
+        self.preview_button.clicked.connect(self._preview)
+        actions.addWidget(self.preview_button)
         actions.addStretch()
         self.line_count = QLabel("Sin artículos")
         actions.addWidget(self.line_count)
@@ -227,7 +237,6 @@ class CustomerForecastDialog(QDialog):
         self.table.setAlternatingRowColors(True)
         self.table.setShowGrid(False)
         self.table.setColumnHidden(6, True)
-        self.table.setColumnHidden(8, True)
         self.table.horizontalHeader().moveSection(7, 1)
         self.table.setColumnWidth(0, 230)
         for column, width in ((1, 85), (2, 115), (3, 105), (4, 150), (5, 150), (7, 170)):
@@ -241,7 +250,7 @@ class CustomerForecastDialog(QDialog):
         self.total.setObjectName("forecastTotal")
         layout.addWidget(self.total, alignment=Qt.AlignmentFlag.AlignRight)
         note = QLabel(
-            "Previsión temporal · No reserva stock · Importes sin impuestos ni transporte"
+            "Borrador temporal · No reserva stock · Importes sin impuestos ni transporte"
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -304,6 +313,7 @@ class CustomerForecastDialog(QDialog):
         ))
         self.table.setItem(row, 8, QTableWidgetItem(f"{lot.available:g}" if lot else "—"))
         if lot:
+            self.table.item(row, 8).setText(f"{lot.available:g} env. · {lot.consulted:%d/%m/%Y %H:%M}")
             self.table.item(row, 7).setToolTip(f"Stock consultado: {lot.available:g} envases")
         quantity = ForecastIntegerEdit(1, 1000000, 1)
         self.table.setCellWidget(row, 1, quantity)
@@ -334,6 +344,7 @@ class CustomerForecastDialog(QDialog):
     def _recalculate(self):
         invalid = [r for r in range(self.table.rowCount()) if self.table.cellWidget(r, 1).value() is None]
         self.excel_button.setEnabled(bool(self.table.rowCount()) and not invalid and self.year.value() is not None)
+        self.preview_button.setEnabled(self.excel_button.isEnabled())
         if invalid:
             self.total.setText("Total pendiente: revisa las cantidades")
             self.status.setText("Introduce una cantidad entera de 1 a 1000000 en las líneas: " + ", ".join(str(r + 1) for r in invalid))
@@ -367,13 +378,15 @@ class CustomerForecastDialog(QDialog):
             delivery, expiry = (self.table.cellWidget(row, c) for c in (4, 5))
             pending = delivery.date() == delivery.minimumDate() or expiry.date() == expiry.minimumDate()
             status = "Fechas pendientes" if pending else ""
+            if expiry.date() != expiry.minimumDate() and expiry.date() < QDate.currentDate():
+                status = "Caducado"
             if not pending and expiry.date() < delivery.date():
-                status = "Caduca antes de la entrega"
+                status = " · ".join(filter(None, [status, "Caduca antes de la entrega"]))
             lot = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole + 1)
             if lot:
                 key = (product.article_id, lot.warehouse_id, lot.lot, lot.expiry)
                 if quantities[key] > lot.available:
-                    status = " · ".join(filter(None, [status, "Previsión supera stock del lote"]))
+                    status = " · ".join(filter(None, [status, "Cantidad supera stock del lote"]))
             self.table.setItem(row, 6, QTableWidgetItem(status))
         label = "Subtotal valorado" if missing else "Total"
         self.total.setText(f"{label}: {self._money(total)} €" + (
@@ -385,11 +398,51 @@ class CustomerForecastDialog(QDialog):
         self.status.setText(" · ".join(notices))
         self.status.setVisible(bool(notices))
 
+    def _preview(self):
+        kind = self.kind.currentText()
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Vista previa del correo")
+        dialog.resize(760, 500)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Para"))
+        layout.addWidget(QLineEdit(self.email))
+        layout.addWidget(QLabel("Asunto"))
+        layout.addWidget(QLineEdit(f"{kind} de suministro · {self.customer_name}"))
+        lines = ["Buenos días,", "", f"{kind} de suministro para {self.customer_name}", ""]
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            product = item.data(Qt.ItemDataRole.UserRole)
+            lot = item.data(Qt.ItemDataRole.UserRole + 1)
+            quantity = self.table.cellWidget(row, 1).value()
+            price = self._money(product.price) + " €/envase" if product.price else "Precio pendiente"
+            amount = self.table.item(row, 3).text() + " €" if product.price else "Pendiente"
+            lines.append(f"{product.label} · {quantity} envases · {price} · Importe: {amount}")
+            if lot:
+                lines.append(f"Lote {lot.lot or 'sin número'} · Stock consultado: {self.table.item(row, 8).text()}")
+            else:
+                lines.append("Disponibilidad y lote pendientes de confirmar")
+            for column, label in ((4, "Entrega prevista"), (5, "Caducidad")):
+                editor = self.table.cellWidget(row, column)
+                value = editor.date().toString("dd/MM/yyyy") if editor.date() != editor.minimumDate() else "Pendiente"
+                lines.append(f"{label}: {value}")
+            status = self.table.item(row, 6).text()
+            if status:
+                lines.append(status)
+            lines.append("")
+        lines.extend([self.total.text(), "Importes sin impuestos ni transporte.",
+                      "Disponibilidad orientativa, sin reserva de existencias.", "", "Un saludo."])
+        layout.addWidget(QPlainTextEdit("\n".join(lines)))
+        close = QPushButton("Cerrar")
+        close.clicked.connect(dialog.reject)
+        layout.addWidget(close)
+        dialog.exec()
+        dialog.deleteLater()
+
     def _export_excel(self):
         self._recalculate()
         if not self.excel_button.isEnabled():
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Exportar previsión a Excel", "prevision.xlsx", "Excel (*.xlsx)")
+        path, _ = QFileDialog.getSaveFileName(self, "Exportar a Excel", "prevision.xlsx" if self.kind.currentIndex() == 0 else "presupuesto.xlsx", "Excel (*.xlsx)")
         if not path:
             return
         if Path(path).suffix.lower() != ".xlsx":
@@ -406,15 +459,15 @@ class CustomerForecastDialog(QDialog):
                 self.table.item(row, 6).text(),
             ])
         try:
-            export_forecast_excel(path, self.customer_name, self.tariff_name, self.year.value(), rows)
+            export_forecast_excel(path, self.customer_name, self.tariff_name, self.year.value(), rows, self.kind.currentText())
         except Exception as exc:
-            QMessageBox.warning(self, "Exportar previsión", f"No se pudo guardar el Excel.\n{exc}")
+            QMessageBox.warning(self, "Exportar a Excel", f"No se pudo guardar el Excel.\n{exc}")
             return
-        QMessageBox.information(self, "Exportar previsión", f"Excel guardado en:\n{path}")
+        QMessageBox.information(self, "Exportar a Excel", f"Excel guardado en:\n{path}")
 
     def reject(self):
         if self.table.rowCount() and QMessageBox.question(
-            self, "Cerrar previsión", "La previsión no se guarda. ¿Descartar y cerrar?",
+            self, "Cerrar borrador", "El borrador no se guarda. ¿Descartar y cerrar?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:

@@ -18,9 +18,9 @@ from app.ui.widgets.customers_page import CustomersPage
 
 
 @pytest.mark.parametrize("customer_type,distributor_id,tariff,expected", [
-    ("indirecto", "", "IGSA", [Decimal("12.345"), None, None]),
-    ("", "", "IGSA", [Decimal("12.345"), None, None]),
-    ("distribuidor", "other", "IGSA", [Decimal("12.345"), None, None]),
+    ("indirecto", "", "Distribuidor", [Decimal("12.345"), None, None]),
+    ("", "", "Distribuidor", [Decimal("12.345"), None, None]),
+    ("distribuidor", "other", "Distribuidor", [Decimal("12.345"), None, None]),
     ("directo", "", "IREKS", [Decimal("99"), Decimal("99"), None]),
     (" DIRECTO ", "other", "IREKS", [Decimal("99"), Decimal("99"), None]),
 ])
@@ -61,7 +61,7 @@ class FakeService(CustomerForecastService):
         pass
 
     def catalog(self, customer_id, year):
-        return "IGSA", [ForecastProduct("Producto", Decimal("12.345")), ForecastProduct("Sin precio", None)]
+        return "Distribuidor", [ForecastProduct("Producto", Decimal("12.345")), ForecastProduct("Sin precio", None)]
 
     def lots(self, article_id):
         return []
@@ -79,7 +79,7 @@ def application():
 def test_dialog_quantities_dates_duplicates_missing_price_and_discard(monkeypatch):
     application()
     dialog = CustomerForecastDialog(SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente"), service=FakeService())
-    assert dialog.distributor.text() == "Tarifa aplicada: IGSA"
+    assert dialog.distributor.text() == "Tarifa aplicada: Distribuidor"
     dialog._add_line(dialog._catalog[0])
     dialog._add_line(dialog._catalog[0])
     assert dialog.table.rowCount() == 2
@@ -90,7 +90,7 @@ def test_dialog_quantities_dates_duplicates_missing_price_and_discard(monkeypatc
     assert dialog.table.item(0, 6).text() == "Fechas pendientes"
     dialog.table.cellWidget(0, 4).setDate(QDate(2026, 11, 10))
     dialog.table.cellWidget(0, 5).setDate(QDate(2026, 11, 9))
-    assert dialog.table.item(0, 6).text() == "Caduca antes de la entrega"
+    assert "Caduca antes de la entrega" in dialog.table.item(0, 6).text()
     dialog.table.cellWidget(0, 5).setDate(QDate(2027, 1, 10))
     assert dialog.table.item(0, 6).text() == ""
     dialog._add_line(dialog._catalog[1])
@@ -124,7 +124,7 @@ def test_customer_button_opens_selected_customer(monkeypatch):
     monkeypatch.setattr(CustomersPage, "reload", lambda self: None)
     page = CustomersPage()
     assert page.forecast_btn.text() == "Previsión"
-    assert page.forecast_btn.toolTip() == "Preparar previsión de suministro"
+    assert page.forecast_btn.toolTip() == "Preparar previsión o presupuesto"
     assert not page.forecast_btn.isEnabled()
     customer = SimpleNamespace(cliente_id="c")
     monkeypatch.setattr(page, "_selected_row", lambda: customer)
@@ -172,7 +172,7 @@ def test_lots_net_stock_separates_warehouses_dates_and_products():
 def test_occurrence_search_and_lot_lines(monkeypatch):
     application()
     service = FakeService()
-    service.catalog = lambda *args: ("IGSA", [
+    service.catalog = lambda *args: ("Distribuidor", [
         ForecastProduct("ABC123 · Mezcla centéno", Decimal("10"), "a"),
         ForecastProduct("XYZ · Trigo", Decimal("20"), "b"),
     ])
@@ -328,7 +328,7 @@ def test_export_workbook_numbers_dates_pending_and_literal_text():
     folder.mkdir(parents=True)
     path = folder / "forecast.xlsx"
     try:
-        export_forecast_excel(path, "Cliente", "IGSA", 2026, [
+        export_forecast_excel(path, "Cliente", "Distribuidor", 2026, [
             ["=PRODUCTO", "00123", 3, Decimal("12.345"), Decimal("37.04"), date(2027, 1, 1), date(2027, 2, 1), ""],
             ["Otro", "Sin confirmar", 2, None, None, None, None, "Fechas pendientes"],
         ])
@@ -353,3 +353,31 @@ def test_export_workbook_numbers_dates_pending_and_literal_text():
         if path.exists():
             path.unlink()
         folder.rmdir()
+
+
+@pytest.mark.parametrize("kind", ["Presupuesto", "Previsión"])
+def test_local_preview(monkeypatch, kind):
+    from PySide6.QtWidgets import QDialog, QPlainTextEdit, QLineEdit
+    application()
+    customer = SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente", cliente_email="c@example.org")
+    dialog = CustomerForecastDialog(customer, service=FakeService())
+    dialog.kind.setCurrentText(kind)
+    assert not dialog.preview_button.isEnabled()
+    dialog._add_line(dialog._catalog[0], ForecastLot("w", "Principal", "ABC", date(2001, 1, 1), Decimal("1")))
+    dialog.table.cellWidget(0, 1).setValue(2)
+    dialog._add_line(dialog._catalog[1])
+    captured = []
+    def inspect_preview(window):
+        captured.extend(field.text() for field in window.findChildren(QLineEdit))
+        captured.append(window.findChild(QPlainTextEdit).toPlainText())
+        return 0
+
+    monkeypatch.setattr(QDialog, "exec", inspect_preview)
+    dialog.preview_button.click()
+    recipient, subject, body = captured
+    assert recipient == customer.cliente_email
+    assert kind in subject and kind in body
+    for expected in ("ABC", "Caducado", "supera stock", "Precio pendiente", "24,69", "sin reserva"):
+        assert expected in body
+    assert dialog.table.rowCount() == 2
+    dialog.deleteLater()

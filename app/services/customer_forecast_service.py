@@ -1,12 +1,12 @@
 """Read-only catalogue and monetary calculations for customer supply forecasts."""
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlmodel import Session, select
 
 from app.core.database import engine
-from app.models import AlmacenCatalogo, AlmacenMovimiento, Cliente, IngredienteIreks, TarifaPrecioIreks
+from app.models import AlmacenCatalogo, AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, TarifaPrecioIreks
 from app.services.warehouse_inventory_service import compute_current_stock_rows
 
 
@@ -24,11 +24,19 @@ class ForecastLot:
     lot: str
     expiry: date | None
     available: Decimal
+    consulted: datetime = field(default_factory=datetime.now)
 
 
 class CustomerForecastService:
     def __init__(self, db_engine=None):
         self.engine = db_engine if db_engine is not None else engine
+
+    def distributor_name(self, distributor_id: str) -> str:
+        with Session(self.engine) as session:
+            distributor = session.get(Distribuidor, distributor_id)
+            if distributor is None:
+                return ""
+            return distributor.distribuidor_nombre_comercial or distributor.distribuidor_razon_social
 
     def catalog(self, customer_id: str, year: int) -> tuple[str, list[ForecastProduct]]:
         with Session(self.engine) as session:
@@ -51,7 +59,7 @@ class CustomerForecastService:
                     price = None
                 label = f"{product.articulo_referencia} · {product.articulo_descripcion}"
                 result.append(ForecastProduct(label, price, product.articulo_id))
-            return "IREKS" if direct else "IGSA", result
+            return "IREKS" if direct else "Distribuidor", result
 
     def lots(self, article_id: str) -> list[ForecastLot]:
         if not article_id:

@@ -1081,7 +1081,7 @@ class CustomersPage(QWidget):
         self.ai_summary_btn.setEnabled(False)
         self.forecast_btn = create_standard_ribbon_button(
             "Previsión", role="primary", icon_name="calendar.svg",
-            object_name="customerForecastButton", tooltip="Preparar previsión de suministro",
+            object_name="customerForecastButton", tooltip="Preparar previsión o presupuesto",
         )
         self.forecast_btn.setEnabled(False)
         self.forecast_btn.clicked.connect(self._open_customer_forecast)

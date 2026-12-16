@@ -7,13 +7,13 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 
-def export_forecast_excel(path, customer_name, tariff, year, rows):
+def export_forecast_excel(path, customer_name, tariff, year, rows, kind="Previsión"):
     if not rows:
         raise ValueError("La previsión no contiene artículos.")
     wb = Workbook()
     ws = wb.active
-    ws.title = "Previsión"
-    ws.append([f"Previsión · {customer_name}"])
+    ws.title = kind
+    ws.append([f"{kind} · {customer_name}"])
     ws.merge_cells("A1:H1")
     ws["A1"].font = Font(size=16, bold=True, color="17365C")
     ws.append([f"Tarifa {tariff} · {year} · Importes sin impuestos ni transporte"])
@@ -48,7 +48,7 @@ def export_forecast_excel(path, customer_name, tariff, year, rows):
     ws.cell(ws.max_row, 5).number_format = '#,##0.00 "€"'
     for cell in ws[ws.max_row]:
         cell.font = Font(bold=True, color="17365C")
-    ws.append(["Stock informativo; esta previsión no reserva existencias."])
+    ws.append(["Stock informativo; este documento no reserva existencias."])
     ws.merge_cells(start_row=ws.max_row, start_column=1, end_row=ws.max_row, end_column=8)
     # User/catalogue text must remain literal even when it begins with '='.
     for row in ws:
