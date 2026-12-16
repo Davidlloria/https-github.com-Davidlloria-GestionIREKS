@@ -358,7 +358,7 @@ def test_export_workbook_numbers_dates_pending_and_literal_text():
 
 @pytest.mark.parametrize("kind", ["Presupuesto", "Previsión"])
 def test_local_preview(monkeypatch, kind):
-    from PySide6.QtWidgets import QDialog, QPlainTextEdit, QLineEdit
+    from PySide6.QtWidgets import QDialog, QTextEdit, QLineEdit
     monkeypatch.setattr(CustomerForecastDialog, "_select_columns", lambda *args: tuple(range(11)))
     application()
     customer = SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente", cliente_email="c@example.org")
@@ -371,7 +371,7 @@ def test_local_preview(monkeypatch, kind):
     captured = []
     def inspect_preview(window):
         captured.extend(field.text() for field in window.findChildren(QLineEdit))
-        captured.append(window.findChild(QPlainTextEdit).toPlainText())
+        captured.append(window.findChild(QTextEdit).toPlainText())
         return 0
 
     monkeypatch.setattr(QDialog, "exec", inspect_preview)
@@ -389,7 +389,7 @@ def test_edited_preview_opens_unsent_text_draft(monkeypatch, tmp_path):
     from email import policy
     from email.parser import BytesParser
     from pathlib import Path
-    from PySide6.QtWidgets import QDialog, QLineEdit, QPlainTextEdit, QPushButton
+    from PySide6.QtWidgets import QDialog, QLineEdit, QTextEdit, QPushButton
     from app.ui.widgets import customer_forecast_dialog as module
 
     monkeypatch.setattr(CustomerForecastDialog, "_select_columns", lambda *args: tuple(range(11)))
@@ -410,11 +410,13 @@ def test_edited_preview_opens_unsent_text_draft(monkeypatch, tmp_path):
 
     def edit(window):
         recipient, subject = window.findChildren(QLineEdit)
-        body = window.findChild(QPlainTextEdit)
+        body = window.findChild(QTextEdit)
         button = next(b for b in window.findChildren(QPushButton) if "Outlook" in b.text())
         recipient.setText("incorrecto")
         subject.setText("Oferta revisada")
-        body.setPlainText("Buenos días\nPrecio < 25 €")
+        assert body.find("Producto IREKS")
+        assert body.find("Producto")
+        body.textCursor().insertText("Precio < 25 €")
         button.click()
         assert errors and not calls and not list(tmp_path.glob("*.eml"))
         recipient.setText("new@example.org")
@@ -430,7 +432,9 @@ def test_edited_preview_opens_unsent_text_draft(monkeypatch, tmp_path):
     assert message["X-Unsent"] == "1"
     assert message["To"] == "new@example.org"
     assert message["Subject"] == "Oferta revisada"
-    assert message.get_body(("plain",)).get_content().splitlines() == ["Buenos días", "Precio < 25 €"]
+    assert "Precio < 25 €" in message.get_body(("plain",)).get_content()
+    html = message.get_body(("html",)).get_content()
+    assert "<table" in html and html.count("<tr") == 2 and "Producto IREKS" in html
     assert "Precio &lt; 25 €" in message.get_body(("html",)).get_content()
     assert not list(message.iter_attachments())
     dialog.deleteLater()
@@ -476,7 +480,7 @@ def test_forecast_product_columns_and_distributor_reference():
 
 def test_choose_columns_for_mail_and_excel(monkeypatch, tmp_path):
     from openpyxl import load_workbook
-    from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QPlainTextEdit, QPushButton
+    from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QTextEdit, QPushButton
     application()
     dialog = CustomerForecastDialog(SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente"), service=FakeService())
     dialog._add_line(ForecastProduct("REF", Decimal("120"), name="Mezcla · 10 kg", distributor_code="007"))
@@ -492,7 +496,7 @@ def test_choose_columns_for_mail_and_excel(monkeypatch, tmp_path):
                 check.setChecked(check.text() in ("Cód. distribuidor", "Producto IREKS"))
             confirm.click()
             return window.result()
-        previews.append(window.findChild(QPlainTextEdit).toPlainText())
+        previews.append(window.findChild(QTextEdit).toPlainText())
         return QDialog.DialogCode.Rejected
 
     monkeypatch.setattr(QDialog, "exec", choose)

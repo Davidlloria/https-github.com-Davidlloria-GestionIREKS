@@ -1,3 +1,4 @@
+from html import escape
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -6,7 +7,7 @@ import unicodedata
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor, QIntValidator, QTextCharFormat
 from PySide6.QtWidgets import (
-    QCheckBox, QCalendarWidget, QComboBox, QPlainTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+    QCheckBox, QCalendarWidget, QComboBox, QTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
     QFileDialog, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
@@ -495,7 +496,7 @@ class CustomerForecastDialog(QDialog):
         kind = self.kind.currentText()
         dialog = QDialog(self)
         dialog.setWindowTitle("Vista previa del correo")
-        dialog.resize(760, 500)
+        dialog.resize(min(1200, self.screen().availableGeometry().width() - 32), 560)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Para"))
         recipient = QLineEdit(self.email)
@@ -503,12 +504,19 @@ class CustomerForecastDialog(QDialog):
         layout.addWidget(QLabel("Asunto"))
         subject = QLineEdit(f"{kind} de suministro · {self.customer_name}")
         layout.addWidget(subject)
-        lines = ["Buenos días,", "", f"{kind} de suministro para {self.customer_name}", ""]
+        parts = [
+            "<p>Buenos días,</p>",
+            f"<p><b>{kind} de suministro para {escape(self.customer_name)}</b></p>",
+            '<table width="100%" cellspacing="0" cellpadding="6" border="1" '
+            'style="border-collapse:collapse; border-color:#cbd5e1"><tr>',
+        ]
+        for column in columns:
+            parts.append(f'<th bgcolor="#17365c" style="color:white">{escape(COLUMNS[column])}</th>')
+        parts.append("</tr>")
         for index, row in enumerate(self._output_rows()):
+            parts.append("<tr>")
             for column in columns:
                 value = row[column]
-                if column == 7 and not value:
-                    continue
                 if value is None:
                     value = "Precio pendiente" if column in (3, 9) else "Pendiente"
                 elif isinstance(value, date):
@@ -518,20 +526,27 @@ class CustomerForecastDialog(QDialog):
                 if column == 10 and row[column] is not None:
                     lot = self.table.item(index, 0).data(Qt.ItemDataRole.UserRole + 1)
                     value = f"{value} env. · {lot.consulted:%d/%m/%Y %H:%M}"
-                lines.append(f"{COLUMNS[column]}: {value}")
-            lines.append("")
+                align = "right" if column in (2, 3, 4, 9, 10) else "left"
+                color = "#f1f5f9" if index % 2 else "#ffffff"
+                parts.append(f'<td bgcolor="{color}" style="color:#17365c" align="{align}">'
+                             f'{escape(str(value)) or "—"}</td>')
+            parts.append("</tr>")
+        parts.append("</table>")
         if 4 in columns:
-            lines.append(self.total.text())
+            parts.append(f'<p align="right"><b>{escape(self.total.text())}</b></p>')
         if any(c in columns for c in (3, 4, 9)):
-            lines.append("Importes sin impuestos ni transporte.")
-        lines.extend(["Disponibilidad orientativa, sin reserva de existencias.", "", "Un saludo."])
-        body = QPlainTextEdit("\n".join(lines))
+            parts.append("<p>Importes sin impuestos ni transporte.</p>")
+        parts.append("<p>Disponibilidad orientativa, sin reserva de existencias.</p><p>Un saludo.</p>")
+        body = QTextEdit()
+        body.setAcceptRichText(False)
+        body.setHtml("".join(parts))
         layout.addWidget(body)
 
         def open_draft():
             try:
                 RecipeMailService().open_text_draft(
                     recipients=[recipient.text()], subject=subject.text(), body=body.toPlainText(),
+                    html_document=body.toHtml(),
                 )
             except (ValueError, RuntimeError, OSError) as exc:
                 QMessageBox.warning(dialog, "Abrir borrador", str(exc))

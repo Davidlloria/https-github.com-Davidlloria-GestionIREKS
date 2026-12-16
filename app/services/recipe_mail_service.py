@@ -108,14 +108,16 @@ class RecipeMailService:
             raise ValueError("No hay archivos disponibles para adjuntar.")
         return self._open_mime_draft(attachments, recipients, subject, body, include_signature)
 
-    def open_text_draft(self, *, recipients: list[str], subject: str, body: str) -> Path:
+    def open_text_draft(self, *, recipients: list[str], subject: str, body: str,
+                        html_document: str | None = None) -> Path:
         recipients = normalize_recipients(recipients)
         if not recipients:
             raise ValueError("Introduce un destinatario.")
-        return self._open_mime_draft([], recipients, subject, body, False)
+        return self._open_mime_draft([], recipients, subject, body, False, html_document)
 
     def _open_mime_draft(self, attachments: list[tuple[str, bytes]], recipients: list[str],
-                         subject: str, body: str, include_signature: bool) -> Path:
+                         subject: str, body: str, include_signature: bool,
+                         html_document: str | None = None) -> Path:
         executable = self._executable_resolver()
         message = EmailMessage(policy=SMTP)
         message["X-Unsent"] = "1"
@@ -130,7 +132,7 @@ class RecipeMailService:
             body += "\n\n" + signature["text"]
             html_body += "<br><br>" + signature["html"]
         message.set_content(body)
-        message.add_alternative("<html><body>" + html_body + "</body></html>", subtype="html")
+        message.add_alternative(html_document or "<html><body>" + html_body + "</body></html>", subtype="html")
         if signature:
             html_part = message.get_payload()[-1]
             for image in signature.get("images", []):
