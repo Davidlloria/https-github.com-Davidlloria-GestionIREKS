@@ -607,3 +607,66 @@ def test_restore_legacy_snapshot_without_lot_or_rate():
     (product, lot, quantity, delivery, expiry), = restore_forecast_lines(snapshot)
     assert product.price is None and product.price_kg is None
     assert lot is None and quantity == 2 and delivery is None and expiry == date(2031, 5, 1)
+
+
+def test_refresh_history_copy_and_prepare_mail(monkeypatch):
+    from PySide6.QtWidgets import QDialog, QComboBox, QTextEdit
+    application()
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(Cliente(cliente_id="a"))
+        session.commit()
+    service = CustomerForecastService(engine)
+    customer = SimpleNamespace(cliente_id="a", cliente_nombre_comercial="Cliente")
+    editor = CustomerForecastDialog(customer, service=service)
+    assert editor.refresh_button.isHidden()
+    editor._add_line(ForecastProduct("Mix", Decimal("15"), "p"),
+                     ForecastLot("w", "Principal", "L1", date(2032, 1, 1), Decimal("10")))
+    editor.table.cellWidget(0, 1).setValue(3)
+    editor.table.cellWidget(0, 4).setDate(QDate(2030, 5, 2))
+    editor._save()
+    original = service.history("a")[0].contenido
+    import json
+    copy = CustomerForecastDialog(customer, service=service)
+    copy.restore(json.loads(original))
+    assert not copy.refresh_button.isHidden()
+    assert "correo" in copy.preview_button.text()
+    lots = [ForecastLot("w", "Principal", "L1", date(2033, 1, 1), Decimal("8")),
+            ForecastLot("w", "Principal", "L2", date(2034, 1, 1), Decimal("6"))]
+    monkeypatch.setattr(service, "lots", lambda article: lots)
+    monkeypatch.setattr(QDialog, "exec", lambda window: QDialog.DialogCode.Rejected)
+    copy.refresh_button.click()
+    assert not copy.save_button.isEnabled()
+    assert copy.table.item(0, 8).text() == "10"
+    previews = []
+    def choose(window):
+        combo = window.findChild(QComboBox)
+        if combo:
+            assert combo.currentData().lot == "L1"
+            combo.setCurrentIndex(2)
+        else:
+            previews.append(window.findChild(QTextEdit).toPlainText())
+        return QDialog.DialogCode.Accepted
+    monkeypatch.setattr(QDialog, "exec", choose)
+    copy.refresh_button.click()
+    assert copy.table.item(0, 8).text() == "6"
+    assert copy.table.cellWidget(0, 5).date() == QDate(2034, 1, 1)
+    assert copy.table.cellWidget(0, 4).date() == QDate(2030, 5, 2)
+    assert copy.table.cellWidget(0, 1).value() == 3
+    assert "45,00" in copy.total.text()
+    copy._select_columns = lambda destination: (0, 1, 6, 10)
+    copy.preview_button.click()
+    assert "L2" in previews[0] and "01/01/2034" in previews[0] and "6 env." in previews[0]
+    assert len(service.history("a")) == 1
+    copy.save_button.click()
+    latest, first = service.history("a")
+    assert first.contenido == original and "L2" in latest.contenido
+    lots.clear()
+    monkeypatch.setattr(QDialog, "exec", lambda window: QDialog.DialogCode.Accepted)
+    copy.refresh_button.click()
+    assert copy.table.item(0, 7).text() == "Sin confirmar"
+    assert copy.table.item(0, 8).text() == "—"
+    assert copy.table.cellWidget(0, 5).text() == "Pendiente"
+    copy.deleteLater()
+    editor.deleteLater()

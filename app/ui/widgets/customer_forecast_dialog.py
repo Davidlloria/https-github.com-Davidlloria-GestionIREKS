@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from html import escape
 from datetime import date
 from decimal import Decimal
@@ -234,6 +235,10 @@ class CustomerForecastDialog(QDialog):
         actions.addWidget(self.excel_button)
         self.preview_button = QPushButton("Preparar correo")
         self.preview_button.clicked.connect(self._preview)
+        self.refresh_button = QPushButton("Actualizar stock y lotes")
+        self.refresh_button.clicked.connect(self._refresh_stock)
+        self.refresh_button.hide()
+        actions.addWidget(self.refresh_button)
         actions.addWidget(self.preview_button)
         actions.addStretch()
         self.line_count = QLabel("Sin artículos")
@@ -282,6 +287,8 @@ class CustomerForecastDialog(QDialog):
 
     def restore(self, snapshot):
         tariff, year = snapshot["tariff"].rsplit(" · ", 1)
+        self.refresh_button.show()
+        self.preview_button.setText("Volver a preparar correo")
         self.customer_name = snapshot["customer"]
         self.setWindowTitle(f"Historial · {self.customer_name} · Precios y stock guardados")
         self.kind.setCurrentText(snapshot["kind"])
@@ -382,31 +389,107 @@ class CustomerForecastDialog(QDialog):
         kg = self._money(product.price_kg) if product.price_kg is not None else "—"
         self.table.setItem(row, 10, QTableWidgetItem(kg))
         item.setData(Qt.ItemDataRole.UserRole, product)
-        item.setData(Qt.ItemDataRole.UserRole + 1, lot)
         self.table.setItem(row, 0, item)
-        self.table.setItem(row, 7, QTableWidgetItem(
-            lot.lot or "Sin número" if lot else "Sin confirmar"
-        ))
-        self.table.setItem(row, 8, QTableWidgetItem(f"{lot.available:g}" if lot else "—"))
-        for column in (8, 10):
-            self.table.item(row, column).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        if lot:
-            self.table.item(row, 8).setToolTip(f"Consultado el {lot.consulted:%d/%m/%Y %H:%M}")
-            self.table.item(row, 7).setToolTip(f"Stock consultado: {lot.available:g} envases")
+        self.table.item(row, 10).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         quantity = ForecastIntegerEdit(1, 1000000, 1)
         self.table.setCellWidget(row, 1, quantity)
         quantity.textChanged.connect(self._recalculate)
         for column in (4, 5):
             editor = self._date_editor()
             self.table.setCellWidget(row, column, editor)
-            if column == 5 and lot is not None:
-                if lot.expiry:
-                    editor.setDate(QDate(lot.expiry.year, lot.expiry.month, lot.expiry.day))
-                editor.setEnabled(False)
             editor.dateChanged.connect(self._recalculate)
+        self._set_lot(row, lot)
         self.year.setEnabled(False)
         self.table.selectRow(row)
         self._recalculate()
+
+    def _set_lot(self, row, lot):
+        item = self.table.item(row, 0)
+        item.setData(Qt.ItemDataRole.UserRole + 1, lot)
+        self.table.setItem(row, 7, QTableWidgetItem(
+            lot.lot or "Sin número" if lot else "Sin confirmar"
+        ))
+        self.table.setItem(row, 8, QTableWidgetItem(f"{lot.available:g}" if lot else "—"))
+        self.table.item(row, 8).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        if lot:
+            self.table.item(row, 8).setToolTip(f"Consultado el {lot.consulted:%d/%m/%Y %H:%M}")
+            self.table.item(row, 7).setToolTip(f"Stock consultado: {lot.available:g} envases")
+        editor = self.table.cellWidget(row, 5)
+        editor.blockSignals(True)
+        editor.setDate(QDate(lot.expiry.year, lot.expiry.month, lot.expiry.day)
+                       if lot and lot.expiry else editor.minimumDate())
+        editor.setEnabled(lot is None)
+        editor.blockSignals(False)
+
+    def _refresh_stock(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Actualizar stock, lotes y caducidad")
+        dialog.resize(980, 440)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Elige los lotes para esta copia. Las líneas sin lote quedarán sin stock ni caducidad confirmados."))
+        table = QTableWidget(self.table.rowCount(), 3)
+        table.setHorizontalHeaderLabels(["Producto", "Lote anterior", "Lote actual · Caducidad · Stock · Almacén"])
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        table.setColumnWidth(0, 250)
+        table.setColumnWidth(1, 140)
+        table.verticalHeader().setDefaultSectionSize(42)
+        layout.addWidget(table)
+        cache = {}
+        choices = []
+        for row in range(table.rowCount()):
+            item = self.table.item(row, 0)
+            product = item.data(Qt.ItemDataRole.UserRole)
+            previous = item.data(Qt.ItemDataRole.UserRole + 1)
+            table.setItem(row, 0, QTableWidgetItem(item.text()))
+            table.setItem(row, 1, QTableWidgetItem(self.table.item(row, 7).text()))
+            combo = QComboBox()
+            table.setCellWidget(row, 2, combo)
+            if not product.article_id or product.article_id.startswith("legacy:"):
+                matches = [p for p in self._catalog if p.name == product.name and
+                           (not product.distributor_code or p.distributor_code == product.distributor_code)]
+                if len(matches) != 1:
+                    combo.addItem("Artículo sin identificar · Se conserva la línea histórica")
+                    combo.setEnabled(False)
+                    continue
+                product = replace(product, article_id=matches[0].article_id)
+            try:
+                if product.article_id not in cache:
+                    cache[product.article_id] = self.service.lots(product.article_id)
+            except Exception as exc:
+                QMessageBox.warning(self, "Actualizar stock", f"No se pudo consultar {item.text()}.\n{exc}")
+                dialog.deleteLater()
+                return
+            lots = cache[product.article_id]
+            combo.addItem("Seleccionar lote o dejar sin confirmar" if lots else "Sin existencias · Sin confirmar")
+            candidates = []
+            for lot in lots:
+                expiry = lot.expiry.strftime("%d/%m/%Y") if lot.expiry else "Pendiente"
+                expired = lot.expiry and lot.expiry < date.today()
+                prefix = "CADUCADO · " if expired else ""
+                combo.addItem(f"{prefix}{lot.lot or 'Sin número'} · {expiry} · {lot.available:g} env. · {lot.warehouse_name}", lot)
+                if (previous and not expired and lot.lot and lot.lot == previous.lot
+                        and lot.warehouse_id == previous.warehouse_id):
+                    candidates.append(combo.count() - 1)
+            if len(candidates) == 1:
+                combo.setCurrentIndex(candidates[0])
+            choices.append((row, product, combo))
+        actions = QHBoxLayout()
+        cancel = QPushButton("Cancelar")
+        cancel.clicked.connect(dialog.reject)
+        actions.addWidget(cancel)
+        apply_button = QPushButton("Aplicar a la copia")
+        apply_button.setEnabled(bool(choices))
+        apply_button.clicked.connect(dialog.accept)
+        actions.addWidget(apply_button)
+        layout.addLayout(actions)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            for row, product, combo in choices:
+                self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, product)
+                self._set_lot(row, combo.currentData())
+            self.setWindowTitle(f"Historial · {self.customer_name} · Copia de trabajo")
+            self._recalculate()
+        dialog.deleteLater()
 
     def _remove_line(self):
         row = self.table.currentRow()
@@ -423,6 +506,7 @@ class CustomerForecastDialog(QDialog):
         invalid = [r for r in range(self.table.rowCount()) if self.table.cellWidget(r, 1).value() is None]
         self.excel_button.setEnabled(bool(self.table.rowCount()) and not invalid and self.year.value() is not None)
         self.preview_button.setEnabled(self.excel_button.isEnabled())
+        self.refresh_button.setEnabled(self.excel_button.isEnabled())
         self.save_button.setEnabled(False)
         if invalid:
             self.total.setText("Total pendiente: revisa las cantidades")
