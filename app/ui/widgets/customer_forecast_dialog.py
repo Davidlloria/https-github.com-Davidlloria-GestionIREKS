@@ -175,6 +175,17 @@ class ForecastArticleDialog(QDialog):
             self.accept()
 
 
+class ForecastTable(QTableWidget):
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        header = self.horizontalHeader()
+        widths = {9: 125, 7: 135, 1: 78, 10: 76, 2: 120, 4: 145, 5: 145, 8: 125}
+        available = self.viewport().width()
+        scale = min(1, available / (sum(widths.values()) + 140))
+        for column, width in widths.items():
+            header.resizeSection(column, int(width * scale))
+
+
 class CustomerForecastDialog(QDialog):
     def __init__(self, customer, parent=None, *, service=None):
         super().__init__(parent)
@@ -186,7 +197,7 @@ class CustomerForecastDialog(QDialog):
         self.kind = QComboBox()
         self.kind.addItems(["Previsión", "Presupuesto"])
         self.setWindowTitle(f"Previsión / Presupuesto · {self.customer_name}")
-        self.resize(1180, 640)
+        self.resize(min(1360, self.screen().availableGeometry().width() - 32), 640)
         self.setStyleSheet(FORECAST_STYLE)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 18)
@@ -222,7 +233,7 @@ class CustomerForecastDialog(QDialog):
         self.line_count = QLabel("Sin artículos")
         actions.addWidget(self.line_count)
         layout.addLayout(actions)
-        self.table = QTableWidget(0, 11)
+        self.table = ForecastTable(0, 11)
         self.table.setHorizontalHeaderLabels([
             "Producto IREKS", "Envases", "Tarifa €/envase", "Importe €",
             "Entrega prevista", "Caducidad", "Estado", "Lote", "Stock consultado", "Cód. distribuidor", "€/kg",
@@ -230,24 +241,20 @@ class CustomerForecastDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        self.table.setColumnWidth(0, 260)
         self.table.verticalHeader().hide()
         self.table.verticalHeader().setDefaultSectionSize(46)
         self.table.setAlternatingRowColors(True)
         self.table.setShowGrid(False)
+        self.table.setColumnHidden(3, True)  # Keep line amounts for the mail preview.
         self.table.setColumnHidden(6, True)
         header = self.table.horizontalHeader()
         header.moveSection(7, 1)
         header.moveSection(9, 0)
-        header.moveSection(10, 5)
+        header.moveSection(10, 4)
         for column in (2, 8, 10):
             self.table.horizontalHeaderItem(column).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.table.setColumnWidth(0, 230)
-        for column, width in ((1, 85), (2, 115), (3, 105), (4, 150), (5, 150), (7, 170)):
-            self.table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-            self.table.setColumnWidth(column, width)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.table, 1)
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -296,7 +303,6 @@ class CustomerForecastDialog(QDialog):
     def _date_editor():
         editor = QDateEdit()
         editor.setCalendarPopup(True)
-        editor.setMinimumWidth(140)
         editor.setDisplayFormat("dd/MM/yyyy")
         editor.setMinimumDate(QDate(1900, 1, 1))
         editor.setSpecialValueText("Pendiente")

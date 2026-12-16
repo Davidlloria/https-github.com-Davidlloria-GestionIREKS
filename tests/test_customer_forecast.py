@@ -456,8 +456,16 @@ def test_forecast_product_columns_and_distributor_reference():
     table = dialog.table
     columns = [table.horizontalHeader().logicalIndex(i) for i in range(table.columnCount())]
     assert [table.item(0, c).text() if table.item(0, c) else table.cellWidget(0, c).text()
-            for c in columns[:6]] == ["001", "Mezcla", "L1", "1", "25,0", "2,50"]
+            for c in columns[:6]] == ["001", "Mezcla", "L1", "1", "2,50", "25,0"]
     assert table.item(0, 8).text() == "12"
     for c in (2, 10, 8):
         assert table.item(0, c).textAlignment() & Qt.AlignmentFlag.AlignRight
+    assert table.isColumnHidden(3)
+    dialog.show()
+    for width in (dialog.width(), 1100):
+        dialog.resize(width, 640)
+        application().processEvents()
+        assert table.horizontalScrollBar().maximum() == 0
+        assert table.columnWidth(0) >= 80
+    dialog.hide()
     dialog.deleteLater()
