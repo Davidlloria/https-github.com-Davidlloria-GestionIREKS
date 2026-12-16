@@ -106,6 +106,16 @@ class RecipeMailService:
             raise ValueError("Selecciona un contacto o introduce un destinatario.")
         if not attachments or any(not name or not content for name, content in attachments):
             raise ValueError("No hay archivos disponibles para adjuntar.")
+        return self._open_mime_draft(attachments, recipients, subject, body, include_signature)
+
+    def open_text_draft(self, *, recipients: list[str], subject: str, body: str) -> Path:
+        recipients = normalize_recipients(recipients)
+        if not recipients:
+            raise ValueError("Introduce un destinatario.")
+        return self._open_mime_draft([], recipients, subject, body, False)
+
+    def _open_mime_draft(self, attachments: list[tuple[str, bytes]], recipients: list[str],
+                         subject: str, body: str, include_signature: bool) -> Path:
         executable = self._executable_resolver()
         message = EmailMessage(policy=SMTP)
         message["X-Unsent"] = "1"
@@ -129,7 +139,7 @@ class RecipeMailService:
         for name, content in attachments:
             message.add_attachment(content, maintype="application", subtype="pdf", filename=name)
         self._draft_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=self._draft_dir, prefix="receta-", suffix=".eml", delete=False) as draft:
+        with tempfile.NamedTemporaryFile(dir=self._draft_dir, prefix="receta-" if attachments else "correo-", suffix=".eml", delete=False) as draft:
             draft.write(message.as_bytes())
             draft_path = Path(draft.name)
         # New Outlook reads the file asynchronously. Retain it independently of

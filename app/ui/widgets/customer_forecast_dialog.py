@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from app.services.recipe_mail_service import RecipeMailService
 from app.services.customer_forecast_service import CustomerForecastService
 from app.services.customer_forecast_export_service import export_forecast_excel
 
@@ -405,9 +406,11 @@ class CustomerForecastDialog(QDialog):
         dialog.resize(760, 500)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Para"))
-        layout.addWidget(QLineEdit(self.email))
+        recipient = QLineEdit(self.email)
+        layout.addWidget(recipient)
         layout.addWidget(QLabel("Asunto"))
-        layout.addWidget(QLineEdit(f"{kind} de suministro · {self.customer_name}"))
+        subject = QLineEdit(f"{kind} de suministro · {self.customer_name}")
+        layout.addWidget(subject)
         lines = ["Buenos días,", "", f"{kind} de suministro para {self.customer_name}", ""]
         for row in range(self.table.rowCount()):
             item = self.table.item(row, 0)
@@ -431,7 +434,23 @@ class CustomerForecastDialog(QDialog):
             lines.append("")
         lines.extend([self.total.text(), "Importes sin impuestos ni transporte.",
                       "Disponibilidad orientativa, sin reserva de existencias.", "", "Un saludo."])
-        layout.addWidget(QPlainTextEdit("\n".join(lines)))
+        body = QPlainTextEdit("\n".join(lines))
+        layout.addWidget(body)
+
+        def open_draft():
+            try:
+                RecipeMailService().open_text_draft(
+                    recipients=[recipient.text()], subject=subject.text(), body=body.toPlainText(),
+                )
+            except (ValueError, RuntimeError, OSError) as exc:
+                QMessageBox.warning(dialog, "Abrir borrador", str(exc))
+                return
+            dialog.accept()
+
+        draft = QPushButton("Abrir borrador en el nuevo Outlook")
+        draft.setAutoDefault(False)
+        draft.clicked.connect(open_draft)
+        layout.addWidget(draft)
         close = QPushButton("Cerrar")
         close.clicked.connect(dialog.reject)
         layout.addWidget(close)

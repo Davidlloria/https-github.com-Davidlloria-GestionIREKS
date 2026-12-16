@@ -381,3 +381,53 @@ def test_local_preview(monkeypatch, kind):
         assert expected in body
     assert dialog.table.rowCount() == 2
     dialog.deleteLater()
+
+
+def test_edited_preview_opens_unsent_text_draft(monkeypatch, tmp_path):
+    from email import policy
+    from email.parser import BytesParser
+    from pathlib import Path
+    from PySide6.QtWidgets import QDialog, QLineEdit, QPlainTextEdit, QPushButton
+    from app.ui.widgets import customer_forecast_dialog as module
+
+    application()
+    calls = []
+    outlook = tmp_path / "olk.exe"
+    service = module.RecipeMailService(
+        launcher=lambda args, **kwargs: calls.append((args, kwargs)),
+        executable_resolver=lambda: outlook, draft_dir=tmp_path,
+    )
+    monkeypatch.setattr(module, "RecipeMailService", lambda: service)
+    errors = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: errors.append(args[-1]))
+    dialog = CustomerForecastDialog(SimpleNamespace(
+        cliente_id="c", cliente_nombre_comercial="Cliente", cliente_email="old@example.org"
+    ), service=FakeService())
+    dialog._add_line(dialog._catalog[0])
+
+    def edit(window):
+        recipient, subject = window.findChildren(QLineEdit)
+        body = window.findChild(QPlainTextEdit)
+        button = next(b for b in window.findChildren(QPushButton) if "Outlook" in b.text())
+        recipient.setText("incorrecto")
+        subject.setText("Oferta revisada")
+        body.setPlainText("Buenos días\nPrecio < 25 €")
+        button.click()
+        assert errors and not calls and not list(tmp_path.glob("*.eml"))
+        recipient.setText("new@example.org")
+        button.click()
+        assert window.result() == QDialog.DialogCode.Accepted
+        return window.result()
+
+    monkeypatch.setattr(QDialog, "exec", edit)
+    dialog.preview_button.click()
+    (args, options), = calls
+    assert args[0] == str(outlook) and options == {"shell": False}
+    message = BytesParser(policy=policy.default).parsebytes(Path(args[1]).read_bytes())
+    assert message["X-Unsent"] == "1"
+    assert message["To"] == "new@example.org"
+    assert message["Subject"] == "Oferta revisada"
+    assert message.get_body(("plain",)).get_content().splitlines() == ["Buenos días", "Precio < 25 €"]
+    assert "Precio &lt; 25 €" in message.get_body(("html",)).get_content()
+    assert not list(message.iter_attachments())
+    dialog.deleteLater()
