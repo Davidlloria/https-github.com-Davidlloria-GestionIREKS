@@ -4,9 +4,9 @@ from pathlib import Path
 import unicodedata
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QIntValidator
+from PySide6.QtGui import QColor, QIntValidator, QTextCharFormat
 from PySide6.QtWidgets import (
-    QComboBox, QPlainTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+    QCalendarWidget, QComboBox, QPlainTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
     QFileDialog, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
@@ -308,7 +308,39 @@ class CustomerForecastDialog(QDialog):
         editor.setSpecialValueText("Pendiente")
         editor.setDate(editor.minimumDate())
         today = QDate.currentDate()
-        editor.calendarWidget().setCurrentPage(today.year(), today.month())
+        calendar = editor.calendarWidget()
+        calendar.setMinimumSize(380, 310)
+        calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
+        calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
+        calendar.setStyleSheet("""
+            QCalendarWidget, QCalendarWidget * { font-family: "Segoe UI"; }
+            QCalendarWidget { background: white; color: #17365c; }
+            QCalendarWidget QWidget#qt_calendar_navigationbar { background: #17365c; }
+            QCalendarWidget QToolButton {
+                background: transparent; color: white; border: none;
+                font-size: 15px; font-weight: bold; padding: 6px; min-height: 26px;
+            }
+            QCalendarWidget QToolButton:hover, QCalendarWidget QMenu::item:selected {
+                background: #2563eb; color: white;
+            }
+            QCalendarWidget QMenu, QCalendarWidget QSpinBox, QCalendarWidget QLineEdit {
+                background: white; color: #17365c; font-size: 15px; padding: 2px;
+            }
+            QCalendarWidget QAbstractItemView {
+                background: white; alternate-background-color: #edf2f7; color: #17365c;
+                selection-background-color: #1d4ed8; selection-color: white;
+                font-size: 15px; border: none; outline: 0;
+            }
+        """)
+        header = QTextCharFormat()
+        header.setForeground(QColor("#17365c"))
+        header.setBackground(QColor("#e2e8f0"))
+        calendar.setHeaderTextFormat(header)
+        weekend = QTextCharFormat()
+        weekend.setForeground(QColor("#a32136"))
+        for day in (Qt.DayOfWeek.Saturday, Qt.DayOfWeek.Sunday):
+            calendar.setWeekdayTextFormat(day, weekend)
+        calendar.setCurrentPage(today.year(), today.month())
         return editor
 
     def _add_line(self, product, lot=None):
