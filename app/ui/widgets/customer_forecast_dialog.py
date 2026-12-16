@@ -222,10 +222,10 @@ class CustomerForecastDialog(QDialog):
         self.line_count = QLabel("Sin artículos")
         actions.addWidget(self.line_count)
         layout.addLayout(actions)
-        self.table = QTableWidget(0, 9)
+        self.table = QTableWidget(0, 11)
         self.table.setHorizontalHeaderLabels([
-            "Producto", "Envases", "Tarifa €/envase", "Importe €",
-            "Entrega prevista", "Caducidad", "Estado", "Lote", "Stock consultado",
+            "Producto IREKS", "Envases", "Tarifa €/envase", "Importe €",
+            "Entrega prevista", "Caducidad", "Estado", "Lote", "Stock consultado", "Cód. distribuidor", "€/kg",
         ])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -238,7 +238,12 @@ class CustomerForecastDialog(QDialog):
         self.table.setAlternatingRowColors(True)
         self.table.setShowGrid(False)
         self.table.setColumnHidden(6, True)
-        self.table.horizontalHeader().moveSection(7, 1)
+        header = self.table.horizontalHeader()
+        header.moveSection(7, 1)
+        header.moveSection(9, 0)
+        header.moveSection(10, 5)
+        for column in (2, 8, 10):
+            self.table.horizontalHeaderItem(column).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.table.setColumnWidth(0, 230)
         for column, width in ((1, 85), (2, 115), (3, 105), (4, 150), (5, 150), (7, 170)):
             self.table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
@@ -305,7 +310,11 @@ class CustomerForecastDialog(QDialog):
             return
         row = self.table.rowCount()
         self.table.insertRow(row)
-        item = QTableWidgetItem(product.label)
+        item = QTableWidgetItem(product.name or product.label)
+        item.setToolTip(product.label)
+        self.table.setItem(row, 9, QTableWidgetItem(product.distributor_code or "—"))
+        kg = self._money(product.price_kg) if product.price_kg is not None else "—"
+        self.table.setItem(row, 10, QTableWidgetItem(kg))
         item.setData(Qt.ItemDataRole.UserRole, product)
         item.setData(Qt.ItemDataRole.UserRole + 1, lot)
         self.table.setItem(row, 0, item)
@@ -313,8 +322,10 @@ class CustomerForecastDialog(QDialog):
             lot.lot or "Sin número" if lot else "Sin confirmar"
         ))
         self.table.setItem(row, 8, QTableWidgetItem(f"{lot.available:g}" if lot else "—"))
+        for column in (8, 10):
+            self.table.item(row, column).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if lot:
-            self.table.item(row, 8).setText(f"{lot.available:g} env. · {lot.consulted:%d/%m/%Y %H:%M}")
+            self.table.item(row, 8).setToolTip(f"Consultado el {lot.consulted:%d/%m/%Y %H:%M}")
             self.table.item(row, 7).setToolTip(f"Stock consultado: {lot.available:g} envases")
         quantity = ForecastIntegerEdit(1, 1000000, 1)
         self.table.setCellWidget(row, 1, quantity)
@@ -369,6 +380,7 @@ class CustomerForecastDialog(QDialog):
             self.table.setItem(row, 2, QTableWidgetItem(
                 self._money(product.price) if product.price is not None else "Sin tarifa"
             ))
+            self.table.item(row, 2).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.table.setItem(row, 3, QTableWidgetItem(
                 self._money(amount) if amount is not None else "Pendiente"
             ))
@@ -421,7 +433,7 @@ class CustomerForecastDialog(QDialog):
             amount = self.table.item(row, 3).text() + " €" if product.price else "Pendiente"
             lines.append(f"{product.label} · {quantity} envases · {price} · Importe: {amount}")
             if lot:
-                lines.append(f"Lote {lot.lot or 'sin número'} · Stock consultado: {self.table.item(row, 8).text()}")
+                lines.append(f"Lote {lot.lot or 'sin número'} · Stock consultado: {lot.available:g} env. · {lot.consulted:%d/%m/%Y %H:%M}")
             else:
                 lines.append("Disponibilidad y lote pendientes de confirmar")
             for column, label in ((4, "Entrega prevista"), (5, "Caducidad")):

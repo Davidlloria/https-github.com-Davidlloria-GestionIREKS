@@ -431,3 +431,33 @@ def test_edited_preview_opens_unsent_text_draft(monkeypatch, tmp_path):
     assert "Precio &lt; 25 €" in message.get_body(("html",)).get_content()
     assert not list(message.iter_attachments())
     dialog.deleteLater()
+
+
+def test_forecast_product_columns_and_distributor_reference():
+    from PySide6.QtCore import Qt
+    from app.models import ReferenciaDistribuidor
+
+    application()
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    customer = SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente", distribuidor_id="d")
+    with Session(engine) as session:
+        session.add_all([
+            Cliente(cliente_id="c", distribuidor_id="d"),
+            IngredienteIreks(articulo_id="a", articulo_descripcion="Mezcla", articulo_referencia="REF",
+                             articulo_envase_cantidad=2, articulo_envase_peso=5),
+            ReferenciaDistribuidor(articulo_id="a", distribuidor_id="d", articulo_referencia_distribuidor="001"),
+            ReferenciaDistribuidor(articulo_id="a", distribuidor_id="x", articulo_referencia_distribuidor="999"),
+            TarifaPrecioIreks(articulo_id="a", tarifa_ano=date.today().year, precio_distribuidor=25),
+        ])
+        session.commit()
+    dialog = CustomerForecastDialog(customer, service=CustomerForecastService(engine))
+    dialog._add_line(dialog._catalog[0], ForecastLot("w", "Principal", "L1", None, Decimal("12")))
+    table = dialog.table
+    columns = [table.horizontalHeader().logicalIndex(i) for i in range(table.columnCount())]
+    assert [table.item(0, c).text() if table.item(0, c) else table.cellWidget(0, c).text()
+            for c in columns[:6]] == ["001", "Mezcla", "L1", "1", "25,0", "2,50"]
+    assert table.item(0, 8).text() == "12"
+    for c in (2, 10, 8):
+        assert table.item(0, c).textAlignment() & Qt.AlignmentFlag.AlignRight
+    dialog.deleteLater()

@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlmodel import Session, select
 
 from app.core.database import engine
-from app.models import AlmacenCatalogo, AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, TarifaPrecioIreks
+from app.models import AlmacenCatalogo, AlmacenMovimiento, Cliente, Distribuidor, IngredienteIreks, ReferenciaDistribuidor, TarifaPrecioIreks
 from app.services.warehouse_inventory_service import compute_current_stock_rows
 
 
@@ -15,6 +15,9 @@ class ForecastProduct:
     label: str
     price: Decimal | None
     article_id: str = ""
+    name: str = ""
+    distributor_code: str = ""
+    price_kg: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -52,13 +55,28 @@ class CustomerForecastService:
                 TarifaPrecioIreks.tarifa_ano == year,
             ).order_by(TarifaPrecioIreks.id)).all()
             prices = {rate.articulo_id: Decimal(str(getattr(rate, price_field))) for rate in rates}
+            codes = {}
+            if customer.distribuidor_id:
+                refs = session.exec(select(ReferenciaDistribuidor).where(
+                    ReferenciaDistribuidor.distribuidor_id == customer.distribuidor_id,
+                ))
+                codes = {ref.articulo_id: ref.articulo_referencia_distribuidor for ref in refs}
             result = []
             for product in products:
                 price = prices.get(product.articulo_id)
                 if price is not None and (not price.is_finite() or price <= 0):
                     price = None
                 label = f"{product.articulo_referencia} · {product.articulo_descripcion}"
-                result.append(ForecastProduct(label, price, product.articulo_id))
+                kg = Decimal(str(product.articulo_envase_peso_total))
+                if kg <= 0:
+                    kg = Decimal(str(product.articulo_envase_cantidad)) * Decimal(str(product.articulo_envase_peso))
+                price_kg = None
+                if price is not None and kg > 0:
+                    price_kg = (price / kg).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                result.append(ForecastProduct(
+                    label, price, product.articulo_id, product.articulo_descripcion,
+                    codes.get(product.articulo_id, ""), price_kg,
+                ))
             return "IREKS" if direct else "Distribuidor", result
 
     def lots(self, article_id: str) -> list[ForecastLot]:
