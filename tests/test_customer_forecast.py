@@ -520,7 +520,7 @@ def test_choose_columns_for_mail_and_excel(monkeypatch, tmp_path):
 
 
 def test_saved_versions_survive_reopening_and_history_follows_customer(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QDialog, QTableWidget
+    from PySide6.QtWidgets import QDialog
     from sqlmodel import create_engine
     application()
     url = "sqlite:///" + (tmp_path / "history.db").as_posix()
@@ -554,14 +554,39 @@ def test_saved_versions_survive_reopening_and_history_follows_customer(tmp_path,
     assert "37,50" in tab.table.item(0, 4).text()
     assert tab.table.item(1, 1).text() == "Previsión"
     assert "12,50" in tab.table.item(1, 4).text()
-    details = []
+    from PySide6.QtWidgets import QFileDialog, QTextEdit
+    from openpyxl import load_workbook
+    path = tmp_path / "version.xlsx"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(path), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    previews = []
+
     def inspect(window):
-        table = window.findChild(QTableWidget)
-        details.extend(table.item(0, c).text() for c in range(table.columnCount()))
+        if not isinstance(window, CustomerForecastDialog):
+            previews.append(window.findChild(QTextEdit).toPlainText())
+            return 0
+        assert not window.save_button.isEnabled()
+        assert window.table.item(0, 7).text() == "L123"
+        assert window.table.cellWidget(0, 5).date() == QDate(2030, 1, 1)
+        assert window.table.item(0, 2).text() == "12,50"
+        window.table.cellWidget(0, 1).setValue(4)
+        assert window.save_button.text() == "Guardar nueva versión"
+        window.save_button.click()
+        assert not window.save_button.isEnabled()
+        window._select_columns = lambda destination: (0, 1, 2, 3, 4, 6)
+        window.preview_button.click()
+        window.excel_button.click()
         return 0
+
     monkeypatch.setattr(QDialog, "exec", inspect)
-    tab.table.cellDoubleClicked.emit(1, 0)
-    assert "L123" in details and "01/01/2030" in details and "12,50" in details
+    tab._open(1, 0)
+    assert len(previews) == 1 and "50,00" in previews[0] and "L123" in previews[0]
+    workbook = load_workbook(path)
+    assert workbook.active["E4"].value == 50
+    workbook.close()
+    assert tab.table.rowCount() == 3
+    assert "50,00" in tab.table.item(0, 4).text()
+    assert "12,50" in tab.table.item(2, 4).text()
     tab.load_customer(SimpleNamespace(cliente_id="b"))
     assert tab.table.rowCount() == 0
     assert "no tiene" in tab.message.text()
@@ -569,3 +594,16 @@ def test_saved_versions_survive_reopening_and_history_follows_customer(tmp_path,
     page.close()
     page.deleteLater()
     dialog.deleteLater()
+
+
+def test_restore_legacy_snapshot_without_lot_or_rate():
+    from app.services.customer_forecast_service import restore_forecast_lines
+    from app.services.customer_forecast_export_service import COLUMNS, OUTPUT_ORDER
+    snapshot = {
+        "headers": [COLUMNS[c] for c in OUTPUT_ORDER] + ["Fecha de consulta"],
+        "rows": [["—", "Mezcla", "Sin confirmar", "2", "Pendiente", "Pendiente", "Pendiente",
+                  "Pendiente", "01/05/2031", "Pendiente", "Fechas pendientes", "—"]],
+    }
+    (product, lot, quantity, delivery, expiry), = restore_forecast_lines(snapshot)
+    assert product.price is None and product.price_kg is None
+    assert lot is None and quantity == 2 and delivery is None and expiry == date(2031, 5, 1)

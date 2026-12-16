@@ -61,12 +61,16 @@ class CustomerForecastService:
                 return ""
             return distributor.distribuidor_nombre_comercial or distributor.distribuidor_razon_social
 
-    def catalog(self, customer_id: str, year: int) -> tuple[str, list[ForecastProduct]]:
+    def catalog(self, customer_id: str, year: int, *, tariff: str | None = None) -> tuple[str, list[ForecastProduct]]:
         with Session(self.engine) as session:
             customer = session.get(Cliente, customer_id)
             if customer is None:
                 raise ValueError("No se encuentra el cliente.")
             direct = (customer.cliente_tipo or "").strip().casefold() == "directo"
+            if tariff is not None:
+                if tariff not in ("IREKS", "Distribuidor"):
+                    raise ValueError("Tarifa desconocida.")
+                direct = tariff == "IREKS"
             price_field = "precio_fabricante" if direct else "precio_distribuidor"
             products = session.exec(select(IngredienteIreks).where(
                 IngredienteIreks.articulo_status_activo == True,  # noqa: E712
@@ -132,3 +136,34 @@ class CustomerForecastService:
         if not price.is_finite() or price <= 0:
             raise ValueError("El precio de tarifa debe ser positivo y finito.")
         return (Decimal(quantity) * price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def restore_forecast_lines(snapshot):
+    """Read saved values independently of current prices and inventory."""
+    def number(value):
+        return None if value == "Pendiente" else Decimal(value.replace(",", "."))
+
+    def day(value):
+        return None if value == "Pendiente" else datetime.strptime(value, "%d/%m/%Y").date()
+
+    identities = snapshot.get("identities")
+    for index, values in enumerate(snapshot["rows"]):
+        fields = dict(zip(snapshot["headers"], values, strict=True))
+        name = fields["Producto IREKS"]
+        code = fields["Cód. distribuidor"]
+        # Older snapshots only stored the visible product and lot details.
+        identity = identities[index] if identities else {}
+        product = ForecastProduct(
+            identity.get("label", name), number(fields["Tarifa €/envase"]),
+            identity.get("article_id", f"legacy:{code}:{name}"), name,
+            "" if code == "—" else code, number(fields["€/kg"]),
+        )
+        expiry = day(fields["Caducidad"])
+        available = number(fields["Stock consultado"])
+        lot = None
+        if available is not None:
+            lot = ForecastLot(
+                identity.get("warehouse_id", ""), "", fields["Lote"], expiry, available,
+                datetime.strptime(fields["Fecha de consulta"], "%d/%m/%Y %H:%M"),
+            )
+        yield product, lot, int(fields["Envases"]), day(fields["Entrega prevista"]), expiry

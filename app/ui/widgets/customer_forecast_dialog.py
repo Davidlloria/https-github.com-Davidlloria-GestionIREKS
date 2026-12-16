@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.recipe_mail_service import RecipeMailService
-from app.services.customer_forecast_service import CustomerForecastService
+from app.services.customer_forecast_service import CustomerForecastService, restore_forecast_lines
 from app.services.customer_forecast_export_service import COLUMNS, OUTPUT_ORDER, export_forecast_excel
 
 
@@ -280,7 +280,27 @@ class CustomerForecastDialog(QDialog):
         self.year.textChanged.connect(self._load_catalog)
         self._load_catalog()
 
-    def _load_catalog(self):
+    def restore(self, snapshot):
+        tariff, year = snapshot["tariff"].rsplit(" · ", 1)
+        self.customer_name = snapshot["customer"]
+        self.setWindowTitle(f"Historial · {self.customer_name} · Precios y stock guardados")
+        self.kind.setCurrentText(snapshot["kind"])
+        self.year.blockSignals(True)
+        self.year.setValue(int(year))
+        self.year.blockSignals(False)
+        self.tariff_name = tariff
+        self._load_catalog(tariff=tariff)
+        for product, lot, quantity, delivery, expiry in restore_forecast_lines(snapshot):
+            self._add_line(product, lot)
+            row = self.table.rowCount() - 1
+            self.table.cellWidget(row, 1).setValue(quantity)
+            for column, value in ((4, delivery), (5, expiry)):
+                if value:
+                    self.table.cellWidget(row, column).setDate(QDate(value.year, value.month, value.day))
+        self.saved_snapshot = self._snapshot()
+        self._recalculate()
+
+    def _load_catalog(self, *_args, tariff=None):
         if self.year.value() is None:
             self._catalog = []
             self.add_button.setEnabled(False)
@@ -288,7 +308,8 @@ class CustomerForecastDialog(QDialog):
             self._recalculate()
             return
         try:
-            name, products = self.service.catalog(self.customer_id, self.year.value())
+            options = {"tariff": tariff} if tariff else {}
+            name, products = self.service.catalog(self.customer_id, self.year.value(), **options)
         except Exception as exc:
             self.distributor.setText(f"No se pudo cargar la tarifa: {exc}")
             products = []
@@ -464,8 +485,12 @@ class CustomerForecastDialog(QDialog):
 
     def _snapshot(self):
         rows = []
+        identities = []
         for index, row in enumerate(self._output_rows()):
             lot = self.table.item(index, 0).data(Qt.ItemDataRole.UserRole + 1)
+            product = self.table.item(index, 0).data(Qt.ItemDataRole.UserRole)
+            identities.append({"article_id": product.article_id, "label": product.label,
+                               "warehouse_id": lot.warehouse_id if lot else ""})
             values = []
             for column in OUTPUT_ORDER:
                 value = row[column]
@@ -480,7 +505,7 @@ class CustomerForecastDialog(QDialog):
             "customer": self.customer_name, "kind": self.kind.currentText(),
             "tariff": f"{self.tariff_name} · {self.year.value()}",
             "headers": [COLUMNS[c] for c in OUTPUT_ORDER] + ["Fecha de consulta"],
-            "rows": rows,
+            "rows": rows, "identities": identities,
         }
 
     def _save(self):
@@ -658,6 +683,7 @@ class ForecastHistoryTab(QWidget):
         layout.addWidget(self.table)
 
     def load_customer(self, customer):
+        self.customer = customer
         self.table.setRowCount(0)
         if customer is None:
             self.message.setText("Selecciona un cliente.")
@@ -667,7 +693,7 @@ class ForecastHistoryTab(QWidget):
         except Exception as exc:
             self.message.setText(f"No se pudo consultar el historial. {exc}")
             return
-        self.message.setText("Doble clic para consultar el documento guardado." if records
+        self.message.setText("Doble clic para editar una copia, preparar correo o exportar a Excel." if records
                              else "Este cliente no tiene previsiones ni presupuestos guardados.")
         self.table.setRowCount(len(records))
         for row, record in enumerate(records):
@@ -678,24 +704,14 @@ class ForecastHistoryTab(QWidget):
             self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, record.contenido)
 
     def _open(self, row, column):
-        snapshot = json.loads(self.table.item(row, 0).data(Qt.ItemDataRole.UserRole))
-        dialog = QDialog(self)
-        dialog.setWindowTitle(f"{snapshot['kind']} · {snapshot['customer']} · {self.table.item(row, 0).text()}")
-        dialog.resize(1200, 480)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel(f"Tarifa {snapshot['tariff']} · Stock histórico, sin reserva"))
-        table = QTableWidget(len(snapshot["rows"]), len(snapshot["headers"]))
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setHorizontalHeaderLabels(snapshot["headers"])
-        table.setAlternatingRowColors(True)
-        for index, values in enumerate(snapshot["rows"]):
-            for col, value in enumerate(values):
-                table.setItem(index, col, QTableWidgetItem(value))
-        table.resizeColumnsToContents()
-        layout.addWidget(table)
-        layout.addWidget(QLabel(self.table.item(row, 4).text() + " · Sin impuestos ni transporte"))
-        close = QPushButton("Cerrar")
-        close.clicked.connect(dialog.reject)
-        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
-        dialog.exec()
-        dialog.deleteLater()
+        dialog = CustomerForecastDialog(self.customer, self, service=self.service)
+        try:
+            snapshot = json.loads(self.table.item(row, 0).data(Qt.ItemDataRole.UserRole))
+            dialog.restore(snapshot)
+        except (KeyError, ValueError, TypeError, ArithmeticError, IndexError) as exc:
+            QMessageBox.warning(self, "Historial", f"No se pudo recuperar el documento.\n{exc}")
+        else:
+            dialog.exec()
+            self.load_customer(self.customer)
+        finally:
+            dialog.deleteLater()
