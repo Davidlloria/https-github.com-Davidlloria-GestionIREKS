@@ -6,8 +6,8 @@ from decimal import Decimal
 from pathlib import Path
 import unicodedata
 
-from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QColor, QIntValidator, QTextCharFormat
+from PySide6.QtCore import QDate, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QIntValidator, QTextCharFormat
 from PySide6.QtWidgets import (
     QWidget, QCheckBox, QCalendarWidget, QComboBox, QTextEdit, QAbstractItemView, QDateEdit, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
     QFileDialog, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
@@ -837,6 +837,30 @@ class ForecastHistoryTab(QWidget):
         super().__init__()
         self.service = CustomerForecastService()
         layout = QVBoxLayout(self)
+        ribbon = QHBoxLayout()
+        ribbon.setSpacing(6)
+        icons = Path(__file__).resolve().parents[3] / "assets" / "icons"
+
+        def action(label, icon, ink, background, hover):
+            button = QPushButton(QIcon(str(icons / icon)), label)
+            button.setIconSize(QSize(15, 15))
+            button.setFixedHeight(28)
+            button.setStyleSheet(f"""
+                QPushButton {{ background: {background}; color: {ink}; border: 1px solid {hover};
+                    border-radius: 5px; padding: 0 9px; font-size: 12px; font-weight: 600; }}
+                QPushButton:hover {{ background: {hover}; }}
+                QPushButton:focus {{ border-color: {ink}; }}
+                QPushButton:disabled {{ background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }}
+            """)
+            button.setEnabled(False)
+            ribbon.addWidget(button)
+            return button
+
+        self.new_button = action("Nuevo", "plus.svg", "#166534", "#dcfce7", "#86efac")
+        self.edit_button = action("Editar", "movement-edit-navy.svg", "#1e40af", "#dbeafe", "#93c5fd")
+        self.delete_button = action("Eliminar", "trash.svg", "#991b1b", "#fee2e2", "#fca5a5")
+        ribbon.addStretch()
+        layout.addLayout(ribbon)
         self.message = QLabel("Selecciona un cliente.")
         layout.addWidget(self.message)
         self.table = QTableWidget(0, 5)
@@ -847,17 +871,20 @@ class ForecastHistoryTab(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.verticalHeader().hide()
         self.table.setAlternatingRowColors(True)
-        self.delete_button = QPushButton("Eliminar versión seleccionada")
-        self.delete_button.setEnabled(False)
+        self.edit_button.clicked.connect(lambda: self._open(self.table.currentRow(), 0))
         self.delete_button.clicked.connect(self._delete_selected)
-        self.table.itemSelectionChanged.connect(
-            lambda: self.delete_button.setEnabled(bool(self.table.selectedItems()))
-        )
-        layout.addWidget(self.delete_button, alignment=Qt.AlignmentFlag.AlignRight)
+        self.table.itemSelectionChanged.connect(self._update_actions)
         self.table.cellDoubleClicked.connect(self._open)
         layout.addWidget(self.table)
 
+    def _update_actions(self):
+        selected = bool(self.table.selectedItems())
+        self.edit_button.setEnabled(selected)
+        self.delete_button.setEnabled(selected)
+
     def load_customer(self, customer):
+        self.new_button.setEnabled(customer is not None)
+        self.message.show()
         self.customer = customer
         self.table.setRowCount(0)
         if customer is None:
@@ -868,8 +895,8 @@ class ForecastHistoryTab(QWidget):
         except Exception as exc:
             self.message.setText(f"No se pudo consultar el historial. {exc}")
             return
-        self.message.setText("Doble clic para editar una copia, preparar correo o exportar a Excel." if records
-                             else "Este cliente no tiene previsiones ni presupuestos guardados.")
+        self.message.setText("Este cliente no tiene documentos guardados.")
+        self.message.setVisible(not records)
         self.table.setRowCount(len(records))
         for row, record in enumerate(records):
             values = (record.fecha.strftime("%d/%m/%Y %H:%M"), record.tipo, record.tarifa,

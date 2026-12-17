@@ -123,15 +123,18 @@ def test_customer_button_opens_selected_customer(monkeypatch):
     application()
     monkeypatch.setattr(CustomersPage, "reload", lambda self: None)
     page = CustomersPage()
-    assert page.forecast_btn.text() == "Previsiones/Pedidos"
-    assert page.forecast_btn.toolTip() == "Preparar previsión, presupuesto o pedido"
-    assert not page.forecast_btn.isEnabled()
+    tab = page.forecast_history
+    buttons = [tab.new_button, tab.edit_button, tab.delete_button]
+    assert [button.text() for button in buttons] == ["Nuevo", "Editar", "Eliminar"]
+    assert all(not b.isEnabled() and not b.icon().isNull() for b in buttons)
+    monkeypatch.setattr(tab.service, "history", lambda _: [])
     customer = SimpleNamespace(cliente_id="c")
     monkeypatch.setattr(page, "_selected_row", lambda: customer)
     calls = []
     monkeypatch.setattr("app.ui.widgets.customers_page.CustomerForecastDialog", lambda c, p: SimpleNamespace(exec=lambda: calls.append(c)))
-    page.forecast_btn.setEnabled(True)
-    page.forecast_btn.click()
+    page.customer_tabs.setCurrentWidget(tab)
+    assert not tab.edit_button.isEnabled() and not tab.delete_button.isEnabled()
+    tab.new_button.click()
     assert calls == [customer]
     page.close()
 
@@ -579,7 +582,9 @@ def test_saved_versions_survive_reopening_and_history_follows_customer(tmp_path,
         return 0
 
     monkeypatch.setattr(QDialog, "exec", inspect)
-    tab._open(1, 0)
+    assert tab.message.isHidden()
+    tab.table.selectRow(1)
+    tab.edit_button.click()
     assert len(previews) == 1 and "50,00" in previews[0] and "L123" in previews[0]
     workbook = load_workbook(path)
     assert workbook.active["E4"].value == 50
