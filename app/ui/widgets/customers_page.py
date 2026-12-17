@@ -1080,8 +1080,8 @@ class CustomersPage(QWidget):
         )
         self.ai_summary_btn.setEnabled(False)
         self.forecast_btn = create_standard_ribbon_button(
-            "Previsión", role="primary", icon_name="calendar.svg",
-            object_name="customerForecastButton", tooltip="Preparar previsión o presupuesto",
+            "Previsiones/Pedidos", role="primary", icon_name="calendar.svg",
+            object_name="customerForecastButton", tooltip="Preparar previsión, presupuesto o pedido",
         )
         self.forecast_btn.setEnabled(False)
         self.forecast_btn.clicked.connect(self._open_customer_forecast)
@@ -1354,7 +1354,7 @@ class CustomersPage(QWidget):
         self.customer_tabs.addTab(self._build_recipes_tab(), "Recetas")
         self.customer_tabs.addTab(self._build_agenda_tab(), "Agenda")
         self.forecast_history = ForecastHistoryTab()
-        self.customer_tabs.addTab(self.forecast_history, "Previsiones y presupuestos")
+        self.customer_tabs.addTab(self.forecast_history, "Previsiones/Pedidos")
         self._customer_sales_tab_index = 0
         self.customer_tabs.currentChanged.connect(self._handle_customer_tab_changed)
         self.customer_tabs.setTabIcon(0, QIcon(str(BASE_DIR / "assets" / "icons" / "badge-euro.svg")))

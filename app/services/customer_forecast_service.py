@@ -37,7 +37,7 @@ class CustomerForecastService:
         self.engine = db_engine if db_engine is not None else engine
 
     def save(self, customer_id, kind, tariff, total, snapshot):
-        if kind not in ("Previsión", "Presupuesto") or not snapshot["rows"]:
+        if kind not in ("Previsión", "Presupuesto", "Pedido") or not snapshot["rows"]:
             raise ValueError("Selecciona un tipo válido y añade algún artículo.")
         with Session(self.engine) as session:
             if not customer_id or session.get(Cliente, customer_id) is None:
@@ -46,6 +46,14 @@ class CustomerForecastService:
                 cliente_id=customer_id, tipo=kind, tarifa=tariff, total=total,
                 lineas=len(snapshot["rows"]), contenido=json.dumps(snapshot, ensure_ascii=False),
             ))
+            session.commit()
+
+    def delete_version(self, customer_id: str, record_id: int) -> None:
+        with Session(self.engine) as session:
+            record = session.get(ClientePrevision, record_id)
+            if record is None or record.cliente_id != customer_id:
+                raise ValueError("No se encuentra esta versión para el cliente seleccionado.")
+            session.delete(record)
             session.commit()
 
     def history(self, customer_id: str) -> list[ClientePrevision]:

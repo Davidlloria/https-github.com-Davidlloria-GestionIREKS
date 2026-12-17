@@ -123,8 +123,8 @@ def test_customer_button_opens_selected_customer(monkeypatch):
     application()
     monkeypatch.setattr(CustomersPage, "reload", lambda self: None)
     page = CustomersPage()
-    assert page.forecast_btn.text() == "Previsión"
-    assert page.forecast_btn.toolTip() == "Preparar previsión o presupuesto"
+    assert page.forecast_btn.text() == "Previsiones/Pedidos"
+    assert page.forecast_btn.toolTip() == "Preparar previsión, presupuesto o pedido"
     assert not page.forecast_btn.isEnabled()
     customer = SimpleNamespace(cliente_id="c")
     monkeypatch.setattr(page, "_selected_row", lambda: customer)
@@ -720,3 +720,51 @@ def test_current_prices_on_history_copy(monkeypatch, customer_type, tariff, expe
     assert previous.contenido == saved and latest.tarifa == f"{tariff} · {year}"
     original.deleteLater()
     dialog.deleteLater()
+
+
+def test_customer_order_conversion_and_scoped_history_deletion(monkeypatch):
+    import json
+    from app.ui.widgets.customer_forecast_dialog import ForecastHistoryTab
+    from app.models import Pedido
+
+    application()
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(Cliente(cliente_id="c"))
+        session.commit()
+    service = CustomerForecastService(engine)
+    customer = SimpleNamespace(cliente_id="c", cliente_nombre_comercial="Cliente")
+    dialog = CustomerForecastDialog(customer, service=service)
+    assert not dialog.order_button.isEnabled()
+    dialog._add_line(ForecastProduct("Pan", Decimal("10"), "p"))
+    dialog.save_button.click()
+    dialog.table.cellWidget(0, 1).setValue(3)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    dialog.order_button.click()
+    assert len(service.history("c")) == 1
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    dialog.order_button.click()
+    order, forecast = service.history("c")
+    assert order.tipo == "Pedido" and "30,00" in order.total
+    assert forecast.tipo == "Previsión" and "10,00" in forecast.total
+    with Session(engine) as session:
+        assert not session.exec(select(Pedido)).all()
+    reopened = CustomerForecastDialog(customer, service=service)
+    reopened.restore(json.loads(order.contenido))
+    assert reopened.kind.currentText() == "Pedido" and reopened.order_button.isHidden()
+    with pytest.raises(ValueError):
+        service.delete_version("other", order.id)
+    tab = ForecastHistoryTab()
+    tab.service = service
+    tab.load_customer(customer)
+    tab.table.selectRow(0)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    tab.delete_button.click()
+    assert tab.table.rowCount() == 2
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    tab.delete_button.click()
+    assert tab.table.rowCount() == 1
+    assert [r.id for r in service.history("c")] == [forecast.id]
+    for widget in (dialog, reopened, tab):
+        widget.deleteLater()

@@ -199,7 +199,7 @@ class CustomerForecastDialog(QDialog):
         self.email = getattr(customer, "cliente_email", "") or ""
         self.kind = QComboBox()
         self.kind.addItems(["Previsión", "Presupuesto"])
-        self.setWindowTitle(f"Previsión / Presupuesto · {self.customer_name}")
+        self.setWindowTitle(f"Previsiones/Pedidos · {self.customer_name}")
         self.resize(min(1360, self.screen().availableGeometry().width() - 32), 640)
         self.setStyleSheet(FORECAST_STYLE)
         layout = QVBoxLayout(self)
@@ -208,6 +208,9 @@ class CustomerForecastDialog(QDialog):
         controls = QHBoxLayout()
         self.distributor = QLabel()
         controls.addWidget(self.kind)
+        self.order_button = QPushButton("Convertir en pedido")
+        self.order_button.clicked.connect(self._convert_order)
+        controls.addWidget(self.order_button)
         controls.addWidget(self.distributor)
         distributor_id = getattr(customer, "distribuidor_id", "")
         name = self.service.distributor_name(distributor_id) if distributor_id else ""
@@ -228,7 +231,7 @@ class CustomerForecastDialog(QDialog):
         self.add_button.setObjectName("forecastPrimary")
         self.add_button.clicked.connect(self._choose_article)
         actions.addWidget(self.add_button)
-        self.remove_button = QPushButton("Quitar línea")
+        self.remove_button = QPushButton("Eliminar línea")
         self.remove_button.clicked.connect(self._remove_line)
         actions.addWidget(self.remove_button)
         self.excel_button = QPushButton("Exportar a Excel")
@@ -297,7 +300,10 @@ class CustomerForecastDialog(QDialog):
         self.preview_button.setText("Volver a preparar correo")
         self.customer_name = snapshot["customer"]
         self.setWindowTitle(f"Historial · {self.customer_name} · Precios y stock guardados")
-        self.kind.setCurrentText(snapshot["kind"])
+        if snapshot["kind"] == "Pedido":
+            self._show_order()
+        else:
+            self.kind.setCurrentText(snapshot["kind"])
         self.year.blockSignals(True)
         self.year.setValue(int(year))
         self.year.blockSignals(False)
@@ -561,6 +567,7 @@ class CustomerForecastDialog(QDialog):
         self.preview_button.setEnabled(self.excel_button.isEnabled())
         self.refresh_button.setEnabled(self.excel_button.isEnabled())
         self.price_button.setEnabled(self.excel_button.isEnabled())
+        self.order_button.setEnabled(self.excel_button.isEnabled() and self.kind.currentText() != "Pedido")
         self.save_button.setEnabled(False)
         if invalid:
             self.total.setText("Total pendiente: revisa las cantidades")
@@ -646,13 +653,36 @@ class CustomerForecastDialog(QDialog):
             "rows": rows, "identities": identities,
         }
 
-    def _save(self):
+    def _show_order(self):
+        self.kind.addItem("Pedido")
+        self.kind.setCurrentText("Pedido")
+        self.kind.setEnabled(False)
+        self.order_button.hide()
+
+    def _convert_order(self):
+        if QMessageBox.question(
+            self, "Convertir en pedido",
+            f"¿Guardar un pedido de cliente para {self.customer_name} con las líneas actuales?\n"
+            f"{self.total.text()}\nSe conserva el historial y no se reserva stock.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
         snapshot = self._snapshot()
+        snapshot["kind"] = "Pedido"
+        self._persist(snapshot)
+
+    def _save(self):
+        self._persist(self._snapshot())
+
+    def _persist(self, snapshot):
         try:
             self.service.save(self.customer_id, snapshot["kind"], snapshot["tariff"], self.total.text(), snapshot)
         except Exception as exc:
             QMessageBox.warning(self, "Guardar", f"No se pudo guardar el documento.\n{exc}")
             return
+        if snapshot["kind"] == "Pedido" and self.kind.currentText() != "Pedido":
+            self._show_order()
         self.saved_snapshot = snapshot
         self._recalculate()
 
@@ -777,7 +807,7 @@ class CustomerForecastDialog(QDialog):
         if not columns:
             return
         rows = self._output_rows()
-        path, _ = QFileDialog.getSaveFileName(self, "Exportar a Excel", "prevision.xlsx" if self.kind.currentIndex() == 0 else "presupuesto.xlsx", "Excel (*.xlsx)")
+        path, _ = QFileDialog.getSaveFileName(self, "Exportar a Excel", self.kind.currentText().lower().replace("ó", "o") + ".xlsx", "Excel (*.xlsx)")
         if not path:
             return
         if Path(path).suffix.lower() != ".xlsx":
@@ -817,6 +847,13 @@ class ForecastHistoryTab(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.verticalHeader().hide()
         self.table.setAlternatingRowColors(True)
+        self.delete_button = QPushButton("Eliminar versión seleccionada")
+        self.delete_button.setEnabled(False)
+        self.delete_button.clicked.connect(self._delete_selected)
+        self.table.itemSelectionChanged.connect(
+            lambda: self.delete_button.setEnabled(bool(self.table.selectedItems()))
+        )
+        layout.addWidget(self.delete_button, alignment=Qt.AlignmentFlag.AlignRight)
         self.table.cellDoubleClicked.connect(self._open)
         layout.addWidget(self.table)
 
@@ -840,6 +877,28 @@ class ForecastHistoryTab(QWidget):
             for column, value in enumerate(values):
                 self.table.setItem(row, column, QTableWidgetItem(value))
             self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, record.contenido)
+
+            self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole + 1, record.id)
+
+    def _delete_selected(self):
+        if not self.table.selectedItems():
+            return
+        row = self.table.currentRow()
+        item = self.table.item(row, 0)
+        description = " · ".join(self.table.item(row, c).text() for c in (1, 0, 4))
+        if QMessageBox.question(
+            self, "Eliminar versión",
+            f"{self.customer.cliente_nombre_comercial} · {description}\n"
+            "¿Eliminar definitivamente esta versión del historial?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.service.delete_version(self.customer.cliente_id, item.data(Qt.ItemDataRole.UserRole + 1))
+        except Exception as exc:
+            QMessageBox.warning(self, "Eliminar versión", str(exc))
+        self.load_customer(self.customer)
 
     def _open(self, row, column):
         dialog = CustomerForecastDialog(self.customer, self, service=self.service)

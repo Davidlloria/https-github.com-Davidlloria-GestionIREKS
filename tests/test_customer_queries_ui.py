@@ -206,7 +206,7 @@ def test_customer_purchases_tab_is_first(monkeypatch) -> None:
     assert [
         page.customer_tabs.tabText(index)
         for index in range(page.customer_tabs.count())
-    ] == ["Compras", "Contactos", "Recetas", "Agenda", "Previsiones y presupuestos"]
+    ] == ["Compras", "Contactos", "Recetas", "Agenda", "Previsiones/Pedidos"]
     assert page._customer_sales_tab_index == 0
     assert page.customer_tabs.currentIndex() == 0
     assert not page.customer_tabs.tabIcon(0).isNull()
