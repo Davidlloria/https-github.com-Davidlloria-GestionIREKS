@@ -128,6 +128,7 @@ type Content = {
 }
 export function Preview({ path, item }: { path: string; item?: Entry }) {
   const [content, setContent] = useState<Content | null>()
+  const [zoom, setZoom] = useState(100)
   const [page, setPage] = useState(1)
   const [sheet, setSheet] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -140,7 +141,7 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
     if (!item || item.folder) return
     let live = true
     const timer = setTimeout(() => {
-      apiGet<Content>('/work/preview', { path: join(path, item.name), page, sheet })
+      apiGet<Content>('/work/preview', { path: join(path, item.name), page, sheet, formatted: 1 })
         .then((data) => {
           if (live) {
             setContent(data)
@@ -166,6 +167,19 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
       {item ? (
         <>
           <b title={item.name}>{item.name}</b>
+          {content && (
+            <div className="wk-zoom" role="group" aria-label="Zoom">
+              <button aria-label="Reducir zoom" disabled={zoom <= 25} onClick={() => setZoom(zoom - 25)}>
+                −
+              </button>
+              <button aria-label="Ajustar al ancho" title="Ajustar al ancho" onClick={() => setZoom(100)}>
+                {zoom}%
+              </button>
+              <button aria-label="Ampliar zoom" disabled={zoom >= 400} onClick={() => setZoom(zoom + 25)}>
+                +
+              </button>
+            </div>
+          )}
           {content?.kind === 'pdf' && (
             <div className="wk-pages">
               <button aria-label="Página anterior del PDF" disabled={page <= 1} onClick={() => go(page - 1)}>
@@ -198,12 +212,13 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
               </button>
             </div>
           )}
-          {content?.kind === 'excel' && (
+          {content?.sheets?.length ? (
             <select
               aria-label="Hoja de Excel"
               value={sheet}
               onChange={(e) => {
                 setLoading(true)
+                setPage(1)
                 setSheet(Number(e.target.value))
               }}
             >
@@ -213,7 +228,7 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
                 </option>
               ))}
             </select>
-          )}
+          ) : null}
           <div className="wk-preview-body" ref={body}>
             {item.folder ? (
               <p>Selecciona un archivo para ver su contenido.</p>
@@ -223,7 +238,7 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
               <p>Vista previa no disponible.</p>
             ) : content.kind === 'excel' ? (
               content.rows?.length ? (
-                <table>
+                <table style={{ zoom: zoom / 100 }}>
                   <tbody>
                     {content.rows.map((row, i) => (
                       <tr key={i}>
@@ -238,11 +253,14 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
                 <p>Hoja vacía.</p>
               )
             ) : content.kind === 'text' || content.kind === 'word' ? (
-              <pre>{content.content || 'Sin texto disponible.'}</pre>
+              <pre style={{ zoom: zoom / 100 }}>{content.content || 'Sin texto disponible.'}</pre>
             ) : (
-              <img src={content.content} alt={item.name} />
+              <img style={{ width: zoom + '%', maxWidth: 'none' }} src={content.content} alt={item.name} />
             )}
           </div>
+          {content && content.kind !== 'pdf' && /\.(docx?|docm|xlsx?|xlsm)$/i.test(item.name) && (
+            <small>Vista simplificada sin formato de impresión</small>
+          )}
           {content?.truncated && <small>Vista parcial por tamaño</small>}
         </>
       ) : (

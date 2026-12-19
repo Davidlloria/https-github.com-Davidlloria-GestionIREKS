@@ -575,3 +575,21 @@
   padding: 6px;
   border-radius: 6px;
 }
+
+.wk-zoom {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin: 4px 0 8px;
+  flex-wrap: wrap;
+}
+.wk .wk-zoom button {
+  background: #edf3fb;
+  color: #2459aa;
+  padding: 3px 6px;
+  min-width: 24px;
+}
+.wk-preview-body img {
+  display: block;
+  margin: auto;
+}

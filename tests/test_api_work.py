@@ -118,3 +118,29 @@ def test_office_and_pdf_pages(workspace):
     assert all(p["pages"] == 3 for p in pages)
     for i in (0, 4):
         assert get("pages.pdf", page=i).status_code == 422
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Office de Windows")
+def test_formatted_work_preview(workspace, monkeypatch):
+    import fitz
+    from app.services import work_office_render
+
+    client, root = workspace
+    source = root / "ventas.xlsx"
+    source.write_bytes(b"example")
+    with fitz.open() as pdf:
+        pdf.new_page()
+        pdf.new_page().insert_text((20, 50), "Ventas")
+        data = pdf.tobytes()
+
+    def render(path, sheet):
+        assert path == source and sheet == 1
+        return data, ["Inicio", "Ventas"]
+
+    monkeypatch.setattr(work_office_render, "office_pdf", render)
+    response = client.get("/work/preview", params={"path": source.name, "formatted": 1, "page": 2, "sheet": 1})
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["kind"] == "pdf" and preview["pages"] == 2
+    assert preview["sheets"] == ["Inicio", "Ventas"]
+    assert preview["content"].startswith("data:image/png;base64,")

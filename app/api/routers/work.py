@@ -204,7 +204,7 @@ _render_lock = Lock()
 
 @router.get("/preview")
 def preview(path: str, page: int = Query(1, ge=1), sheet: int = Query(0, ge=0),
-            service: WorkFilesService = Depends(work_service)) -> Preview:
+            formatted: bool = False, service: WorkFilesService = Depends(work_service)) -> Preview:
     try:
         target = service.checked_path(relative(path), allow_root=False)
         if not target.is_file():
@@ -220,17 +220,26 @@ def preview(path: str, page: int = Query(1, ge=1), sheet: int = Query(0, ge=0),
             raise HTTPException(415, "Formato sin vista previa.")
         if target.stat().st_size > 25 * 1024 * 1024:
             raise HTTPException(413, "Archivo demasiado grande para la vista previa.")
-        if office:
+        pdf = sheets = None
+        if office and formatted and os.name == "nt":
+            from app.services.work_office_render import office_pdf
+            import pythoncom
+            try:
+                pdf, sheets = office_pdf(target, sheet)
+            except (pythoncom.com_error, OSError, ValueError, AttributeError):
+                # Keep the lightweight preview for unavailable Office or empty worksheets.
+                pass
+        if office and pdf is None:
             from app.services.work_office_preview import office_preview
             return Preview(**office_preview(target, sheet))
         pages = 1
         with _render_lock:
-            if suffix == ".pdf":
+            if suffix == ".pdf" or pdf is not None:
                 import fitz
-                with fitz.open(str(target)) as document:
+                with (fitz.open(stream=pdf, filetype="pdf") if pdf else fitz.open(str(target))) as document:
                     pages = len(document)
                     current = document[page - 1]
-                    scale = min(2, 1400 / max(current.rect.width, current.rect.height))
+                    scale = min(4, 2600 / max(current.rect.width, current.rect.height))
                     png = current.get_pixmap(matrix=fitz.Matrix(scale, scale)).tobytes("png")
             else:
                 from PIL import Image, ImageOps
@@ -241,7 +250,7 @@ def preview(path: str, page: int = Query(1, ge=1), sheet: int = Query(0, ge=0),
                     buffer = BytesIO()
                     ImageOps.exif_transpose(image).convert("RGBA").save(buffer, "PNG")
                     png = buffer.getvalue()
-        return Preview(pages=pages, kind="pdf" if suffix == ".pdf" else "image",
+        return Preview(pages=pages, sheets=sheets, kind="pdf" if pdf or suffix == ".pdf" else "image",
                        content="data:image/png;base64," + base64.b64encode(png).decode("ascii"))
     except WorkFilesError as exc:
         raise HTTPException(400, str(exc)) from exc

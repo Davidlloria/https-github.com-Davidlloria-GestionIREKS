@@ -146,3 +146,25 @@ it('selecciona hojas del libro', async () => {
   await screen.findByText('febrero')
   expect(apiPost).not.toHaveBeenCalled()
 })
+
+it('amplía la página sin solicitar otra conversión y restablece el ancho', async () => {
+  mount()
+  fireEvent.click(await screen.findByRole('option', { name: /Informe/ }))
+  vi.mocked(apiGet).mockResolvedValue({
+    kind: 'pdf',
+    pages: 2,
+    sheets: ['Ventas', 'Resumen'],
+    content: 'data:image/png;base64,AA==',
+  })
+  fireEvent.click(screen.getByLabelText('Vista previa'))
+  const img = await screen.findByAltText('Informe.pdf')
+  expect(screen.getByLabelText('Hoja de Excel')).toBeInTheDocument()
+  const calls = vi.mocked(apiGet).mock.calls.length
+  fireEvent.click(screen.getByLabelText('Ampliar zoom'))
+  expect(img.style.width).toBe('125%')
+  fireEvent.click(screen.getByLabelText('Ajustar al ancho'))
+  expect(img.style.width).toBe('100%')
+  fireEvent.click(screen.getByLabelText('Reducir zoom'))
+  expect(img.style.width).toBe('75%')
+  expect(apiGet).toHaveBeenCalledTimes(calls)
+})
