@@ -1,3 +1,4 @@
+import { Users } from 'lucide-react'
 import { type ReactNode } from 'react'
 import { SidebarNav, type SidebarNavItem, type ViewKey } from './SidebarNav'
 
@@ -23,14 +24,7 @@ function ModuleIcon({ view }: { view: ViewKey }) {
 
   switch (view) {
     case 'customers':
-      return (
-        <svg {...commonProps}>
-          <path d="M4 18.5V17a4 4 0 0 1 4-4h2" />
-          <circle cx="9" cy="8" r="3" />
-          <path d="M14 9h6" />
-          <path d="M17 6v6" />
-        </svg>
-      )
+      return <Users aria-hidden="true" />
     case 'dashboard':
       return (
         <svg {...commonProps}>

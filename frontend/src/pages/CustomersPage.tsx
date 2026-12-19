@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Briefcase, Users, FilePen, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash2, X } from 'lucide-react'
+import { type LucideIcon, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, FilePen, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
 import {
   createCustomer,
   deleteCustomer,
@@ -99,12 +99,12 @@ const CUSTOMER_ACTIVITY_ICONS: Record<string, string> = {
   OTROS: '🏪',
 }
 
-const TABS: Array<{ key: CustomerTab; label: string }> = [
-  { key: 'sales', label: 'Compras' },
-  { key: 'contacts', label: 'Contactos' },
-  { key: 'recipes', label: 'Recetas' },
-  { key: 'agenda', label: 'Agenda' },
-  { key: 'forecast', label: 'Previsiones/Pedidos' },
+const TABS: Array<{ key: CustomerTab; label: string; icon: LucideIcon }> = [
+  { key: 'sales', label: 'Compras', icon: BadgeEuro },
+  { key: 'contacts', label: 'Contactos', icon: Contact },
+  { key: 'recipes', label: 'Recetas', icon: CookingPot },
+  { key: 'agenda', label: 'Agenda', icon: CalendarDays },
+  { key: 'forecast', label: 'Previsiones/Pedidos', icon: ClipboardList },
 ]
 
 type ListingIconTone = 'green' | 'amber' | 'blue' | 'violet' | 'chatgpt' | 'close' | 'preview' | 'check' | 'info'
@@ -1262,7 +1262,7 @@ export function CustomersPage() {
           setPanel('detail')
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.crm-form .crm-field-commercial input')?.focus())
         }}><FilePen />Editar</button>
-        <button className="crm-delete" disabled={isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash2 />Eliminar</button>
+        <button className="crm-delete" disabled={isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</button>
         <button onClick={openListingsModal}><List />Listados</button>
         <button disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
         <button disabled title="Disponible en PySide6"><Brain />Consultas</button>
@@ -1452,7 +1452,7 @@ export function CustomersPage() {
                     className={`crm-tab ${activeTab === tab.key ? 'active' : ''}`}
                     onClick={() => setActiveTab(tab.key)}
                   >
-                    {tab.label}
+                    <tab.icon aria-hidden="true" />{tab.label}
                   </button>
                 ))}
               </div>
@@ -1654,7 +1654,7 @@ export function CustomersPage() {
             )}
 
             <div className="customers-detail-actions customers-modal-actions customers-delete-actions">
-              <AppButton type="button" variant="danger" disabled={deleting} onClick={handleDeleteConfirm} icon={<Trash2 size={18} strokeWidth={2.4} />}>
+              <AppButton type="button" variant="danger" disabled={deleting} onClick={handleDeleteConfirm} icon={<Trash size={18} strokeWidth={2.4} />}>
                 {deleting ? 'Eliminando...' : 'Eliminar'}
               </AppButton>
               <AppButton type="button" variant="secondary" disabled={deleting} onClick={closeDeleteConfirm} icon={<X size={18} strokeWidth={2.4} />}>
