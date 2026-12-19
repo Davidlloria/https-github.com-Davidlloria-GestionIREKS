@@ -7,6 +7,7 @@ from app.api.routers import (
     contacts,
     courses,
     customers,
+    dashboard,
     distributors,
     ingredients,
     orders,
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     api.include_router(customers.router)
+    api.include_router(dashboard.router)
     api.include_router(contacts.router)
     api.include_router(courses.router)
     api.include_router(ingredients.router)

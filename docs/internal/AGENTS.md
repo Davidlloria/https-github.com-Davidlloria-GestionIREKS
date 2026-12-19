@@ -1,5 +1,13 @@
 # AGENTS.md
 
+## Estándar visual obligatorio de React
+
+* Usar la cabecera compartida de Inicio en AppShell en todas las ventanas de la aplicación. Mantener GESTIÓN, fondo blanco, selección azul clara con subrayado azul, iconos de 19 px de assets/icons/main_navigation y texto elevado un 14 % sin ensancharlo. Repartir el ancho disponible y conservar la adaptación a pantallas estrechas.
+* Mantener los 14 botones en el orden de PySide6. Inicio, Clientes, Contactos, Técnicos, Distribuidores, Colaboradores, Cursos, Fórmulas, Almacén, Productos, Materias primas, Pedidos, Ventas y Documentos. Los módulos pendientes se muestran desactivados.
+* Basar cada migración en la ventana correspondiente de PySide6. Inicio prescinde del logo corporativo de IREKS.
+* Todos los elementos de cada ventana, diálogo y pestaña deben quedar contenidos en el tamaño disponible, tanto maximizada como al redimensionar. No permitir barras de desplazamiento horizontales ni verticales en la ventana. Redistribuir contenido, adaptar densidad, paginar listados o usar pestañas. No ocultar contenido ni recortar controles para pasar la validación.
+* Verificar en ventana independiente y en varios tamaños, incluido el mínimo de escritorio de 800 × 600, con datos, estados vacíos y errores. Revisar que no se solapen elementos y que se pueda acceder a todos los controles.
+
 ## Objetivo del proyecto
 
 Modernizar una aplicación desktop Python PySide6/Qt sin romper funcionalidad existente.

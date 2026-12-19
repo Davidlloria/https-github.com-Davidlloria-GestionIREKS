@@ -1,521 +1,671 @@
-import { useMemo } from 'react'
-import { getCustomerAddressCatalogs, listCustomers } from '../api/customers'
-import { useAsyncResource } from '../features/useAsyncResource'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  CalendarDays,
+  ShoppingCart,
+  Warehouse,
+  ChartColumn,
+  Goal,
+  FolderOpen,
+  Settings,
+  Brain,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Plus,
+  ClipboardList,
+  Clock3,
+  CircleCheck,
+  Users,
+  Package,
+  TriangleAlert,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Scale,
+  TrendingUp,
+  Briefcase,
+  Map as MapIcon,
+  type LucideIcon,
+} from 'lucide-react'
+import { apiGet } from '../api/http'
 import type { ViewKey } from '../components/SidebarNav'
-import type { CustomerAddressCatalogsPayload, CustomerListItem } from '../types/api'
+import { ConfigurationPage } from './ConfigurationPage'
+import './DashboardPage.css'
 
-interface DashboardPageProps {
-  onChangeView: (view: ViewKey) => void
+const sections = [
+  ['agenda', 'Agenda', CalendarDays],
+  ['orders', 'Pedidos', ShoppingCart],
+  ['warehouse', 'Almacén', Warehouse],
+  ['sales', 'Ventas', ChartColumn],
+  ['objectives', 'Objetivos', Goal],
+  ['work', 'Trabajo', FolderOpen],
+  ['settings', 'Configuración', Settings],
+  ['queries', 'Consultas', Brain],
+] as const
+type Mode = Exclude<(typeof sections)[number][0], 'work' | 'queries' | 'settings'>
+type Cell = string | number | null
+type Row = Record<string, Cell>
+type Activity = {
+  fecha_actividad: string
+  cliente_nombre: string
+  tipo: string
+  resumen: string
+  estado: string
+  prioridad: string
+  isla_nombre: string
+}
+type Summary = {
+  generated_at?: string
+  year?: number
+  years?: number[]
+  month?: number
+  provisional?: boolean
+  activities?: Activity[]
+  reactivation_metric_label?: string
+  [key: string]: Cell | Row[] | Activity[] | boolean | number[] | undefined
+}
+type Metric = [string, string, LucideIcon, string]
+type Panel = [string, string, string[], string[]]
+const metrics: Record<Mode, Metric[]> = {
+  agenda: [
+    ['pending_today', 'Pendientes hoy', ClipboardList, 'blue'],
+    ['overdue', 'Vencidas', Clock3, 'red'],
+    ['completed_today', 'Completadas hoy', CircleCheck, 'green'],
+    ['customers_without_follow_up', 'Clientes sin seguimiento', Users, 'orange'],
+  ],
+  orders: [
+    ['total_orders', 'Pedidos', ShoppingCart, 'blue'],
+    ['received_kg', 'Kg recibidos', CircleCheck, 'green'],
+    ['pending_kg', 'Kg pendientes', ClipboardList, 'orange'],
+    ['incident_orders', 'Incidencias', Clock3, 'red'],
+  ],
+  warehouse: [
+    ['total_stock_kg', 'Stock total (kg)', Package, 'blue'],
+    ['risk_items', 'Riesgos', TriangleAlert, 'red'],
+    ['entries_month_kg', 'Entradas mes (kg)', ArrowDownToLine, 'green'],
+    ['outputs_month_kg', 'Salidas mes (kg)', ArrowUpFromLine, 'orange'],
+  ],
+  sales: [
+    ['total_kg', 'Kg vendidos', Scale, 'blue'],
+    ['delta_kg', 'Variación kg', TrendingUp, 'blue'],
+    ['active_customers', 'Clientes activos', Briefcase, 'green'],
+    ['active_islands', 'Islas activas', MapIcon, 'orange'],
+  ],
+  objectives: [
+    ['base', 'Puntos base', Goal, 'blue'],
+    ['base_max', 'Máximo base', Scale, 'orange'],
+    ['extra', 'Puntos extra', TrendingUp, 'green'],
+    ['total', 'Puntos totales', CircleCheck, 'blue'],
+  ],
+}
+const panels: Record<Mode, Panel[]> = {
+  agenda: [
+    [
+      'reactivation_rows',
+      'Clientes a reactivar',
+      ['Cliente', 'Isla', 'Último contacto', 'Variación kg', 'Prioridad'],
+      ['cliente_nombre', 'isla_nombre', 'last_contact', 'delta_kg', 'priority'],
+    ],
+    [
+      'island_rows',
+      'Agenda por isla',
+      ['Isla', 'Pend.', 'Aplaz.', 'Hechas', 'Total'],
+      ['isla_nombre', 'pending', 'postponed', 'completed', 'total'],
+    ],
+  ],
+  orders: [
+    [
+      'recent_orders',
+      'Pedidos recientes',
+      ['Pedido', 'Almacén', 'Sem.', 'Fecha', 'Kg pedido', 'Recibidos', 'Pend.'],
+      ['pedido_numero', 'almacen_nombre', 'semana', 'pedido_fecha', 'ordered_kg', 'received_kg', 'pending_kg'],
+    ],
+    [
+      'pending_orders',
+      'Artículos pendientes',
+      ['Fecha', 'Pedido', 'Artículo', 'Kg pend.'],
+      ['pedido_fecha', 'pedido_numero', 'articulo_label', 'pending_kg'],
+    ],
+    ['top_articles', 'Top artículos pedidos', ['Artículo', 'Kg'], ['article_name', 'ordered_kg']],
+    [
+      'warehouse_rows',
+      'Más pendiente por almacén',
+      ['Almacén', 'Abiertos', 'Kg pend.', 'Últ. recepción'],
+      ['almacen_nombre', 'open_orders', 'pending_kg', 'last_receipt'],
+    ],
+    ['state_rows', 'Resumen por estado', ['Estado', 'Pedidos', 'Kg'], ['status', 'count', 'kg']],
+  ],
+  warehouse: [
+    [
+      'risk_rows',
+      'Riesgos de stock y caducidad',
+      ['Almacén', 'Ref.', 'Producto', 'Lote', 'Caduca', 'Kg', 'Estado'],
+      ['almacen_nombre', 'referencia', 'nombre', 'lote', 'caducidad', 'stock_kg', 'state'],
+    ],
+    [
+      'warehouse_rows',
+      'Stock por almacén',
+      ['Almacén', 'Artículos', 'Stock kg'],
+      ['almacen_nombre', 'article_count', 'stock_kg'],
+    ],
+    [
+      'entry_rows',
+      'Entradas del mes',
+      ['Fecha', 'Almacén', 'Ref.', 'Producto', 'Kg'],
+      ['fecha', 'almacen_nombre', 'referencia', 'nombre', 'kg'],
+    ],
+    [
+      'output_rows',
+      'Salidas del mes',
+      ['Fecha', 'Almacén', 'Ref.', 'Producto', 'Kg'],
+      ['fecha', 'almacen_nombre', 'referencia', 'nombre', 'kg'],
+    ],
+  ],
+  sales: [
+    [
+      'customer_drop_rows',
+      'Mayores bajadas por cliente',
+      ['Cliente', 'Isla', 'Kg ant.', 'Kg act.', 'Δ kg'],
+      ['cliente_nombre', 'isla', 'kg_prev', 'kg_curr', 'delta_kg'],
+    ],
+    [
+      'island_rows',
+      'Ventas por isla',
+      ['Isla', 'Clientes', 'Kg act.', 'Δ kg', '%'],
+      ['isla', 'customers', 'kg_curr', 'delta_kg', 'share_pct'],
+    ],
+    [
+      'type_rows',
+      'Ventas por tipo de cliente',
+      ['Tipo', 'Clientes', 'Kg act.', 'Δ kg', '%'],
+      ['cliente_tipo', 'customers', 'kg_curr', 'delta_kg', 'share_pct'],
+    ],
+    [
+      'zero_consumption_rows',
+      'Clientes sin consumo actual',
+      ['Cliente', 'Isla', 'Tipo', 'Kg ant.'],
+      ['cliente_nombre', 'isla', 'cliente_tipo', 'kg_prev'],
+    ],
+  ],
+  objectives: [
+    [
+      'rows',
+      'Seguimiento anual',
+      ['Objetivo', 'Unidad', 'Anterior', 'Actual', 'Meta anual', 'Puntos', 'Máximo', 'Estado'],
+      ['name', 'unit', 'previous', 'current', 'annual_target', 'points', 'maximum', 'status'],
+    ],
+  ],
+}
+const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+const dayKey = (d: Date) =>
+  [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+const shortDate = (s: string) => s.split('-').reverse().join('/')
+function display(value: Cell) {
+  if (typeof value === 'number') return number.format(value)
+  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) return shortDate(value)
+  return value || '—'
 }
 
-const quickActions: Array<{ view: ViewKey; label: string; tone: string }> = [
-  { view: 'customers', label: 'Clientes', tone: 'blue' },
-  { view: 'contacts', label: 'Contactos', tone: 'purple' },
-  { view: 'orders', label: 'Pedidos', tone: 'orange' },
-  { view: 'sales', label: 'Ventas', tone: 'green' },
-  { view: 'warehouse', label: 'Almacén', tone: 'emerald' },
-  { view: 'recipes', label: 'Recetas', tone: 'violet' },
-  { view: 'ingredients', label: 'Ingredientes', tone: 'leaf' },
-  { view: 'courses', label: 'Cursos', tone: 'amber' },
-  { view: 'settings', label: 'Configuración', tone: 'slate' },
-]
-
-const DASHBOARD_CUSTOMERS_PAGE_SIZE = 250
-
-async function listAllCustomers() {
-  const firstPage = await listCustomers('', DASHBOARD_CUSTOMERS_PAGE_SIZE, 0)
-  const items = [...firstPage.items]
-  let offset = items.length
-
-  while (offset < firstPage.total) {
-    const page = await listCustomers('', DASHBOARD_CUSTOMERS_PAGE_SIZE, offset)
-    if (!page.items.length) {
-      break
-    }
-    items.push(...page.items)
-    offset += page.items.length
-    if (page.items.length < DASHBOARD_CUSTOMERS_PAGE_SIZE) {
-      break
-    }
-  }
-
-  return {
-    ...firstPage,
-    items,
-    limit: items.length,
-    offset: 0,
-  }
-}
-
-function normalizeKey(value: string | null | undefined) {
-  return value?.trim() ?? ''
-}
-
-function deriveIslandCode(label: string) {
-  const cleanLabel = label.trim()
-  if (!cleanLabel) {
-    return '--'
-  }
-
-  const normalized = cleanLabel.toLowerCase()
-  if (normalized.includes('fuerteventura')) {
-    return 'FV'
-  }
-  if (normalized.includes('gran canaria')) {
-    return 'GC'
-  }
-  if (normalized.includes('lanzarote')) {
-    return 'LZ'
-  }
-  if (normalized.includes('la palma')) {
-    return 'LP'
-  }
-  if (normalized.includes('la gomera')) {
-    return 'LG'
-  }
-  if (normalized.includes('tenerife')) {
-    return 'TF'
-  }
-
-  const words = cleanLabel.split(/[\s-]+/).filter(Boolean)
-  if (words.length === 1) {
-    return words[0].slice(0, 2).toUpperCase()
-  }
-
-  return words.map((word) => word[0]).join('').slice(0, 2).toUpperCase()
-}
-
-function normalizeIslandCode(code: string | null | undefined, label: string) {
-  const normalizedCode = (code ?? '').trim().toUpperCase()
-  const normalizedLabel = label.trim().toLowerCase()
-
-  if (normalizedLabel.includes('fuerteventura') || normalizedCode === 'FUERTEVENTURA') {
-    return 'FV'
-  }
-  if (normalizedLabel.includes('gran canaria') || normalizedCode === 'GRAN CANARIA') {
-    return 'GC'
-  }
-  if (normalizedLabel.includes('lanzarote') || normalizedCode === 'LANZAROTE') {
-    return 'LZ'
-  }
-  if (normalizedLabel.includes('la palma') || normalizedCode === 'LA PALMA') {
-    return 'LP'
-  }
-  if (normalizedLabel.includes('la gomera') || normalizedCode === 'LA GOMERA') {
-    return 'LG'
-  }
-  if (normalizedLabel.includes('tenerife') || normalizedCode === 'TENERIFE') {
-    return 'TF'
-  }
-
-  return normalizedCode || deriveIslandCode(label)
-}
-
-function islandBadgeStyle(code: string) {
-  switch (code) {
-    case 'FV':
-      return {
-        background: 'linear-gradient(180deg, #fb7185 0%, #e11d48 100%)',
-        color: '#ffffff',
-      }
-    case 'TF':
-      return {
-        background: 'linear-gradient(180deg, #4f84ff 0%, #316fee 100%)',
-        color: '#ffffff',
-      }
-    case 'GC':
-      return {
-        background: 'linear-gradient(180deg, #6ad180 0%, #3dc16a 100%)',
-        color: '#ffffff',
-      }
-    case 'LZ':
-      return {
-        background: 'linear-gradient(180deg, #ffb02c 0%, #f59e0b 100%)',
-        color: '#ffffff',
-      }
-    case 'LP':
-      return {
-        background: 'linear-gradient(180deg, #7d70ff 0%, #6366f1 100%)',
-        color: '#ffffff',
-      }
-    case 'LG':
-      return {
-        background: 'linear-gradient(180deg, #28c6d9 0%, #18b7cc 100%)',
-        color: '#ffffff',
-      }
-    default:
-      return {
-        background: 'linear-gradient(180deg, #94a3b8 0%, #64748b 100%)',
-        color: '#ffffff',
-      }
-  }
-}
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat('es-ES').format(value)
-}
-
-function percentage(value: number, total: number) {
-  if (!total) {
-    return 0
-  }
-  return (value / total) * 100
-}
-
-function formatPercent(value: number) {
-  return `${value.toFixed(1).replace('.', ',')}%`
-}
-
-function DashboardIcon({ tone }: { tone: string }) {
-  const common = {
-    'aria-hidden': true,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: '1.8',
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  }
-
-  switch (tone) {
-    case 'orange':
-      return (
-        <svg {...common}>
-          <path d="M4 19V5" />
-          <path d="M4 19h16" />
-          <path d="M7 15l4-5 3 3 4-6" />
-        </svg>
-      )
-    case 'purple':
-      return (
-        <svg {...common}>
-          <circle cx="9" cy="8" r="3" />
-          <path d="M4 19v-1a5 5 0 0 1 5-5h0a5 5 0 0 1 5 5v1" />
-          <path d="M15 7h5" />
-          <path d="M17.5 4.5v5" />
-        </svg>
-      )
-    case 'emerald':
-      return (
-        <svg {...common}>
-          <path d="M12 3l7 4v10l-7 4-7-4V7z" />
-          <path d="M12 7v10" />
-          <path d="M9 10h6" />
-        </svg>
-      )
-    case 'violet':
-      return (
-        <svg {...common}>
-          <path d="M7 4h10v16H7z" />
-          <path d="M9 8h6M9 12h6M9 16h4" />
-        </svg>
-      )
-    case 'leaf':
-      return (
-        <svg {...common}>
-          <path d="M20 4c-7 1-12 6-12 12a8 8 0 0 0 8 4c0-6 4-11 4-16z" />
-          <path d="M9 15c2-1 4-3 6-6" />
-        </svg>
-      )
-    case 'amber':
-      return (
-        <svg {...common}>
-          <path d="M4 8l8-4 8 4-8 4-8-4z" />
-          <path d="M7 10v4c0 1.7 2.2 3 5 3s5-1.3 5-3v-4" />
-        </svg>
-      )
-    case 'slate':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="3.2" />
-          <path d="M19 12a7 7 0 0 0-.08-1l1.76-1.36-1.9-3.29-2.12.72a7 7 0 0 0-1.73-1l-.32-2.19h-3.8l-.32 2.2a7 7 0 0 0-1.73 1l-2.12-.73-1.9 3.29L5.08 11A7 7 0 0 0 5 12c0 .34.03.67.08 1l-1.76 1.36 1.9 3.29 2.12-.72a7 7 0 0 0 1.73 1l.32 2.19h3.8l.32-2.2a7 7 0 0 0 1.73-1l2.12.73 1.9-3.29L18.92 13c.05-.33.08-.66.08-1Z" />
-        </svg>
-      )
-    case 'green':
-      return (
-        <svg {...common}>
-          <path d="M4 19V5" />
-          <path d="M4 19h16" />
-          <path d="M7 15v-5" />
-          <path d="M11 15V9" />
-          <path d="M15 15v-7" />
-        </svg>
-      )
-    case 'blue':
-    default:
-      return (
-        <svg {...common}>
-          <path d="M12 4v16" />
-          <path d="M4 12h16" />
-          <path d="M7 15V9" />
-          <path d="M17 15V6" />
-        </svg>
-      )
-  }
-}
-
-function DashboardClientsIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M16.5 11a3.5 3.5 0 1 0-3.5-3.5 3.5 3.5 0 0 0 3.5 3.5Z" />
-      <path d="M8 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z" />
-      <path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h1A4.5 4.5 0 0 1 13 18.5V20" />
-      <path d="M12.5 20v-1.1A4.2 4.2 0 0 1 16.7 14h.6a4.7 4.7 0 0 1 4.7 4.7V20" />
-    </svg>
-  )
-}
-
-function EmptyState({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="dashboard-empty-state">
-      <strong>{title}</strong>
-      <p>{description}</p>
-    </div>
-  )
-}
-
-function DashboardClientKpi() {
-  const customersQuery = useAsyncResource(
-    () => listAllCustomers(),
-    { items: [], total: 0, limit: DASHBOARD_CUSTOMERS_PAGE_SIZE, offset: 0 },
-    [],
-  )
-  const catalogsQuery = useAsyncResource(
-    () => getCustomerAddressCatalogs(),
-    { provincias: [], islas: [], municipios: [], codigos_postales: [], localidades: [] } as CustomerAddressCatalogsPayload,
-    [],
-  )
-
-  const summary = useMemo(() => {
-    const customers = customersQuery.data.items
-    const countsByIslandId = new Map<string, number>()
-
-    customers.forEach((customer: CustomerListItem) => {
-      const islandId = normalizeKey(customer.cliente_direccion_isla_id)
-      if (!islandId) {
-        return
-      }
-      countsByIslandId.set(islandId, (countsByIslandId.get(islandId) || 0) + 1)
+function Card({
+  title,
+  count,
+  height,
+  children,
+}: {
+  title: string
+  count: number
+  height: number
+  children: (start: number, end: number) => ReactNode
+}) {
+  const body = useRef<HTMLDivElement>(null)
+  const [limit, setLimit] = useState(1)
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    if (!body.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      const available = entry.contentRect.height - (height === 28 ? 28 : 0)
+      setLimit(Math.max(1, Math.floor(available / height)))
     })
-
-    const islands = catalogsQuery.data.islas
-      .map((island) => {
-        const count = countsByIslandId.get(island.id) || 0
-        const code = normalizeIslandCode(island.code, island.label)
-        return {
-          id: island.id,
-          code,
-          label: island.label,
-          count,
-        }
-      })
-      .filter((island) => island.count > 0)
-      .sort((left, right) => {
-        if (right.count !== left.count) {
-          return right.count - left.count
-        }
-        return left.code.localeCompare(right.code, 'es', { sensitivity: 'base', numeric: true })
-      })
-
-    const total = customers.length
-    const islandsWithCustomers = islands.filter((island) => island.count > 0).length
-    const loading = customersQuery.loading || catalogsQuery.loading
-    const error = customersQuery.error || catalogsQuery.error
-
-    return { total, islands, islandsWithCustomers, loading, error }
-  }, [catalogsQuery.data.islas, catalogsQuery.error, catalogsQuery.loading, customersQuery.data.items, customersQuery.error, customersQuery.loading])
-
-  const hasData = !summary.loading && !summary.error
-  const activeIslands = summary.islandsWithCustomers
-  const totalIslands = catalogsQuery.data.islas.length
-  const islandCoverage = totalIslands ? (activeIslands / totalIslands) * 100 : 0
-
+    observer.observe(body.current)
+    return () => observer.disconnect()
+  }, [height])
+  const start = Math.min(Math.floor(index / limit), Math.max(0, Math.ceil(count / limit) - 1)) * limit
+  const end = Math.min(start + limit, count)
   return (
-    <article className="dashboard-panel dashboard-client-panel">
-      <div className="dashboard-client-panel-top">
-        <div className="dashboard-client-icon">
-          <DashboardClientsIcon />
-        </div>
-        <div className="dashboard-client-heading">
-          <h2>Clientes</h2>
-          <p>Clientes y contactos combinados</p>
-        </div>
-        <div className="dashboard-client-mini-icon" aria-hidden="true">
-          <DashboardClientsIcon />
-        </div>
+    <article className="db-card">
+      <header>
+        <h3>{title}</h3>
+        {count > limit && (
+          <div className="db-pager">
+            <button aria-label={title + ' anterior'} disabled={!start} onClick={() => setIndex(start - limit)}>
+              <ChevronLeft />
+            </button>
+            {start + 1}–{end} / {count}
+            <button aria-label={title + ' siguiente'} disabled={end === count} onClick={() => setIndex(end)}>
+              <ChevronRight />
+            </button>
+          </div>
+        )}
+      </header>
+      <div className="db-body" ref={body}>
+        {children(start, end)}
       </div>
-
-      <div className="dashboard-client-panel-body">
-        <div className="dashboard-client-panel-main">
-          <strong>{hasData ? formatNumber(summary.total) : 'Pendiente'}</strong>
-          <span>Clientes totales</span>
-
-          <div className="dashboard-client-summary-pill" aria-label="Resumen de islas activas">
-            <span className="dashboard-client-summary-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 19V5" />
-                <path d="M4 19h16" />
-                <path d="M7 15l4-4 3 3 5-5" />
-              </svg>
-            </span>
-            <span className="dashboard-client-summary-copy">
-              <strong>{formatPercent(islandCoverage)}</strong>
-              <span>{activeIslands} de {totalIslands || 0} islas con clientes</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="dashboard-client-divider" aria-hidden="true" />
-
-        <div className="dashboard-client-panel-right">
-          <div className="dashboard-client-panel-right-title">
-            <span className="dashboard-client-location-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 21s6-5.5 6-11a6 6 0 0 0-12 0c0 5.5 6 11 6 11z" />
-                <circle cx="12" cy="10" r="2.2" />
-              </svg>
-            </span>
-            <strong>Por isla</strong>
-          </div>
-
-          <div className="dashboard-client-islands">
-            {hasData &&
-              summary.islands.map((island) => (
-                <div key={island.id} className="dashboard-client-island-row">
-                  <span className={`dashboard-client-island-code dashboard-client-island-code-${island.code}`} style={islandBadgeStyle(island.code)}>{island.code}</span>
-                  <span className="dashboard-client-island-label">{island.label}</span>
-                  <span className="dashboard-client-island-count">
-                    {formatNumber(island.count)} <small>({formatPercent(percentage(island.count, summary.total))})</small>
-                  </span>
-                </div>
-              ))}
-          </div>
-        </div>
-      </div>
-
     </article>
   )
 }
 
-export function DashboardPage({ onChangeView }: DashboardPageProps) {
+function TablePanel({ panel, data }: { panel: Panel; data: Summary }) {
+  const [key, title, labels, fields] = panel
+  const rows = (data[key] as Row[]) ?? []
   return (
-    <section className="dashboard-page">
-      <header className="dashboard-header">
-        <div className="dashboard-header-copy">
-          <h1>Dashboard</h1>
-          <span className="dashboard-header-pill">Datos pendientes de conexión</span>
-        </div>
+    <Card title={title} count={rows.length} height={28}>
+      {(start, end) => (
+        <table aria-label={title}>
+          <thead>
+            <tr>
+              {labels.map((label) => (
+                <th title={label} key={label}>
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(start, end).map((row, i) => (
+              <tr key={i}>
+                {fields.map((field) => (
+                  <td key={field} title={display(row[field])}>
+                    {display(row[field])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {!rows.length && (
+              <tr>
+                <td colSpan={fields.length}>Sin registros para este periodo</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  )
+}
 
-        <button type="button" className="dashboard-period-select" disabled>
-          <span className="dashboard-period-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="4" y="5" width="16" height="15" rx="2.5" />
-              <path d="M8 3v4M16 3v4M4 10h16" />
-            </svg>
-          </span>
-          <span>Año actual (2025)</span>
-          <span className="dashboard-period-chevron" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </span>
+function weekNumber(d: Date) {
+  const thursday = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7))
+  return Math.ceil(((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7)
+}
+
+function tone(row: Activity, today: string) {
+  if (['hecho', 'completada', 'completado'].includes(row.estado.toLowerCase())) return 'green'
+  if (['cancelado', 'cancelada'].includes(row.estado.toLowerCase())) return 'muted'
+  return row.fecha_actividad < today ? 'red' : 'blue'
+}
+
+function Agenda({
+  rows,
+  today,
+  full,
+  onClose,
+}: {
+  rows: Activity[]
+  today: string
+  full: boolean
+  onClose: () => void
+}) {
+  const [selected, setSelected] = useState(today)
+  const [week, setWeek] = useState(false)
+  const date = new Date(selected + 'T12:00:00')
+  const year = date.getFullYear(),
+    month = date.getMonth()
+  const first = (new Date(year, month, 1).getDay() + 6) % 7
+  const dayTones = new Map<string, Set<string>>()
+  for (const row of rows) {
+    const colors = dayTones.get(row.fecha_actividad) ?? new Set<string>()
+    colors.add(tone(row, today))
+    dayTones.set(row.fecha_actividad, colors)
+  }
+  const monthRows = rows.filter((r) => r.fecha_actividad.startsWith(selected.slice(0, 7)))
+  const shift = (delta: number) => {
+    setWeek(false)
+    setSelected(dayKey(new Date(year, month + delta, 1)))
+  }
+  const weekEnd = dayKey(new Date(year, month, date.getDate() + 6))
+  const visible = full
+    ? rows
+    : rows.filter((r) => r.fecha_actividad >= selected && r.fecha_actividad <= (week ? weekEnd : selected))
+  const title = full
+    ? 'Agenda completa'
+    : week
+      ? shortDate(selected) + ' – ' + shortDate(weekEnd)
+      : selected === today
+        ? 'Agenda de hoy'
+        : 'Agenda del ' + shortDate(selected)
+  return (
+    <>
+      <article className="db-card db-calendar">
+        <header>
+          <h3>Agenda del mes</h3>
+          <button aria-label="Mes anterior" onClick={() => shift(-1)}>
+            <ChevronLeft />
+          </button>
+          <button
+            className="db-month"
+            title="Volver a hoy"
+            onClick={() => {
+              setSelected(today)
+              setWeek(false)
+              onClose()
+            }}
+          >
+            {date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
+          </button>
+          <button aria-label="Mes siguiente" onClick={() => shift(1)}>
+            <ChevronRight />
+          </button>
+        </header>
+        <div className="db-days">
+          {['Sem', 'L', 'M', 'X', 'J', 'V', 'S', 'D'].map((day) => (
+            <b key={day}>{day}</b>
+          ))}
+          {Array.from({ length: 48 }, (_, i) => {
+            const col = i % 8,
+              offset = Math.floor(i / 8) * 7 + Math.max(col - 1, 0) + 1 - first
+            const d = new Date(year, month, offset),
+              key = dayKey(d)
+            if (!col)
+              return (
+                <button
+                  key={i}
+                  className="db-week"
+                  aria-label={'Semana del ' + shortDate(key)}
+                  onClick={() => {
+                    setSelected(key)
+                    setWeek(true)
+                    onClose()
+                  }}
+                >
+                  {weekNumber(d)}
+                </button>
+              )
+            const tones = dayTones.get(key)
+            return (
+              <button
+                key={i}
+                aria-label={shortDate(key)}
+                aria-pressed={week ? key >= selected && key <= weekEnd : selected === key}
+                className={d.getMonth() !== month ? 'db-other' : ''}
+                data-tone={
+                  tones?.has('green')
+                    ? 'green'
+                    : tones?.has('red')
+                      ? 'red'
+                      : tones?.has('blue')
+                        ? 'blue'
+                        : undefined
+                }
+                onClick={() => {
+                  setSelected(key)
+                  setWeek(false)
+                  onClose()
+                }}
+              >
+                {d.getDate()}
+              </button>
+            )
+          })}
+        </div>
+        <div className="db-counts">
+          {[
+            ['blue', 'Pendientes'],
+            ['green', 'Hechas'],
+            ['red', 'Vencidas'],
+          ].map(([color, label]) => (
+            <span key={color} data-tone={color}>
+              {label} <b>{monthRows.filter((r) => tone(r, today) === color).length}</b>
+            </span>
+          ))}
+        </div>
+      </article>
+      <Card key={title} title={title} count={visible.length} height={54}>
+        {(start, end) =>
+          visible.length ? (
+            visible.slice(start, end).map((r, i) => (
+              <div className="db-activity" key={i} data-tone={tone(r, today)}>
+                <b title={r.cliente_nombre}>{r.cliente_nombre || r.tipo}</b>
+                <span>
+                  {shortDate(r.fecha_actividad)} · {r.estado}
+                </span>
+                <small title={r.resumen}>
+                  {[r.tipo, r.isla_nombre, r.prioridad, r.resumen].filter(Boolean).join(' · ')}
+                </small>
+              </div>
+            ))
+          ) : (
+            <div className="db-empty">
+              <CalendarDays />
+              Sin actividades registradas para este periodo.
+            </div>
+          )
+        }
+      </Card>
+    </>
+  )
+}
+
+function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void }) {
+  const [data, setData] = useState<Summary>()
+  const [error, setError] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+  const [year, setYear] = useState<number>()
+  const [month, setMonth] = useState<number>()
+  const [full, setFull] = useState(false)
+  const [panel, setPanel] = useState(0)
+  useEffect(() => {
+    let active = true
+    apiGet<Summary>('/dashboard/' + mode, { year, month })
+      .then((result) => {
+        if (active) {
+          setData(result)
+          setError(false)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setError(true)
+          setData(undefined)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [mode, refresh, year, month])
+  const today = new Date()
+  const title = sections.find(([key]) => key === mode)?.[1]
+  const current = data?.generated_at
+  const subtitle =
+    mode === 'agenda'
+      ? today.toLocaleDateString('es-ES', { dateStyle: 'full' })
+      : mode === 'objectives'
+        ? 'Canarias · Seguimiento anual con ventas de IREKS'
+        : mode === 'warehouse' && data
+          ? new Date(Number(data.year), Number(data.month) - 1).toLocaleDateString('es-ES', {
+              month: 'long',
+              year: 'numeric',
+            })
+          : data?.year
+  const retry = () => {
+    setError(false)
+    setData(undefined)
+    setRefresh((v) => v + 1)
+  }
+  const titles =
+    mode === 'agenda'
+      ? ['Calendario', 'Actividades', ...panels.agenda.map((p) => p[1])]
+      : panels[mode].map((p) => p[1])
+  return (
+    <section className="db-main">
+      <header className="db-title">
+        <div>
+          <h1>{title}</h1>
+          <span>{subtitle}</span>
+        </div>
+        {mode === 'agenda' ? (
+          <>
+            <button disabled title="Disponible en PySide6">
+              <Plus />
+              Nueva actividad
+            </button>
+            <button
+              onClick={() => {
+                setFull(!full)
+                setPanel(1)
+              }}
+            >
+              <CalendarDays />
+              {full ? 'Ver día seleccionado' : 'Ver agenda completa'}
+            </button>
+          </>
+        ) : mode === 'objectives' ? (
+          <>
+            <select
+              aria-label="Campaña"
+              value={data?.year ?? year ?? ''}
+              onChange={(e) => {
+                setYear(+e.target.value)
+                setMonth(undefined)
+                setData(undefined)
+              }}
+            >
+              {data?.years?.map((y) => (
+                <option key={y}>{y}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Mes de objetivos"
+              value={month ?? 0}
+              onChange={(e) => {
+                setMonth(+e.target.value || undefined)
+                setData(undefined)
+              }}
+            >
+              <option value={0}>Último mes con ventas</option>
+              {Array.from({ length: 12 }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  {new Date(2000, i).toLocaleDateString('es-ES', { month: 'long' })}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <button className="db-primary" onClick={() => open(mode)}>
+            Ver {title?.toLowerCase()}
+          </button>
+        )}
+        <button aria-label="Actualizar resumen" title="Actualizar" onClick={retry}>
+          <RefreshCw />
         </button>
       </header>
-
-      <DashboardClientKpi />
-
-      <section className="dashboard-main-grid">
-        <article className="dashboard-panel dashboard-chart-panel">
-          <div className="dashboard-panel-head">
-            <h3>Ventas por año</h3>
-            <button type="button" className="dashboard-panel-select" disabled>
-              Mensual
-            </button>
-          </div>
-          <EmptyState title="Ventas pendientes de conexión" description="Se mostrará al conectar los datos reales." />
-        </article>
-
-        <article className="dashboard-panel dashboard-table-panel">
-          <div className="dashboard-panel-head">
-            <h3>Pedidos pendientes</h3>
-          </div>
-          <EmptyState title="Sin datos reales conectados" description="Pendiente de conexión a pedidos." />
-          <a href="#" className="dashboard-panel-link" onClick={(event) => event.preventDefault()}>
-            Ver todos los pedidos pendientes
-          </a>
-        </article>
-
-        <article className="dashboard-panel dashboard-table-panel">
-          <div className="dashboard-panel-head">
-            <h3>Stock bajo mínimo</h3>
-          </div>
-          <EmptyState title="Sin datos reales conectados" description="Pendiente de conexión a inventario." />
-          <a href="#" className="dashboard-panel-link" onClick={(event) => event.preventDefault()}>
-            Ver inventario completo
-          </a>
-        </article>
-      </section>
-
-      <section className="dashboard-lower-grid">
-        <article className="dashboard-panel dashboard-list-panel">
-          <div className="dashboard-panel-head">
-            <h3>Clientes recientes</h3>
-          </div>
-          <EmptyState title="Pendiente de conectar clientes reales" description="Cuando se active la fuente de datos se mostrará el historial real." />
-          <a href="#" className="dashboard-panel-link" onClick={(event) => event.preventDefault()}>
-            Ver todos los clientes
-          </a>
-        </article>
-
-        <article className="dashboard-panel dashboard-list-panel">
-          <div className="dashboard-panel-head">
-            <h3>Contactos recientes</h3>
-          </div>
-          <EmptyState title="Pendiente de conectar contactos reales" description="Cuando se active la fuente de datos se mostrará el historial real." />
-          <a href="#" className="dashboard-panel-link" onClick={(event) => event.preventDefault()}>
-            Ver todos los contactos
-          </a>
-        </article>
-
-        <article className="dashboard-panel dashboard-list-panel">
-          <div className="dashboard-panel-head">
-            <h3>Últimos pedidos</h3>
-          </div>
-          <EmptyState title="Pendiente de conectar pedidos reales" description="Cuando se active la fuente de datos se mostrará el historial real." />
-          <a href="#" className="dashboard-panel-link" onClick={(event) => event.preventDefault()}>
-            Ver todos los pedidos
-          </a>
-        </article>
-
-        <article className="dashboard-panel dashboard-quick-panel">
-          <div className="dashboard-panel-head">
-            <h3>Accesos rápidos</h3>
-          </div>
-          <div className="dashboard-quick-actions">
-            {quickActions.map((action) => (
-              <button
-                key={action.view}
-                type="button"
-                className={`dashboard-quick-action tone-${action.tone}`}
-                onClick={() => onChangeView(action.view)}
-              >
-                <span className="dashboard-quick-icon">
-                  <DashboardIcon tone={action.tone} />
-                </span>
-                <span>{action.label}</span>
-              </button>
+      {error ? (
+        <div className="db-empty" role="alert">
+          No se pudo cargar el resumen de {title}.<button onClick={retry}>Reintentar</button>
+        </div>
+      ) : !data ? (
+        <div className="db-empty" role="status">
+          Cargando {title}…
+        </div>
+      ) : (
+        <>
+          <div className="db-metrics">
+            {metrics[mode].map(([key, label, Icon, color]) => (
+              <article key={key} data-tone={color}>
+                <Icon />
+                <div>
+                  <span>{label}</span>
+                  <strong>{display(data[key] as Cell)}</strong>
+                </div>
+              </article>
             ))}
           </div>
-        </article>
-      </section>
+          {titles.length > 1 && (
+            <select
+              className="db-picker"
+              aria-label="Panel del resumen"
+              value={panel}
+              onChange={(e) => setPanel(+e.target.value)}
+            >
+              {titles.map((name, i) => (
+                <option key={name} value={i}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className={'db-panels db-' + mode} data-panel={panel}>
+            {mode === 'agenda' && (
+              <Agenda
+                rows={data.activities ?? []}
+                today={dayKey(today)}
+                full={full}
+                onClose={() => {
+                  setFull(false)
+                  setPanel(1)
+                }}
+              />
+            )}
+            {panels[mode].map((item) => (
+              <TablePanel key={item[0]} panel={item} data={data} />
+            ))}
+          </div>
+          <footer>
+            {mode === 'objectives'
+              ? data.month
+                ? 'Mes ' + data.month + ' · ' + data.year + (data.provisional ? ' · Provisional' : '')
+                : 'Sin ventas para la campaña seleccionada'
+              : current &&
+                'Última actualización · ' +
+                  new Date(mode === 'agenda' ? current + 'Z' : current).toLocaleString('es-ES', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+            {data.reactivation_metric_label && ' · ' + data.reactivation_metric_label}
+          </footer>
+        </>
+      )}
     </section>
+  )
+}
+
+export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
+  const [mode, setMode] = useState<Mode | 'settings'>('agenda')
+  return (
+    <div className="db-shell">
+      <aside aria-label="Paneles de Inicio">
+        {sections.map(([key, label, Icon]) => {
+          const pending = key === 'work' || key === 'queries'
+          return (
+            <button
+              key={key}
+              aria-pressed={key === mode}
+              disabled={pending}
+              title={pending ? 'Disponible en PySide6' : label}
+              onClick={() => {
+                if (!pending) setMode(key)
+              }}
+            >
+              <Icon />
+              {label}
+            </button>
+          )
+        })}
+        <small>● IA local sin conexión en React</small>
+      </aside>
+      {mode === 'settings' ? (
+        <ConfigurationPage onBack={() => setMode('agenda')} />
+      ) : (
+        <Overview key={mode} mode={mode} open={onChangeView} />
+      )}
+    </div>
   )
 }

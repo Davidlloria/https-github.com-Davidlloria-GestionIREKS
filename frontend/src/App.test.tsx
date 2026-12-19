@@ -2,6 +2,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 
+vi.mock('./api/http', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./api/http')>()
+  return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
+    path.startsWith('/dashboard/') ? Promise.resolve({ activities: [] }) : original.apiGet(path, params) }
+})
+
 const salesSummary = {
   source: 'ireks',
   year: 2024,
@@ -656,7 +662,7 @@ describe('App shell smoke', () => {
     const getNav = () => within(screen.getByRole('navigation', { name: 'Navegacion principal' }))
 
     expect(screen.getByText('GESTIÓN')).toBeInTheDocument()
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: 'Agenda' })
 
     expect(getNav().getAllByRole('button').map(button => button.textContent)).toEqual([
       'Inicio', 'Clientes', 'Contactos', 'Técnicos', 'Distribuidores', 'Colaboradores', 'Cursos',
@@ -682,14 +688,14 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Configuración' })).toBeInTheDocument()
     expect(screen.getByText('Vista controlada')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Volver al inicio' }))
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument()
   })
 
   it('switches the visible page when the user clicks the sidebar items', async () => {
     render(<App />)
     const getNav = () => within(screen.getByRole('navigation', { name: 'Navegacion principal' }))
 
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: 'Agenda' })
 
     fireEvent.click(getNav().getByRole('button', { name: 'Fórmulas' }))
     expect(await screen.findByPlaceholderText('Buscar receta por nombre, codigo o proceso')).toBeInTheDocument()
@@ -704,7 +710,7 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Contactos' })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Inicio' }))
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Pedidos' }))
     expect(await screen.findByRole('heading', { name: 'Pedidos', level: 3 })).toBeInTheDocument()

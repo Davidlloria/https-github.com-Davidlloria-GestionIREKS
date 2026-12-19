@@ -1,0 +1,504 @@
+#root .app-shell:has(.db-shell) :is(.app-content, .view-panel) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  background: #eef3f8;
+}
+.db-shell {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  font:
+    14px/1.35 'Segoe UI',
+    sans-serif;
+  color: #162339;
+  font-variant-numeric: tabular-nums;
+  --line: #dce5ef;
+  --blue: #2563eb;
+  --space: clamp(8px, 1.45vh, 18px);
+}
+.db-shell * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.db-shell :is(h1, h3) {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.db-shell svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.db-shell :is(button, select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font: inherit;
+  color: #324561;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.db-shell button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.db-shell button:enabled:hover {
+  color: #1749af;
+  background: #e4edff;
+}
+.db-shell :focus-visible {
+  outline: 2px solid #397cda;
+  outline-offset: -2px;
+}
+.db-shell aside {
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+  border-right: 1px solid var(--line);
+  padding: 18px 12px;
+  gap: clamp(4px, 1vh, 12px);
+}
+.db-shell aside button {
+  justify-content: flex-start;
+  padding: 0 12px;
+  gap: 10px;
+  height: clamp(36px, 6vh, 52px);
+  border-radius: 12px;
+}
+.db-shell aside button:nth-of-type(7) {
+  margin-top: auto;
+}
+.db-shell aside small {
+  padding: 9px;
+  color: #57667c;
+  border-radius: 10px;
+  background: #edf2f8;
+  font-size: 11px;
+}
+.db-shell aside button[aria-pressed='true'],
+.db-shell .db-title .db-primary {
+  color: white;
+  background: var(--blue);
+  font-weight: 600;
+}
+.db-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--space);
+  padding: var(--space) clamp(12px, 1.6vw, 28px);
+}
+.db-title,
+.db-card header,
+.db-pager,
+.db-counts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.db-title > div,
+.db-card h3 {
+  margin-right: auto;
+}
+.db-title h1 {
+  font-size: clamp(22px, 3.4vh, 32px);
+}
+.db-title span,
+.db-main footer {
+  color: #54647c;
+  font-size: 12px;
+}
+.db-title span {
+  display: block;
+}
+.db-title span:first-letter,
+.db-month:first-letter {
+  text-transform: uppercase;
+}
+.db-title :is(button, select),
+.db-picker {
+  padding: 0 12px;
+  height: 36px;
+  background: white;
+  color: #2056ba;
+  font-weight: 600;
+  border-color: #cbdaf5;
+}
+.db-shell .db-picker {
+  display: none;
+}
+.db-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space);
+}
+.db-main article {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 2px 5px #19385706;
+}
+.db-shell [data-tone='blue'] {
+  --ink: #235dc9;
+  --tint: #e9f1ff;
+}
+.db-shell [data-tone='red'] {
+  --ink: #bc3345;
+  --tint: #ffecef;
+}
+.db-shell [data-tone='green'] {
+  --ink: #087656;
+  --tint: #e1f6ed;
+}
+.db-shell [data-tone='orange'] {
+  --ink: #ae5709;
+  --tint: #fff2db;
+}
+.db-metrics article {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: clamp(10px, 1.8vh, 22px) 14px;
+}
+.db-metrics svg {
+  color: var(--ink);
+  background: var(--tint);
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 13px;
+}
+.db-metrics span {
+  color: #465773;
+  font-weight: 600;
+  font-size: 13px;
+}
+.db-metrics strong {
+  display: block;
+  color: var(--ink);
+  font-size: clamp(20px, 3.3vh, 32px);
+  line-height: 1.15;
+}
+.db-panels {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.db-agenda {
+  grid-template-columns: 2fr 1fr 2fr;
+  grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+}
+.db-agenda article:nth-child(2),
+.db-agenda article:nth-child(3) {
+  grid-column: span 2;
+}
+.db-orders {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.db-orders article {
+  grid-column: span 2;
+}
+.db-orders article:first-child {
+  grid-column: span 4;
+}
+.db-warehouse {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+.db-warehouse article {
+  grid-column: span 5;
+}
+.db-warehouse article:first-child {
+  grid-column: span 6;
+}
+.db-warehouse article:nth-child(2) {
+  grid-column: span 4;
+}
+.db-objectives {
+  display: flex;
+}
+.db-card {
+  padding: 0 13px 7px;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.db-card header {
+  min-height: 39px;
+  flex: none;
+}
+.db-card h3 {
+  font-size: 15px;
+}
+.db-body {
+  flex: 1;
+  min-height: 0;
+}
+.db-card header button {
+  min-width: 23px;
+  height: 24px;
+}
+.db-pager {
+  gap: 2px;
+  font-size: 11px;
+  color: #52657c;
+  white-space: nowrap;
+}
+.db-card table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font:
+    12px/1.25 'Segoe UI',
+    sans-serif;
+}
+.db-card :is(th, td) {
+  padding: 0 5px;
+  height: 28px;
+  border-bottom: 1px solid #e7edf5;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-card th {
+  color: #485b76;
+  font-size: 11px;
+  background: #f3f7fb;
+}
+.db-card :is(th, td):first-child:not([colspan]) {
+  width: 26%;
+}
+.db-card tbody tr:hover {
+  background: #f1f6ff;
+}
+.db-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  color: #5f7188;
+  height: 100%;
+}
+.db-empty svg {
+  width: 34px;
+  height: 34px;
+  color: #9db1cb;
+}
+.db-empty button {
+  color: var(--blue);
+}
+.db-activity {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  height: 54px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px;
+  border-left: 3px solid var(--ink, #cbd5e1);
+}
+.db-activity span {
+  color: var(--ink);
+  font-size: 12px;
+}
+.db-activity small {
+  grid-column: span 2;
+  color: #5d6b81;
+}
+.db-activity :is(b, small) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-calendar .db-month {
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 12px;
+}
+.db-days {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 24px repeat(7, 1fr);
+  grid-template-rows: repeat(7, 1fr);
+  gap: 2px;
+  min-height: 0;
+}
+.db-days b {
+  text-align: center;
+  align-self: center;
+  color: #64748b;
+  font-size: 11px;
+}
+.db-days button {
+  min-height: 0;
+  font-size: 13px;
+  color: var(--ink, #273c56);
+  background: var(--tint);
+}
+.db-days .db-other,
+.db-days .db-week {
+  color: #8999ae;
+}
+.db-days button[aria-pressed='true'] {
+  background: var(--blue);
+  color: white;
+  font-weight: 700;
+}
+.db-counts {
+  margin-top: 5px;
+}
+.db-counts span {
+  flex: 1;
+  text-align: center;
+  color: var(--ink);
+  background: var(--tint);
+  padding: 5px 0;
+  font-size: 11px;
+  border-radius: 6px;
+}
+.db-main footer {
+  font-size: 11px;
+}
+.db-shell .configuration-page {
+  padding: var(--space);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  min-height: 0;
+  overflow: visible;
+}
+.db-shell .configuration-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  overflow: visible;
+}
+.db-shell .configuration-tab,
+.db-shell .configuration-back-button {
+  background: white;
+  padding: 6px;
+}
+.db-shell .configuration-tab.active {
+  background: #2563eb;
+  color: white;
+}
+.db-shell .configuration-workspace {
+  display: block;
+}
+.db-shell :is(.configuration-summary, .configuration-side-panel) {
+  display: none;
+}
+.db-shell .configuration-main-panel {
+  min-height: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.db-shell .configuration-main-panel .toolbar {
+  display: none;
+}
+@media (max-height: 760px), (max-width: 1200px) {
+  .db-shell {
+    --space: 7px;
+    grid-template-columns: 148px minmax(0, 1fr);
+    font-size: 12px;
+  }
+  .db-shell aside {
+    padding: 10px 6px;
+    gap: 4px;
+  }
+  .db-main {
+    padding: 7px 10px;
+  }
+  .db-metrics article {
+    padding: 8px;
+    gap: 6px;
+  }
+  .db-metrics svg {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+    border-radius: 8px;
+  }
+  .db-metrics span {
+    font-size: 11px;
+  }
+  .db-metrics strong {
+    font-size: 19px;
+  }
+  .db-card {
+    padding: 0 7px 5px;
+  }
+  .db-card header {
+    min-height: 32px;
+    gap: 2px;
+  }
+  .db-card h3 {
+    font-size: 13px;
+  }
+  .db-main footer {
+    font-size: 10px;
+  }
+  .db-days {
+    gap: 1px;
+  }
+  .db-counts span {
+    padding: 2px 0;
+  }
+}
+@media (max-width: 1070px), (max-height: 585px) {
+  .db-shell .db-picker {
+    display: block;
+    height: 28px;
+  }
+  .db-panels {
+    display: flex;
+  }
+  .db-panels[data-panel='0'] article:not(:nth-child(1)),
+  .db-panels[data-panel='1'] article:not(:nth-child(2)),
+  .db-panels[data-panel='2'] article:not(:nth-child(3)),
+  .db-panels[data-panel='3'] article:not(:nth-child(4)),
+  .db-panels[data-panel='4'] article:not(:nth-child(5)) {
+    display: none;
+  }
+  .db-title :is(button, select) {
+    padding: 0 6px;
+    height: 30px;
+  }
+  .db-title span {
+    font-size: 11px;
+  }
+  .db-metrics article {
+    flex-direction: column;
+    align-items: flex-start;
+    position: relative;
+  }
+  .db-metrics svg {
+    display: none;
+  }
+  .db-shell .configuration-main-panel :is(.configuration-note, .configuration-note-soft) {
+    font-size: 12px;
+    padding: 4px;
+  }
+  .db-shell .configuration-chip {
+    padding: 3px 5px;
+    font-size: 11px;
+  }
+}
