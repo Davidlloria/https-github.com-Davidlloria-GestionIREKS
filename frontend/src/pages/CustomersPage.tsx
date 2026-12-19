@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { type LucideIcon, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, FilePen, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
+import { type LucideIcon, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
 import {
   createCustomer,
   deleteCustomer,
@@ -600,7 +600,8 @@ export function CustomersPage() {
   const [listingSubmitting, setListingSubmitting] = useState(false)
   const [listingApplying, setListingApplying] = useState(false)
   const autosaveTimerRef = useRef<number | null>(null)
-  const invalidSignatureRef = useRef('')
+  const [savedCustomerId, setSavedCustomerId] = useState('')
+  const currentCustomer = useRef('')
 
   const catalogsQuery = useAsyncResource(
     () => getCustomerAddressCatalogs(),
@@ -708,6 +709,17 @@ export function CustomersPage() {
     [customerCatalogs.codigos_postales, selectedAddressMunicipalityId],
   )
 
+  useEffect(() => {
+    currentCustomer.current = selectedCustomerId
+    return () => { currentCustomer.current = '' }
+  }, [selectedCustomerId])
+
+  useEffect(() => {
+    if (!savedCustomerId) return
+    const timer = window.setTimeout(() => setSavedCustomerId(''), 3000)
+    return () => window.clearTimeout(timer)
+  }, [savedCustomerId])
+
   if (!isCreating && selectedDetail && selectedDetail !== draftSource) {
     const nextDraft = draftFromDetail(selectedDetail)
     setDraftSource(selectedDetail)
@@ -731,32 +743,26 @@ export function CustomersPage() {
     const nextSignature = JSON.stringify(nextPayload)
     const baselineSignature = JSON.stringify(baselinePayload)
 
-    if (nextSignature === baselineSignature) {
-      invalidSignatureRef.current = ''
-      return
-    }
+    if (nextSignature === baselineSignature || !nextPayload.cliente_nombre_comercial) return
 
-    if (!nextPayload.cliente_nombre_comercial) {
-      if (invalidSignatureRef.current !== nextSignature) {
-        invalidSignatureRef.current = nextSignature
-        setFormError('El nombre comercial es obligatorio.')
-      }
-      return
-    }
-
-    invalidSignatureRef.current = ''
     autosaveTimerRef.current = window.setTimeout(() => {
       setSaving(true)
+      setSavedCustomerId('')
       setFormError('')
       updateCustomer(selectedCustomerId, nextPayload)
         .then((saved) => {
+          if (currentCustomer.current !== selectedCustomerId) {
+            setRefreshTick((current) => current + 1)
+            return
+          }
+          setSavedCustomerId(selectedCustomerId)
           const nextDraft = draftFromDetail(saved)
           setDraft(nextDraft)
           setSyncedDraft(nextDraft)
           setRefreshTick((current) => current + 1)
         })
         .catch((error) => {
-          setFormError(getErrorMessage(error))
+          if (currentCustomer.current === selectedCustomerId) setFormError(getErrorMessage(error))
         })
         .finally(() => {
           setSaving(false)
@@ -772,12 +778,13 @@ export function CustomersPage() {
   }, [draft, isCreating, selectedDetail, selectedCustomerId, syncedDraft])
 
   const setDraftField = <K extends keyof CustomerDraft>(key: K, value: CustomerDraft[K]) => {
-    setFormError('')
+    if (isCreating) setFormError('')
     setDraft((current) => ({ ...current, [key]: value }))
   }
 
   const openCreateForm = () => {
     setPanel('detail')
+    setSavedCustomerId('')
     setDraftSource(null)
     setEditorMode('create')
     setFormError('')
@@ -791,7 +798,6 @@ export function CustomersPage() {
     setEditorMode(null)
     setFormError('')
     setSaving(false)
-    invalidSignatureRef.current = ''
     const nextDraft = selectedDetail ? draftFromDetail(selectedDetail) : emptyCustomerDraft()
     setDraft(nextDraft)
     setSyncedDraft(nextDraft)
@@ -1253,20 +1259,23 @@ export function CustomersPage() {
   const start = Math.floor(Math.max(0, index) / capacity) * capacity
   const end = Math.min(start + capacity, sortedCustomerRows.length)
   const changePage = (at: number) => setSelectedCandidateId(sortedCustomerRows[at].cliente_id)
-  const editable = !!selectedDetail && !saving && !isCreating
+  const hasChanges = JSON.stringify(draftToPayload(draft)) !== JSON.stringify(draftToPayload(syncedDraft))
+  const saveError = !isCreating && hasChanges
+    ? (draft.cliente_nombre_comercial.trim() ? formError : 'El nombre comercial es obligatorio.')
+    : ''
+  const saveState = saving ? 'saving'
+    : saveError ? 'error'
+    : savedCustomerId === selectedCustomerId && draft === syncedDraft ? 'saved'
+    : null
   return (
     <section className="customers-saas-page crm-page">
       <div className="crm-toolbar">
         <button className="crm-new" disabled={isCreating} onClick={openCreateForm}><UserRoundPlus />Nuevo</button>
-        <button className="crm-edit" disabled={!editable} onClick={() => {
-          setPanel('detail')
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.crm-form .crm-field-commercial input')?.focus())
-        }}><FilePen />Editar</button>
         <button className="crm-delete" disabled={isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</button>
         <button onClick={openListingsModal}><List />Listados</button>
-        <button disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
-        <button disabled title="Disponible en PySide6"><Brain />Consultas</button>
-        <button disabled title="Disponible en PySide6"><Sparkles />Resumen IA</button>
+        <button className="crm-refresh" disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
+        <button className="crm-ai" disabled title="Disponible en PySide6"><Brain />Consultas</button>
+        <button className="crm-ai" disabled title="Disponible en PySide6"><Sparkles />Resumen IA</button>
         <button onClick={() => setHelp(true)}><CircleHelp />Ayuda</button>
       </div>
       <div className="crm-jump">
@@ -1432,9 +1441,18 @@ export function CustomersPage() {
         </aside>
         <section className="crm-detail">
           <h2 className="crm-head"><Users />Detalle del cliente
-            {selectedDetail && <small>{saving ? 'Guardando…' : statusLabel(draft.activo)}</small>}
+            {!isCreating && selectedDetail && (
+              <small className="crm-detail-status">
+                <span role="status" aria-live="polite" data-state={saveState}>
+                  {saveState === 'saving' && 'Guardando…'}
+                  {saveState === 'saved' && '✓ Guardado'}
+                  {saveState === 'error' && 'Error al guardar'}
+                </span>
+                <span className={draft.activo ? 'crm-active' : 'crm-inactive'}>{statusLabel(draft.activo)}</span>
+              </small>
+            )}
           </h2>
-          {!isCreating && formError && <div className="crm-error" role="alert">{formError}</div>}
+          {saveError && <div className="crm-error" role="alert">{saveError}</div>}
           {!isCreating && selectedDetail ? fields : <QueryState loading={detailQuery.loading} error={detailQuery.error} empty={!selectedDetail} emptyMessage="Selecciona un cliente." />}
         </section>
         <aside className="crm-classification">
@@ -1466,7 +1484,7 @@ export function CustomersPage() {
         <section role="dialog" aria-label="Ayuda de clientes" className="crm-help">
           <h2>Clientes</h2>
           <p>Busca por nombre o código y filtra por isla y actividad. Pulsa una cabecera para ordenar.</p>
-          <p>La ficha y la clasificación se guardan automáticamente. El botón Editar lleva al nombre comercial.</p>
+          <p>La ficha y la clasificación se guardan automáticamente. El resultado del guardado aparece en la cabecera del detalle.</p>
           <p>Compras muestra años completos. Consultas, Resumen IA, Agenda y Previsiones/Pedidos siguen disponibles en PySide6.</p>
           <button autoFocus onClick={() => setHelp(false)}>Cerrar</button>
         </section>

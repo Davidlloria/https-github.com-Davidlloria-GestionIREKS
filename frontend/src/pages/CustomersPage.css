@@ -30,12 +30,20 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 11px; font-weight: 600;
   color: var(--tone,var(--blue)); background: color-mix(in srgb,currentColor 8%,white); border: 1px solid color-mix(in srgb,currentColor 18%,white);
 }
-.crm-page .crm-toolbar button { background:white; border-color:transparent; --tone:#19324e; }
+.crm-page .crm-toolbar button {
+  --tone:#1859ab;
+  background:color-mix(in srgb,var(--tone) 10%,white);
+  border-color:color-mix(in srgb,var(--tone) 25%,white);
+}
+.crm-page .crm-toolbar button:enabled:hover {
+  background:var(--tone); color:white;
+}
+.crm-page .crm-toolbar button:disabled { opacity:.68; }
 .crm-page .crm-toolbar .crm-new { --tone:var(--green); }
-.crm-page .crm-toolbar .crm-edit { --tone:var(--blue); }
+.crm-page .crm-toolbar .crm-refresh { --tone:#087182; }
 .crm-page .crm-toolbar .crm-delete { --tone:#bb3348; }
-.crm-page .crm-toolbar button:nth-child(n+6) { --tone:var(--purple); }
-.crm-page .crm-toolbar button:last-child { margin-left:auto; --tone:#435e78; }
+.crm-page .crm-toolbar .crm-ai { --tone:var(--purple); }
+.crm-page .crm-toolbar button:last-child { margin-left:auto; --tone:#92500b; }
 .crm-page :is(.crm-toolbar,.crm-head) svg { width: 17px; height: 17px; flex: none; }
 .crm-page .crm-jump { display: none; }
 .crm-page .crm-work {
@@ -54,6 +62,16 @@
   height:38px; flex:none; margin:0; padding:0 12px; border-radius:9px 9px 0 0; font-size:13px;
   font-weight:700; color:var(--tone); text-transform:uppercase; letter-spacing:.015em;
   background:color-mix(in srgb,var(--tone) 9%,white);
+}
+.crm-page .crm-detail-status { display:flex;align-items:center;gap:10px; }
+.crm-page .crm-detail-status [data-state] { padding:2px 7px;border-radius:10px; }
+.crm-page .crm-detail-status [data-state=saving] { color:#144da0;background:#deebff; }
+.crm-page .crm-detail-status [data-state=saved] { color:#086143;background:#cdf5e2; }
+.crm-page .crm-detail-status [data-state=error] { color:#a51c37;background:#ffe0e5; }
+.crm-page .crm-inactive { color:#a51c37; }
+.crm-page .crm-detail-status span:last-child::before { content:'●'; margin-right:4px; }
+@media (max-width:440px) {
+  .crm-page .crm-detail .crm-head { height:auto;min-height:32px;flex-wrap:wrap;padding-block:3px; }
 }
 .crm-page .crm-head small { margin-left:auto; white-space:nowrap; text-transform:none; font-size:12px; font-weight:600; }
 

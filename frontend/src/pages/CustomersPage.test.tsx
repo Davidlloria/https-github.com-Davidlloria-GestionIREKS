@@ -197,13 +197,14 @@ describe('CustomersPage CRUD', () => {
 
     expect(await screen.findByText('Cliente Dos')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Nuevo cliente' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Cliente Uno'))
     expect(await screen.findByDisplayValue('Cliente Uno')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
-    await waitFor(() => expect(screen.getByLabelText('Nombre comercial')).toHaveFocus())
+    fireEvent.change(screen.getByLabelText('Nombre comercial'), { target: { value: '' } })
+    expect(await screen.findByText('Error al guardar')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('El nombre comercial es obligatorio.')
     fireEvent.change(screen.getByLabelText('Nombre comercial'), { target: { value: 'Cliente Uno Editado' } })
 
     await waitFor(() => {
@@ -211,6 +212,8 @@ describe('CustomersPage CRUD', () => {
       expect(screen.getByRole('button', { name: /Cliente Uno Editado/ })).toBeInTheDocument()
     }, { timeout: 7000 })
 
+    expect(screen.getByText('✓ Guardado')).toBeInTheDocument()
+    expect(screen.queryByText('Error al guardar')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('Cliente Uno Editado'))
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
 
