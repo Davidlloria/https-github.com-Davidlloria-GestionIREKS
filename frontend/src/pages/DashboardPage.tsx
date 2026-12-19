@@ -61,11 +61,7 @@ type Summary = {
 type Metric = [string, string, LucideIcon, string]
 type Panel = [string, string, string[], string[]]
 const metrics: Record<Mode, Metric[]> = {
-  agenda: [
-    ['pending_today', 'Pendientes hoy', ClipboardList, 'blue'],
-    ['overdue', 'Vencidas', Clock3, 'red'],
-    ['completed_today', 'Completadas hoy', CircleCheck, 'green'],
-  ],
+  agenda: [],
   orders: [
     ['total_orders', 'Pedidos', ShoppingCart, 'blue'],
     ['received_kg', 'Kg recibidos', CircleCheck, 'green'],
@@ -189,13 +185,11 @@ function display(value: Cell) {
 function Card({
   title,
   count,
-  control,
   height,
   children,
 }: {
   title: string
   count: number
-  control?: ReactNode
   height: number
   children: (start: number, end: number) => ReactNode
 }) {
@@ -217,7 +211,6 @@ function Card({
     <article className="db-card">
       <header>
         <h3>{title}</h3>
-        {control}
         {count > limit && (
           <div className="db-pager">
             <button aria-label={title + ' anterior'} disabled={!start} onClick={() => setIndex(start - limit)}>
@@ -287,92 +280,18 @@ function tone(row: Activity, today: string) {
   return row.fecha_actividad < today ? 'red' : 'blue'
 }
 
-type Island = { isla_nombre: string; pending: number; postponed: number; completed: number; total: number }
-function IslandPanel({ rows, upcoming }: { rows: Activity[]; upcoming: Island[] }) {
-  const [history, setHistory] = useState(upcoming.length === 0)
-  const groups = new Map<string, Island>()
-  if (history)
-    for (const row of rows) {
-      const state = row.estado.toLowerCase()
-      if (['cancelada', 'cancelado'].includes(state)) continue
-      const name = row.isla_nombre?.trim() || 'Sin isla'
-      const group = groups.get(name) ?? { isla_nombre: name, pending: 0, postponed: 0, completed: 0, total: 0 }
-      group.total++
-      if (['hecho', 'completada', 'completado'].includes(state)) group.completed++
-      else if (['aplazada', 'aplazado'].includes(state)) group.postponed++
-      else group.pending++
-      groups.set(name, group)
-    }
-  const islands = history ? [...groups.values()].sort((a, b) => b.total - a.total) : upcoming
-  const total = islands.reduce((s, r) => s + r.total, 0)
-  return (
-    <Card
-      key={String(history)}
-      title="Agenda por isla"
-      count={islands.length}
-      height={28}
-      control={
-        <select
-          aria-label="Periodo por isla"
-          value={history ? 'all' : 'next'}
-          onChange={(e) => setHistory(e.target.value === 'all')}
-        >
-          <option value="next">Hoy + 7 días</option>
-          <option value="all">Historial</option>
-        </select>
-      }
-    >
-      {(start, end) => (
-        <table className="ag-islands" aria-label="Agenda por isla">
-          <thead>
-            <tr>
-              <th>Isla</th>
-              <th>Pend.</th>
-              <th>Aplaz.</th>
-              <th>Hechas</th>
-              <th>Total</th>
-              <th title="Porcentaje de actividades del periodo">%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {islands.slice(start, end).map((i) => (
-              <tr key={i.isla_nombre}>
-                <td title={i.isla_nombre}>{i.isla_nombre}</td>
-                <td>{i.pending}</td>
-                <td>{i.postponed}</td>
-                <td>{i.completed}</td>
-                <td>
-                  <b>{i.total}</b>
-                </td>
-                <td>{number.format(total ? (100 * i.total) / total : 0)} %</td>
-              </tr>
-            ))}
-            {!islands.length && (
-              <tr>
-                <td colSpan={6}>Sin actividades en este periodo</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      )}
-    </Card>
-  )
-}
-
 function Agenda({
   rows,
   today,
   edit,
   selected,
   setSelected,
-  upcoming,
 }: {
   rows: Activity[]
   today: string
   edit: (row: Activity) => void
   selected: string
   setSelected: (s: string) => void
-  upcoming: Island[]
 }) {
   const [week, setWeek] = useState(false)
   const [picked, setPicked] = useState('')
@@ -394,18 +313,17 @@ function Agenda({
     tones.add(tone(row, today))
     dayTones.set(row.fecha_actividad, tones)
   }
-  const monthRows = rows.filter((r) => r.fecha_actividad.startsWith(selected.slice(0, 7)))
   function select(key: string) {
     setSelected(key)
     setPicked('')
   }
   const shift = (delta: number) => select(dayKey(new Date(year, month + delta, 1)))
-  const title = selected === today ? 'Agenda de hoy' : 'Agenda del ' + shortDate(selected)
   function event(row: Activity) {
     return (
       <button
         key={row.agenda_id}
         className="ag-event"
+        data-kind={row.tipo}
         data-tone={tone(row, today)}
         aria-pressed={detail === row}
         title={[row.cliente_nombre, row.tipo, row.resumen].filter(Boolean).join(' · ')}
@@ -459,7 +377,7 @@ function Agenda({
           {visible.length} {visible.length === 1 ? 'actividad' : 'actividades'}
         </span>
       </div>
-      <div className="ag-grid">
+      <div className={week ? 'ag-grid ag-weekly' : 'ag-grid ag-daily'}>
         {week ? (
           <div className="ag-week">
             {days.map((key, i) => {
@@ -566,19 +484,8 @@ function Agenda({
                   )
                 })}
               </div>
-              <div className="db-counts">
-                {[
-                  ['blue', 'Pendientes'],
-                  ['green', 'Hechas'],
-                  ['red', 'Vencidas'],
-                ].map(([color, label]) => (
-                  <span key={color} data-tone={color}>
-                    {label} <b>{monthRows.filter((r) => tone(r, today) === color).length}</b>
-                  </span>
-                ))}
-              </div>
             </article>
-            <Card key={selected} title={title} count={visible.length} height={54}>
+            <Card key={selected} title="Plan del día" count={visible.length} height={72}>
               {(start, end) =>
                 visible.length ? (
                   visible.slice(start, end).map(event)
@@ -618,7 +525,6 @@ function Agenda({
             <div className="db-empty">Selecciona una actividad del calendario.</div>
           )}
         </article>
-        <IslandPanel rows={rows} upcoming={upcoming} />
       </div>
     </>
   )
@@ -657,7 +563,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
   const title = sections.find(([key]) => key === mode)?.[1]
   const subtitle =
     mode === 'agenda'
-      ? today.toLocaleDateString('es-ES', { dateStyle: 'full' })
+      ? 'Planificación de actividades'
       : mode === 'objectives'
         ? data?.month
           ? `Canarias · Mes ${data.month} de ${data.year}${data.provisional ? ' · Provisional' : ''}`
@@ -756,17 +662,19 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
         </div>
       ) : (
         <>
-          <div className="db-metrics">
-            {metrics[mode].map(([key, label, Icon, color]) => (
-              <article key={key} data-tone={color}>
-                <Icon />
-                <div>
-                  <span>{label}</span>
-                  <strong>{display(data[key] as Cell)}</strong>
-                </div>
-              </article>
-            ))}
-          </div>
+          {mode !== 'agenda' && (
+            <div className="db-metrics">
+              {metrics[mode].map(([key, label, Icon, color]) => (
+                <article key={key} data-tone={color}>
+                  <Icon />
+                  <div>
+                    <span>{label}</span>
+                    <strong>{display(data[key] as Cell)}</strong>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
           {mode === 'agenda' ? (
             <Agenda
               rows={data.activities ?? []}
@@ -774,7 +682,6 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
               edit={setEditor}
               selected={selected}
               setSelected={setSelected}
-              upcoming={(data.island_rows ?? []) as Island[]}
             />
           ) : (
             <>

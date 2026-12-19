@@ -311,6 +311,7 @@ export function HomeSummary({ agenda, open }: { agenda: () => void; open: (v: Vi
             <span>Isla</span>
             <span />
             <span>Total</span>
+            <span title="Porcentaje del total de clientes">%</span>
             <span>Nuevos</span>
           </div>
           {data.islands.map((r, i) => (
@@ -320,6 +321,13 @@ export function HomeSummary({ agenda, open }: { agenda: () => void; open: (v: Vi
                 <div style={{ background: palette[i % palette.length], width: (100 * r.total) / peak + '%' }} />
               </div>
               <b>{r.total}</b>
+              <span>
+                {(total ? r.total / total : 0).toLocaleString('es-ES', {
+                  style: 'percent',
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
+              </span>
               <b className={r.new ? 'hs-green' : ''}>{data.purchase_month ? r.new : '—'}</b>
             </div>
           ))}

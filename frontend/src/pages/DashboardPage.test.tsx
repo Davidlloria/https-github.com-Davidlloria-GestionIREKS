@@ -14,7 +14,10 @@ const sample = {
   expiring: 3,
   sales: [{ source: 'IGSA', period: '2026-09', kg: 123, euros: 22 }],
   activities: [],
-  islands: [{ name: 'Tenerife', total: 2, new: 1 }],
+  islands: [
+    { name: 'Tenerife', total: 3, new: 1 },
+    { name: 'Sin isla', total: 1, new: 0 },
+  ],
   purchase_month: '2026-08',
 }
 beforeEach(() => {
@@ -53,8 +56,9 @@ it('shows calendar activities, supports day and month selection and opens the fu
   })
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
-  expect(await screen.findByText('Agenda de hoy')).toBeInTheDocument()
+  expect(await screen.findByText('Plan del día')).toBeInTheDocument()
   expect(screen.queryByText(/Última actualización|Variación kg ·/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Agenda por isla|Clientes sin seguimiento|Clientes a reactivar/)).toBeNull()
   expect(screen.getByText('Nueva actividad')).toBeEnabled()
   expect(screen.queryByText('Cliente de prueba')).toBeNull()
   fireEvent.click(screen.getByLabelText('0' + day + '/' + month + '/' + year))
@@ -72,7 +76,7 @@ it('retries failed requests and opens the corresponding React module', async () 
   render(<DashboardPage onChangeView={open} />)
   fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
   fireEvent.click(await screen.findByText('Reintentar'))
-  await screen.findByText('Agenda de hoy')
+  await screen.findByText('Plan del día')
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Pedidos'))
   expect(await screen.findByRole('heading', { name: 'Pedidos recientes' })).toBeInTheDocument()
   fireEvent.click(screen.getByText('Ver pedidos'))
@@ -98,7 +102,7 @@ it('validates a new activity and refreshes the agenda only after saving', async 
     .mockResolvedValue({ activities: [] })
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
-  await screen.findByText('Agenda de hoy')
+  await screen.findByText('Plan del día')
   fireEvent.click(screen.getByText('Nueva actividad'))
   const modal = within(screen.getByRole('dialog'))
   const client = await modal.findByLabelText('Cliente')
@@ -135,7 +139,7 @@ it('edits the selected activity, removes follow-up and requires confirmation to 
     .mockResolvedValueOnce({ activities: [] })
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
-  await screen.findByText('Agenda de hoy')
+  await screen.findByText('Plan del día')
   fireEvent.click(screen.getByText('Ver agenda completa'))
   fireEvent.doubleClick(screen.getByText('123 · Panadería'))
   const modal = within(screen.getByRole('dialog', { name: 'Editar actividad' }))
@@ -163,29 +167,12 @@ it('starts with real summary fields and offers the agenda and courses', async ()
   const open = vi.fn()
   render(<DashboardPage onChangeView={open} />)
   expect(await screen.findByText('Tenerife')).toBeInTheDocument()
+  expect(screen.getByText('75,0 %')).toBeInTheDocument()
+  expect(screen.getByText('25,0 %')).toBeInTheDocument()
   expect(screen.getByText(/2026 · 123 kg/)).toBeInTheDocument()
   expect(screen.getByText(/primera compra registrada · Ago 2026/)).toBeInTheDocument()
   fireEvent.click(screen.getByText('Próximos cursos'))
   expect(open).toHaveBeenCalledWith('courses')
-})
-
-it('calcula el porcentaje sobre todas las islas y permite consultar el historial', async () => {
-  agendaGet.mockResolvedValue({
-    activities: [],
-    island_rows: [
-      { isla_nombre: 'Tenerife', pending: 1, postponed: 0, completed: 0, total: 1 },
-      { isla_nombre: 'Gran Canaria', pending: 3, postponed: 0, completed: 0, total: 3 },
-    ],
-  })
-  render(<DashboardPage onChangeView={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
-  const table = within(await screen.findByRole('table', { name: 'Agenda por isla' }))
-  expect(table.getByText('25 %')).toBeInTheDocument()
-  fireEvent.click(screen.getByLabelText('Agenda por isla siguiente'))
-  expect(table.getByText('75 %')).toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Periodo por isla'), { target: { value: 'all' } })
-  expect(screen.getByText('Sin actividades en este periodo')).toBeInTheDocument()
-  expect(screen.queryByText(/Clientes sin seguimiento|Clientes a reactivar/)).toBeNull()
 })
 
 it('muestra semanas de lunes a domingo y vuelve al día seleccionado', async () => {
