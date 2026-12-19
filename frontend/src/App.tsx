@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
-import { AppShell } from './components/AppShell'
+import { AppShell, type TopbarItem } from './components/AppShell'
 import type { ViewKey } from './components/SidebarNav'
 import { DashboardPage } from './pages/DashboardPage'
 import { ContactsPage } from './pages/ContactsPage'
@@ -22,19 +22,21 @@ type ViewMeta = {
   subtitle: string
 }
 
-const VIEWS: Array<{ key: ViewKey; label: string; description: string }> = [
-  { key: 'dashboard', label: 'Inicio', description: 'Resumen general' },
-  { key: 'customers', label: 'Clientes', description: 'Ficha y relaciones' },
-  { key: 'contacts', label: 'Contactos', description: 'Consulta read-only' },
-  { key: 'technicians', label: 'Tecnicos', description: 'Consulta read-only' },
-  { key: 'distributors', label: 'Distribuidores', description: 'Consulta read-only' },
-  { key: 'courses', label: 'Cursos', description: 'Cursos y asistentes' },
-  { key: 'recipes', label: 'Recetas', description: 'Listado y detalle read-only' },
-  { key: 'ingredientsIreks', label: 'Productos IREKS', description: 'Catalogo read-only de productos IREKS' },
-  { key: 'ingredientsStd', label: 'Materias primas', description: 'Catalogo read-only de materias primas' },
-  { key: 'warehouse', label: 'Almacen', description: 'Stock, movimientos e inventario' },
-  { key: 'orders', label: 'Pedidos', description: 'Consulta read-only' },
-  { key: 'sales', label: 'Ventas', description: 'Ventas anual y comparativas' },
+const VIEWS: TopbarItem[] = [
+  { key: 'dashboard', label: 'Inicio', icon: 'inicio', description: 'Resumen general' },
+  { key: 'customers', label: 'Clientes', icon: 'clientes', description: 'Ficha y relaciones' },
+  { key: 'contacts', label: 'Contactos', icon: 'contactos', description: 'Consulta read-only' },
+  { key: 'technicians', label: 'Técnicos', icon: 'tecnicos', description: 'Consulta read-only' },
+  { key: 'distributors', label: 'Distribuidores', icon: 'distribuidores', description: 'Consulta read-only' },
+  { key: 'collaborators', label: 'Colaboradores', icon: 'colaboradores', pending: true },
+  { key: 'courses', label: 'Cursos', icon: 'cursos', description: 'Cursos y asistentes' },
+  { key: 'recipes', label: 'Fórmulas', icon: 'formulas', description: 'Listado y detalle read-only' },
+  { key: 'warehouse', label: 'Almacén', icon: 'almacen', description: 'Stock, movimientos e inventario' },
+  { key: 'ingredientsIreks', label: 'Productos', icon: 'productos', description: 'Catalogo read-only de productos IREKS' },
+  { key: 'ingredientsStd', label: 'Materias primas', icon: 'materias-primas', description: 'Catalogo read-only de materias primas' },
+  { key: 'orders', label: 'Pedidos', icon: 'pedidos', description: 'Consulta read-only' },
+  { key: 'sales', label: 'Ventas', icon: 'ventas', description: 'Ventas anual y comparativas' },
+  { key: 'documents', label: 'Documentos', icon: 'documentos', pending: true },
 ]
 
 const VIEW_META: Record<ViewKey, ViewMeta> = {

@@ -658,18 +658,24 @@ describe('App shell smoke', () => {
     expect(screen.getByText('GESTIÓN')).toBeInTheDocument()
     await screen.findByRole('heading', { name: 'Dashboard' })
 
+    expect(getNav().getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Inicio', 'Clientes', 'Contactos', 'Técnicos', 'Distribuidores', 'Colaboradores', 'Cursos',
+      'Fórmulas', 'Almacén', 'Productos', 'Materias primas', 'Pedidos', 'Ventas', 'Documentos',
+    ])
+    expect(getNav().getByRole('button', { name: 'Colaboradores' })).toBeDisabled()
+    expect(getNav().getByRole('button', { name: 'Documentos' })).toBeDisabled()
     expect(getNav().getByRole('button', { name: 'Inicio' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Ventas' })).toBeInTheDocument()
-    expect(getNav().getByRole('button', { name: 'Recetas' })).toBeInTheDocument()
+    expect(getNav().getByRole('button', { name: 'Fórmulas' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Cursos' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Clientes' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Contactos' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Pedidos' })).toBeInTheDocument()
-    expect(getNav().getByRole('button', { name: 'Tecnicos' })).toBeInTheDocument()
+    expect(getNav().getByRole('button', { name: 'Técnicos' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Distribuidores' })).toBeInTheDocument()
-    expect(getNav().getByRole('button', { name: 'Productos IREKS' })).toBeInTheDocument()
+    expect(getNav().getByRole('button', { name: 'Productos' })).toBeInTheDocument()
     expect(getNav().getByRole('button', { name: 'Materias primas' })).toBeInTheDocument()
-    expect(getNav().getByRole('button', { name: 'Almacen' })).toBeInTheDocument()
+    expect(getNav().getByRole('button', { name: 'Almacén' })).toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Configuración' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Configuración' }))
@@ -685,7 +691,7 @@ describe('App shell smoke', () => {
 
     await screen.findByRole('heading', { name: 'Dashboard' })
 
-    fireEvent.click(getNav().getByRole('button', { name: 'Recetas' }))
+    fireEvent.click(getNav().getByRole('button', { name: 'Fórmulas' }))
     expect(await screen.findByPlaceholderText('Buscar receta por nombre, codigo o proceso')).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Cursos' }))
@@ -715,13 +721,13 @@ describe('App shell smoke', () => {
     expect(screen.queryByRole('button', { name: 'Siguiente' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Pagina/i)).not.toBeInTheDocument()
 
-    fireEvent.click(getNav().getByRole('button', { name: 'Tecnicos' }))
+    fireEvent.click(getNav().getByRole('button', { name: 'Técnicos' }))
     expect(await screen.findByPlaceholderText('Buscar por nombre, apellido, movil, interno o email')).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Distribuidores' }))
     expect(await screen.findByPlaceholderText('Buscar por codigo, nombre, razon social, CIF o contacto')).toBeInTheDocument()
 
-    fireEvent.click(getNav().getByRole('button', { name: 'Productos IREKS' }))
+    fireEvent.click(getNav().getByRole('button', { name: 'Productos' }))
     expect(await screen.findByRole('heading', { name: 'Productos IREKS', level: 3 })).toBeInTheDocument()
     expect(await screen.findByPlaceholderText('Buscar producto por referencia o nombre')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Anterior' })).not.toBeInTheDocument()
@@ -745,7 +751,7 @@ describe('App shell smoke', () => {
     expect(screen.getByRole('button', { name: 'Nuevo' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Importar Excel/CSV' })).toBeDisabled()
 
-    fireEvent.click(getNav().getByRole('button', { name: 'Almacen' }))
+    fireEvent.click(getNav().getByRole('button', { name: 'Almacén' }))
     expect(await screen.findByRole('heading', { name: 'Almacén', level: 2 })).toBeInTheDocument()
     expect(screen.queryByText('Consulta de almacen')).not.toBeInTheDocument()
     expect(screen.queryByText('Vista read-only de stock, movimientos e inventarios historicos.')).not.toBeInTheDocument()
