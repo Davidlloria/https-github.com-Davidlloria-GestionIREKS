@@ -5,7 +5,10 @@ import App from './App'
 vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
-    path.startsWith('/dashboard/') ? Promise.resolve({ activities: [] }) : original.apiGet(path, params) }
+    path === '/dashboard/summary' ? Promise.resolve({
+      today: '2026-12-19', today_count: 0, courses: 0, expired: 0, expiring: 0,
+      sales: [], activities: [], islands: [], purchase_month: null,
+    }) : path.startsWith('/dashboard/') ? Promise.resolve({ activities: [] }) : original.apiGet(path, params) }
 })
 
 const salesSummary = {
@@ -662,7 +665,7 @@ describe('App shell smoke', () => {
     const getNav = () => within(screen.getByRole('navigation', { name: 'Navegacion principal' }))
 
     expect(screen.getByText('GESTIÓN')).toBeInTheDocument()
-    await screen.findByRole('heading', { name: 'Agenda' })
+    await screen.findByRole('heading', { name: 'Resumen' })
 
     expect(getNav().getAllByRole('button').map(button => button.textContent)).toEqual([
       'Inicio', 'Clientes', 'Contactos', 'Técnicos', 'Distribuidores', 'Colaboradores', 'Cursos',
@@ -688,14 +691,14 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Configuración' })).toBeInTheDocument()
     expect(screen.getByText('Vista controlada')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Volver al inicio' }))
-    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
   })
 
   it('switches the visible page when the user clicks the sidebar items', async () => {
     render(<App />)
     const getNav = () => within(screen.getByRole('navigation', { name: 'Navegacion principal' }))
 
-    await screen.findByRole('heading', { name: 'Agenda' })
+    await screen.findByRole('heading', { name: 'Resumen' })
 
     fireEvent.click(getNav().getByRole('button', { name: 'Fórmulas' }))
     expect(await screen.findByPlaceholderText('Buscar receta por nombre, codigo o proceso')).toBeInTheDocument()
@@ -710,7 +713,7 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Contactos' })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Inicio' }))
-    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Pedidos' }))
     expect(await screen.findByRole('heading', { name: 'Pedidos', level: 3 })).toBeInTheDocument()

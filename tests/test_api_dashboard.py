@@ -10,7 +10,7 @@ from app.api.routers import dashboard
 def test_dashboard_is_read_only():
     paths = create_app().openapi()["paths"]
     routes = {key: value for key, value in paths.items() if key.startswith("/dashboard/")}
-    assert set(routes) == {f"/dashboard/{name}" for name in ("agenda", "orders", "warehouse", "sales", "objectives")}
+    assert set(routes) == {f"/dashboard/{name}" for name in ("summary", "agenda", "orders", "warehouse", "sales", "objectives")}
     assert all(set(methods) == {"get"} for methods in routes.values())
 
 
@@ -34,3 +34,34 @@ def test_agenda_limits_activity_fields(monkeypatch):
 
 def test_invalid_month_is_rejected():
     assert TestClient(create_app()).get("/dashboard/objectives?month=13").status_code == 422
+
+
+def test_home_summary():
+    from sqlmodel import SQLModel, Session, create_engine
+    from app.services.home_summary_service import (
+        Cliente, Curso, Move, Purchase, Sale, Stock, home_summary,
+    )
+
+    db = create_engine("sqlite://")
+    SQLModel.metadata.create_all(db)
+    today = date(2026, 4, 2)
+    assert home_summary(db, today).purchase_month is None
+    with Session(db) as session:
+        session.add_all([
+            Cliente(cliente_id="a", cliente_codigo=1),
+            Cliente(cliente_id="b", cliente_codigo=2, cliente_tipo="distribuidor"),
+            Purchase(cliente_id="a", anio=2026, mes=3, kg=4),
+            Sale(fuente="igsa_book", periodo="2025-01", venta_kilos=2, venta_kilos_sc=1),
+            Sale(fuente="igsa_pdf", periodo="2025-01", venta_kilos=4),
+            Sale(fuente="ireks", periodo="2026-01", venta_kilos=0),
+            Curso(curso_fecha=today, curso_nombre="Demo"),
+            Stock(almacen_id="a", articulo_id="x", cantidad_total=1),
+            Move(almacen_id="a", articulo_id="x", cantidad=1, articulo_caducidad=today, fecha_pedido=today),
+            Move(almacen_id="a", articulo_id="y", cantidad=1, articulo_caducidad=today, fecha_pedido=today),
+        ])
+        session.commit()
+    result = home_summary(db, today)
+    assert result.expiring == 1 and result.courses == 1
+    assert result.purchase_month == "2026-03"
+    assert result.islands[0].total == result.islands[0].new == 1
+    assert [(p.source, p.kg) for p in result.sales] == [("IGSA", 7), ("IREKS", 0)]

@@ -1,10 +1,27 @@
 import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { DashboardPage } from './DashboardPage'
 import { apiGet, apiPost, apiPut, apiDelete } from '../api/http'
 
 vi.mock('../api/http', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn() }))
 
+const agendaGet = vi.fn()
+const sample = {
+  today: '2026-12-19',
+  today_count: 0,
+  courses: 0,
+  expired: 2,
+  expiring: 3,
+  sales: [{ source: 'IGSA', period: '2026-09', kg: 123, euros: 22 }],
+  activities: [],
+  islands: [{ name: 'Tenerife', total: 2, new: 1 }],
+  purchase_month: '2026-08',
+}
+beforeEach(() => {
+  vi.mocked(apiGet).mockImplementation((path, ...args) =>
+    path === '/dashboard/summary' ? Promise.resolve(sample) : agendaGet(path, ...args),
+  )
+})
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
@@ -15,7 +32,7 @@ it('shows calendar activities, supports day and month selection and opens the fu
   const day = date.getDate() === 1 ? 2 : 1
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const year = date.getFullYear()
-  vi.mocked(apiGet).mockResolvedValue({
+  agendaGet.mockResolvedValue({
     generated_at: '2026-12-19T11:11:00',
     reactivation_metric_label: 'Variación kg · 2026-11 vs 2026-12',
     pending_today: 0,
@@ -35,6 +52,7 @@ it('shows calendar activities, supports day and month selection and opens the fu
     ],
   })
   render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
   expect(await screen.findByText('Agenda de hoy')).toBeInTheDocument()
   expect(screen.queryByText(/Última actualización|Variación kg ·/)).not.toBeInTheDocument()
   expect(screen.getByText('Nueva actividad')).toBeEnabled()
@@ -45,13 +63,14 @@ it('shows calendar activities, supports day and month selection and opens the fu
   expect(screen.queryByText('Cliente de prueba')).toBeNull()
   fireEvent.click(screen.getByText('Ver agenda completa'))
   expect(screen.getByText('Cliente de prueba')).toBeInTheDocument()
-  expect(apiGet).toHaveBeenCalledTimes(1)
+  expect(agendaGet).toHaveBeenCalledTimes(1)
 })
 
 it('retries failed requests and opens the corresponding React module', async () => {
-  vi.mocked(apiGet).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ activities: [] })
+  agendaGet.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ activities: [] })
   const open = vi.fn()
   render(<DashboardPage onChangeView={open} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
   fireEvent.click(await screen.findByText('Reintentar'))
   await screen.findByText('Agenda de hoy')
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Pedidos'))
@@ -73,11 +92,12 @@ const activity = {
   detalle: 'Notas',
 }
 it('validates a new activity and refreshes the agenda only after saving', async () => {
-  vi.mocked(apiGet)
+  agendaGet
     .mockResolvedValueOnce({ activities: [] })
     .mockResolvedValueOnce([{ cliente_id: 'c1', label: 'Panadería' }])
     .mockResolvedValue({ activities: [] })
   render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
   await screen.findByText('Agenda de hoy')
   fireEvent.click(screen.getByText('Nueva actividad'))
   const modal = within(screen.getByRole('dialog'))
@@ -100,20 +120,21 @@ it('validates a new activity and refreshes the agenda only after saving', async 
     '/agenda/activities',
     expect.objectContaining({ cliente_id: 'c1', detalle: 'Visita', fecha_seguimiento: '2027-01-10' }),
   )
-  expect(apiGet).toHaveBeenCalledTimes(3)
+  expect(agendaGet).toHaveBeenCalledTimes(3)
 })
 
 it('edits the selected activity, removes follow-up and requires confirmation to delete', async () => {
   const summary = {
     activities: [{ ...activity, cliente_codigo: 123, cliente_nombre: 'Panadería', isla_nombre: 'Tenerife' }],
   }
-  vi.mocked(apiGet)
+  agendaGet
     .mockResolvedValueOnce(summary)
     .mockResolvedValueOnce(activity)
     .mockResolvedValueOnce(summary)
     .mockResolvedValueOnce(activity)
     .mockResolvedValueOnce({ activities: [] })
   render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
   await screen.findByText('Agenda de hoy')
   fireEvent.click(screen.getByText('Ver agenda completa'))
   fireEvent.doubleClick(screen.getByText('123 · Panadería'))
@@ -123,7 +144,7 @@ it('edits the selected activity, removes follow-up and requires confirmation to 
   fireEvent.click(modal.getByLabelText('Tiene seguimiento'))
   fireEvent.change(modal.getByLabelText('Estado'), { target: { value: 'hecho' } })
   fireEvent.click(modal.getByText('Guardar'))
-  await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(3))
+  await waitFor(() => expect(agendaGet).toHaveBeenCalledTimes(3))
   expect(apiPut).toHaveBeenCalledWith(
     '/agenda/activities/a1',
     expect.objectContaining({ estado: 'hecho', tipo: 'demo', fecha_seguimiento: null }),
@@ -136,4 +157,14 @@ it('edits the selected activity, removes follow-up and requires confirmation to 
   fireEvent.click(screen.getByText('Confirmar eliminación'))
   expect(await screen.findByText('Sin actividades registradas.')).toBeInTheDocument()
   expect(apiDelete).toHaveBeenCalledWith('/agenda/activities/a1')
+})
+
+it('starts with real summary fields and offers the agenda and courses', async () => {
+  const open = vi.fn()
+  render(<DashboardPage onChangeView={open} />)
+  expect(await screen.findByText('Tenerife')).toBeInTheDocument()
+  expect(screen.getByText(/2026 · 123 kg/)).toBeInTheDocument()
+  expect(screen.getByText(/primera compra registrada · Ago 2026/)).toBeInTheDocument()
+  fireEvent.click(screen.getByText('Próximos cursos'))
+  expect(open).toHaveBeenCalledWith('courses')
 })

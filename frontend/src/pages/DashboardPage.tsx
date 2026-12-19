@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  LayoutDashboard,
   CalendarDays,
   ShoppingCart,
   Warehouse,
@@ -33,7 +34,9 @@ import { ActivityEditor, AgendaList, type Activity } from './AgendaDialog'
 import './DashboardPage.css'
 import { WorkPage } from './WorkPage'
 
+import { HomeSummary } from './HomeSummary'
 const sections = [
+  ['summary', 'Resumen', LayoutDashboard],
   ['agenda', 'Agenda', CalendarDays],
   ['orders', 'Pedidos', ShoppingCart],
   ['warehouse', 'Almacén', Warehouse],
@@ -43,7 +46,7 @@ const sections = [
   ['settings', 'Configuración', Settings],
   ['queries', 'Consultas', Brain],
 ] as const
-type Mode = Exclude<(typeof sections)[number][0], 'work' | 'queries' | 'settings'>
+type Mode = Exclude<(typeof sections)[number][0], 'summary' | 'work' | 'queries' | 'settings'>
 type Cell = string | number | null
 type Row = Record<string, Cell>
 type Summary = {
@@ -631,7 +634,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
 }
 
 export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
-  const [mode, setMode] = useState<Mode | 'settings' | 'work'>('agenda')
+  const [mode, setMode] = useState<Mode | 'settings' | 'work' | 'summary'>('summary')
   const [visitedWork, setVisitedWork] = useState(false)
   return (
     <div className="db-shell">
@@ -660,8 +663,10 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
           <WorkPage active={mode === 'work'} />
         </div>
       )}
-      {mode === 'work' ? null : mode === 'settings' ? (
-        <ConfigurationPage onBack={() => setMode('agenda')} />
+      {mode === 'summary' ? (
+        <HomeSummary agenda={() => setMode('agenda')} open={onChangeView} />
+      ) : mode === 'work' ? null : mode === 'settings' ? (
+        <ConfigurationPage onBack={() => setMode('summary')} />
       ) : (
         <Overview key={mode} mode={mode} open={onChangeView} />
       )}

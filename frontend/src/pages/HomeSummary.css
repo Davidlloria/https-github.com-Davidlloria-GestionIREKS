@@ -1,0 +1,344 @@
+.app-shell:has(.db-shell .hs) {
+  max-width: none;
+}
+.db-shell > aside button:nth-of-type(7) {
+  margin-top: 0;
+}
+.db-shell > aside button:nth-of-type(8) {
+  margin-top: auto;
+}
+.hs-wait {
+  margin: auto;
+}
+.hs {
+  --gap: clamp(7px, 1.35vh, 18px);
+  --ink: #132b51;
+  --sub: #526887;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1.14fr);
+  gap: var(--gap);
+  padding: var(--gap) clamp(10px, 1.5vw, 27px);
+  background: radial-gradient(ellipse at top, #fafcff, #eaf4ff);
+  color: var(--ink);
+  font-size: clamp(12px, 1vw, 16px);
+  min-height: 0;
+}
+.hs * {
+  min-height: 0;
+}
+.hs .hs-flex,
+.hs-heading span,
+.hs h3,
+.hs-stats span,
+.hs-key,
+.hs-read {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.hs-flex,
+.hs-read {
+  justify-content: space-between;
+}
+.hs h1 {
+  font-size: 1.85em;
+}
+.hs h3 {
+  font-size: 1.08em;
+}
+.hs small,
+.hs time,
+.hs-key,
+.hs-read {
+  font-size: 0.9em;
+  color: var(--sub);
+}
+.hs-heading span {
+  background: white;
+  border-radius: 11px;
+  padding: 4px 8px;
+  color: #38587f;
+}
+.hs .hs-heading button,
+.hs .hs-flex button {
+  padding: 3px 5px;
+  color: #195fca;
+  font-weight: 600;
+}
+.hs-stats,
+.hs-pair {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hs-pair {
+  grid-template-columns: 1fr 1fr;
+}
+.hs-bottom {
+  grid-template-columns: 0.9fr 1.1fr;
+}
+.hs article,
+.hs .hs-stats button {
+  border-radius: 15px;
+  box-shadow:
+    0 4px 16px #2d69b30c,
+    0 1px 3px #2d69b316;
+  background: white;
+  padding: var(--gap) clamp(9px, 1.2vw, 23px);
+}
+.hs .hs-stats button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  background: linear-gradient(125deg, white 10%, color-mix(in srgb, var(--tone) 8%, white));
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--tone) 35%, white),
+    0 6px 14px #2852840e;
+  color: var(--ink);
+  justify-content: flex-start;
+  text-align: left;
+}
+.hs-stats span {
+  font-weight: 600;
+}
+.hs .hs-stats svg,
+.hs .hs-event svg {
+  padding: 6px;
+  height: 2.2em;
+  width: 2.2em;
+  border-radius: 10px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, white);
+}
+.hs-stats strong {
+  font-size: clamp(18px, 1.7vw, 32px);
+  letter-spacing: -0.035em;
+}
+.hs .hs-green {
+  color: #00765b;
+}
+.hs .hs-red {
+  color: #be3546;
+}
+.hs-flex strong {
+  font-size: 0.9em;
+  border-radius: 7px;
+  background: #e4faf2;
+  padding: 3px 6px;
+}
+.hs-flex strong.hs-red {
+  background: #ffedf1;
+}
+.hs-trend,
+.hs-islands,
+.hs-activities {
+  display: flex;
+  flex-direction: column;
+}
+.hs-key {
+  margin: 4px 0;
+}
+.hs-key i {
+  width: 24px;
+  border-top: 3px solid var(--tone);
+}
+.hs-key i + i {
+  border-top: 2px dashed #8495b4;
+}
+.hs-key small {
+  margin-left: auto;
+  font-size: inherit;
+}
+.hs-chart {
+  position: relative;
+  flex: 1;
+  margin: 3px 6px 1.65em 1em;
+}
+.hs .hs-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hs-chart i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+}
+.hs-rule {
+  position: absolute;
+  left: 9%;
+  right: 0;
+  border-top: 1px solid #e4edf7;
+}
+.hs-rule span {
+  position: absolute;
+  right: 101%;
+  top: 0;
+  transform: translateY(-50%);
+  color: var(--sub);
+  font-size: 0.8em;
+}
+.hs .hs-chart button {
+  position: absolute;
+  top: 0;
+  bottom: -1.35em;
+  width: 8%;
+  transform: translateX(-50%);
+  padding: 0;
+  font-size: 0.85em;
+  color: var(--sub);
+}
+.hs .hs-chart button:hover:enabled {
+  background: #2975d510;
+}
+.hs-chart button span {
+  position: absolute;
+  bottom: 0;
+}
+.hs-read {
+  border-radius: 8px;
+  padding: 5px;
+  background: #f4f8fe;
+  gap: 2px;
+}
+.hs-read strong {
+  color: color-mix(in srgb, var(--tone) 78%, #0d2842);
+}
+.hs .hs-event {
+  display: flex;
+  flex: 1;
+  justify-content: flex-start;
+  background: white;
+  border: 0;
+  border-top: 1px solid #e8eef5;
+  border-radius: 0;
+  padding: 2px;
+  text-align: left;
+}
+.hs-event span {
+  flex: 1;
+}
+.hs-event :is(b, small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hs-event svg {
+  --tone: #286ae0;
+}
+.hs-event:nth-child(odd) svg {
+  --tone: #078769;
+}
+.hs-event time {
+  flex: none;
+}
+.hs-isle {
+  display: grid;
+  grid-template-columns: 8.5em 1fr 3em 4em;
+  align-items: center;
+  gap: 6px;
+  text-align: right;
+  flex: 1;
+  font-size: 0.92em;
+}
+.hs-isle:first-of-type {
+  color: var(--sub);
+}
+.hs-isle span:first-child {
+  text-align: left;
+}
+.hs-isle div {
+  height: 6px;
+  border-radius: 6px;
+  background: #edf3fa;
+}
+@media (max-width: 1100px), (max-height: 740px) {
+  .hs {
+    font-size: 12px;
+    --gap: 8px;
+    padding: 8px;
+  }
+  .hs article,
+  .hs .hs-stats button {
+    padding: 7px 9px;
+  }
+  .hs h1 {
+    font-size: 20px;
+  }
+  .hs .hs-stats svg,
+  .hs .hs-event svg {
+    height: 22px;
+    width: 22px;
+    padding: 3px;
+  }
+  .hs-stats strong {
+    font-size: 17px;
+  }
+  .hs .hs-flex,
+  .hs-stats span {
+    gap: 4px;
+  }
+  .hs .hs-islands h3 svg {
+    display: none;
+  }
+  .hs .hs-flex button {
+    padding: 0;
+  }
+  .hs .hs-heading svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-height: 680px), (max-width: 930px) {
+  .hs {
+    font-size: 11px;
+    --gap: 6px;
+    padding: 6px;
+  }
+  .hs article,
+  .hs .hs-stats button {
+    padding: 5px 7px;
+    border-radius: 10px;
+  }
+  .hs .hs-stats button {
+    gap: 0;
+  }
+  .hs .hs-stats span svg {
+    width: 17px;
+    height: 17px;
+    padding: 2px;
+  }
+  .hs h3 {
+    font-size: 12px;
+  }
+  .hs .hs-flex strong {
+    padding: 1px 3px;
+  }
+  .hs-key {
+    margin: 1px 0;
+  }
+  .hs-read {
+    padding: 2px;
+  }
+  .hs .hs-chart {
+    margin-left: 12px;
+  }
+  .hs .hs-flex button svg {
+    display: none;
+  }
+  .hs .hs-isle {
+    font-size: 10px;
+  }
+  .hs .hs-activities .hs-event svg {
+    display: none;
+  }
+  .hs .hs-heading span {
+    padding: 2px 6px;
+  }
+}

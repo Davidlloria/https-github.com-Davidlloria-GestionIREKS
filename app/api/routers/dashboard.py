@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from app.services.customer_dashboard_service import (
     CustomerDashboardService, DashboardIslandRow, DashboardReactivationRow,
 )
+from app.services.home_summary_service import HomeSummary, home_summary
 from app.services.objectives_service import ObjectivesService
 from app.services.order_dashboard_service import OrderDashboardService, OrderDashboardSnapshot
 from app.services.sales_dashboard_service import SalesDashboardService, SalesDashboardSnapshot
@@ -118,3 +119,8 @@ def objectives(year: int | None = None, month: int | None = Query(None, ge=1, le
                    current=r.current, annual_target=r.annual_target, points=r.points,
                    maximum=r.objective.maximum, status=r.status) for r in result["results"]],
     )
+
+
+@router.get("/summary")
+def summary() -> HomeSummary:
+    return home_summary()
