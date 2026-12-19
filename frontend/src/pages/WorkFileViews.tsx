@@ -1,5 +1,5 @@
 import { apiGet } from '../api/http'
-import { useState, useRef, useEffect } from 'react'
+import { type CSSProperties, useState, useRef, useEffect } from 'react'
 import {
   ChevronLeft,
   ChevronDown,
@@ -118,7 +118,54 @@ export function FolderTree(props: BranchProps) {
   )
 }
 
+type Grid = {
+  widths: number[]
+  heights: number[]
+  rows: { text: string; style: CSSProperties; rowspan: number; colspan: number }[][]
+}
+
+function ExcelGrid({ grid, zoom }: { grid: Grid; zoom: number }) {
+  return (
+    <table
+      aria-label="Cuadrícula de Excel"
+      className="wk-sheet"
+      style={{ zoom: zoom / 100, width: grid.widths.reduce((a, b) => a + b, 44) }}
+    >
+      <colgroup>
+        <col style={{ width: 44 }} />
+        {grid.widths.map((width, i) => (
+          <col key={i} style={{ width }} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          <th aria-label="Fila" />
+          {grid.widths.map((_, i) => (
+            <th scope="col" key={i}>
+              {i < 26 ? '' : 'A'}
+              {String.fromCharCode(65 + (i % 26))}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {grid.rows.map((row, i) => (
+          <tr key={i} style={{ height: grid.heights[i] }}>
+            <th scope="row">{i + 1}</th>
+            {row.map((cell, j) => (
+              <td key={j} title={cell.text} style={cell.style} rowSpan={cell.rowspan} colSpan={cell.colspan}>
+                {cell.text}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 type Content = {
+  grid?: Grid
   kind: 'text' | 'image' | 'pdf' | 'word' | 'excel'
   content: string
   truncated: boolean
@@ -172,7 +219,11 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
               <button aria-label="Reducir zoom" disabled={zoom <= 25} onClick={() => setZoom(zoom - 25)}>
                 −
               </button>
-              <button aria-label="Ajustar al ancho" title="Ajustar al ancho" onClick={() => setZoom(100)}>
+              <button
+                aria-label={content.grid ? 'Restablecer zoom' : 'Ajustar al ancho'}
+                title={content.grid ? 'Restablecer zoom' : 'Ajustar al ancho'}
+                onClick={() => setZoom(100)}
+              >
                 {zoom}%
               </button>
               <button aria-label="Ampliar zoom" disabled={zoom >= 400} onClick={() => setZoom(zoom + 25)}>
@@ -236,6 +287,8 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
               <p>Cargando…</p>
             ) : !content ? (
               <p>Vista previa no disponible.</p>
+            ) : content.grid ? (
+              <ExcelGrid grid={content.grid} zoom={zoom} />
             ) : content.kind === 'excel' ? (
               content.rows?.length ? (
                 <table style={{ zoom: zoom / 100 }}>
@@ -258,7 +311,7 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
               <img style={{ width: zoom + '%', maxWidth: 'none' }} src={content.content} alt={item.name} />
             )}
           </div>
-          {content && content.kind !== 'pdf' && /\.(docx?|docm|xlsx?|xlsm)$/i.test(item.name) && (
+          {content && !content.grid && content.kind !== 'pdf' && /\.(docx?|docm|xlsx?|xlsm)$/i.test(item.name) && (
             <small>Vista simplificada sin formato de impresión</small>
           )}
           {content?.truncated && <small>Vista parcial por tamaño</small>}

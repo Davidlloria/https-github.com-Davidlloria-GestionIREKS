@@ -10,6 +10,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 
+from app.services.work_excel_grid import Grid
 from app.services.work_files_service import WorkFilesError, WorkFilesService
 
 
@@ -197,6 +198,7 @@ class Preview(BaseModel):
     pages: int = 1
     sheets: list[str] | None = None
     rows: list[list[str]] | None = None
+    grid: Grid | None = None
 
 
 _render_lock = Lock()
@@ -222,10 +224,13 @@ def preview(path: str, page: int = Query(1, ge=1), sheet: int = Query(0, ge=0),
             raise HTTPException(413, "Archivo demasiado grande para la vista previa.")
         pdf = sheets = None
         if office and formatted and os.name == "nt":
-            from app.services.work_office_render import office_pdf
+            from app.services.work_office_render import office_render
             import pythoncom
             try:
-                pdf, sheets = office_pdf(target, sheet)
+                rendered, sheets, truncated = office_render(target, sheet)
+                if isinstance(rendered, Grid):
+                    return Preview(kind="excel", content="", grid=rendered, sheets=sheets, truncated=truncated)
+                pdf = rendered
             except (pythoncom.com_error, OSError, ValueError, AttributeError):
                 # Keep the lightweight preview for unavailable Office or empty worksheets.
                 pass
