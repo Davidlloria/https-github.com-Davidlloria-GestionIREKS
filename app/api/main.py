@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routers import (
+    agenda,
     contacts,
     courses,
     customers,
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    api.include_router(agenda.router)
     api.include_router(customers.router)
     api.include_router(dashboard.router)
     api.include_router(contacts.router)

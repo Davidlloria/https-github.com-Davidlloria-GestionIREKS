@@ -15,7 +15,8 @@ def test_dashboard_is_read_only():
 
 
 def test_agenda_limits_activity_fields(monkeypatch):
-    row = SimpleNamespace(fecha_actividad=date(2026, 1, 1), cliente_nombre="Cliente",
+    row = SimpleNamespace(agenda_id="a", cliente_codigo=1, responsable="", fecha_seguimiento=None,
+                          fecha_actividad=date(2026, 1, 1), cliente_nombre="Cliente",
                           isla_nombre="Isla", tipo="visita", estado="pendiente",
                           resumen="Cita", prioridad="normal", detalle="privado")
     summary = SimpleNamespace(pending_today=1, overdue=0, completed_today=0,

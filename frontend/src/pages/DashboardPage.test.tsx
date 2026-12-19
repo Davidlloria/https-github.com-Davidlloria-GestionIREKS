@@ -1,16 +1,16 @@
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DashboardPage } from './DashboardPage'
-import { apiGet } from '../api/http'
+import { apiGet, apiPost, apiPut, apiDelete } from '../api/http'
 
-vi.mock('../api/http', () => ({ apiGet: vi.fn() }))
+vi.mock('../api/http', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn() }))
 
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
 })
 
-it('shows calendar activities, supports day and month selection and keeps writes disabled', async () => {
+it('shows calendar activities, supports day and month selection and opens the full agenda', async () => {
   const date = new Date()
   const day = date.getDate() === 1 ? 2 : 1
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -22,6 +22,8 @@ it('shows calendar activities, supports day and month selection and keeps writes
     customers_without_follow_up: 1,
     activities: [
       {
+        agenda_id: 'test',
+        cliente_codigo: 0,
         fecha_actividad: year + '-' + month + '-0' + day,
         cliente_nombre: 'Cliente de prueba',
         tipo: 'Visita',
@@ -32,7 +34,7 @@ it('shows calendar activities, supports day and month selection and keeps writes
   })
   render(<DashboardPage onChangeView={vi.fn()} />)
   expect(await screen.findByText('Agenda de hoy')).toBeInTheDocument()
-  expect(screen.getByText('Nueva actividad')).toBeDisabled()
+  expect(screen.getByText('Nueva actividad')).toBeEnabled()
   expect(screen.queryByText('Cliente de prueba')).toBeNull()
   fireEvent.click(screen.getByLabelText('0' + day + '/' + month + '/' + year))
   expect(screen.getByText('Cliente de prueba')).toBeInTheDocument()
@@ -53,4 +55,82 @@ it('retries failed requests and opens the corresponding React module', async () 
   expect(await screen.findByRole('heading', { name: 'Pedidos recientes' })).toBeInTheDocument()
   fireEvent.click(screen.getByText('Ver pedidos'))
   expect(open).toHaveBeenCalledWith('orders')
+})
+
+const activity = {
+  agenda_id: 'a1',
+  cliente_id: 'c1',
+  fecha_actividad: '2026-01-01',
+  fecha_seguimiento: '2026-01-04',
+  tipo: 'demo',
+  estado: 'pendiente',
+  prioridad: 'alta',
+  responsable: 'Ana',
+  resumen: 'Revisar',
+  detalle: 'Notas',
+}
+it('validates a new activity and refreshes the agenda only after saving', async () => {
+  vi.mocked(apiGet)
+    .mockResolvedValueOnce({ activities: [] })
+    .mockResolvedValueOnce([{ cliente_id: 'c1', label: 'Panadería' }])
+    .mockResolvedValue({ activities: [] })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  await screen.findByText('Agenda de hoy')
+  fireEvent.click(screen.getByText('Nueva actividad'))
+  const modal = within(screen.getByRole('dialog'))
+  const client = await modal.findByLabelText('Cliente')
+  expect(modal.getByLabelText('Tipo')).toHaveValue('seguimiento')
+  fireEvent.change(client, { target: { value: 'c1' } })
+  fireEvent.click(modal.getByText('Guardar'))
+  expect(await modal.findByRole('alert')).toHaveTextContent('resumen')
+  expect(apiPost).not.toHaveBeenCalled()
+  fireEvent.change(modal.getByLabelText('Detalle'), { target: { value: 'Visita' } })
+  fireEvent.click(modal.getByLabelText('Tiene seguimiento'))
+  fireEvent.change(modal.getByLabelText('Fecha de seguimiento'), { target: { value: '2027-01-10' } })
+  vi.mocked(apiPost).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(activity)
+  fireEvent.click(modal.getByText('Guardar'))
+  expect(await modal.findByText(/No se pudo guardar/)).toBeInTheDocument()
+  expect(modal.getByLabelText('Detalle')).toHaveValue('Visita')
+  fireEvent.click(modal.getByText('Guardar'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(apiPost).toHaveBeenCalledWith(
+    '/agenda/activities',
+    expect.objectContaining({ cliente_id: 'c1', detalle: 'Visita', fecha_seguimiento: '2027-01-10' }),
+  )
+  expect(apiGet).toHaveBeenCalledTimes(3)
+})
+
+it('edits the selected activity, removes follow-up and requires confirmation to delete', async () => {
+  const summary = {
+    activities: [{ ...activity, cliente_codigo: 123, cliente_nombre: 'Panadería', isla_nombre: 'Tenerife' }],
+  }
+  vi.mocked(apiGet)
+    .mockResolvedValueOnce(summary)
+    .mockResolvedValueOnce(activity)
+    .mockResolvedValueOnce(summary)
+    .mockResolvedValueOnce(activity)
+    .mockResolvedValueOnce({ activities: [] })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  await screen.findByText('Agenda de hoy')
+  fireEvent.click(screen.getByText('Ver agenda completa'))
+  fireEvent.doubleClick(screen.getByText('123 · Panadería'))
+  const modal = within(screen.getByRole('dialog', { name: 'Editar actividad' }))
+  await modal.findByDisplayValue('Notas')
+  expect(modal.getByLabelText('Tipo')).toHaveValue('demo')
+  fireEvent.click(modal.getByLabelText('Tiene seguimiento'))
+  fireEvent.change(modal.getByLabelText('Estado'), { target: { value: 'hecho' } })
+  fireEvent.click(modal.getByText('Guardar'))
+  await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(3))
+  expect(apiPut).toHaveBeenCalledWith(
+    '/agenda/activities/a1',
+    expect.objectContaining({ estado: 'hecho', tipo: 'demo', fecha_seguimiento: null }),
+  )
+  fireEvent.click(screen.getByText('Editar'))
+  fireEvent.click(await screen.findByText('Eliminar'))
+  fireEvent.click(screen.getByText('Cancelar'))
+  expect(apiDelete).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Eliminar'))
+  fireEvent.click(screen.getByText('Confirmar eliminación'))
+  expect(await screen.findByText('Sin actividades registradas.')).toBeInTheDocument()
+  expect(apiDelete).toHaveBeenCalledWith('/agenda/activities/a1')
 })

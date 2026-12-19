@@ -29,6 +29,7 @@ import {
 import { apiGet } from '../api/http'
 import type { ViewKey } from '../components/SidebarNav'
 import { ConfigurationPage } from './ConfigurationPage'
+import { ActivityEditor, AgendaList, type Activity } from './AgendaDialog'
 import './DashboardPage.css'
 
 const sections = [
@@ -44,15 +45,6 @@ const sections = [
 type Mode = Exclude<(typeof sections)[number][0], 'work' | 'queries' | 'settings'>
 type Cell = string | number | null
 type Row = Record<string, Cell>
-type Activity = {
-  fecha_actividad: string
-  cliente_nombre: string
-  tipo: string
-  resumen: string
-  estado: string
-  prioridad: string
-  isla_nombre: string
-}
 type Summary = {
   generated_at?: string
   year?: number
@@ -306,12 +298,12 @@ function tone(row: Activity, today: string) {
 function Agenda({
   rows,
   today,
-  full,
+  edit,
   onClose,
 }: {
   rows: Activity[]
   today: string
-  full: boolean
+  edit: (row: Activity) => void
   onClose: () => void
 }) {
   const [selected, setSelected] = useState(today)
@@ -332,16 +324,14 @@ function Agenda({
     setSelected(dayKey(new Date(year, month + delta, 1)))
   }
   const weekEnd = dayKey(new Date(year, month, date.getDate() + 6))
-  const visible = full
-    ? rows
-    : rows.filter((r) => r.fecha_actividad >= selected && r.fecha_actividad <= (week ? weekEnd : selected))
-  const title = full
-    ? 'Agenda completa'
-    : week
-      ? shortDate(selected) + ' – ' + shortDate(weekEnd)
-      : selected === today
-        ? 'Agenda de hoy'
-        : 'Agenda del ' + shortDate(selected)
+  const visible = rows.filter(
+    (r) => r.fecha_actividad >= selected && r.fecha_actividad <= (week ? weekEnd : selected),
+  )
+  const title = week
+    ? shortDate(selected) + ' – ' + shortDate(weekEnd)
+    : selected === today
+      ? 'Agenda de hoy'
+      : 'Agenda del ' + shortDate(selected)
   return (
     <>
       <article className="db-card db-calendar">
@@ -431,8 +421,15 @@ function Agenda({
       <Card key={title} title={title} count={visible.length} height={54}>
         {(start, end) =>
           visible.length ? (
-            visible.slice(start, end).map((r, i) => (
-              <div className="db-activity" key={i} data-tone={tone(r, today)}>
+            visible.slice(start, end).map((r) => (
+              <button
+                type="button"
+                title="Editar actividad"
+                onClick={() => edit(r)}
+                className="db-activity"
+                key={r.agenda_id}
+                data-tone={tone(r, today)}
+              >
                 <b title={r.cliente_nombre}>{r.cliente_nombre || r.tipo}</b>
                 <span>
                   {shortDate(r.fecha_actividad)} · {r.estado}
@@ -440,7 +437,7 @@ function Agenda({
                 <small title={r.resumen}>
                   {[r.tipo, r.isla_nombre, r.prioridad, r.resumen].filter(Boolean).join(' · ')}
                 </small>
-              </div>
+              </button>
             ))
           ) : (
             <div className="db-empty">
@@ -461,6 +458,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
   const [year, setYear] = useState<number>()
   const [month, setMonth] = useState<number>()
   const [full, setFull] = useState(false)
+  const [editor, setEditor] = useState<Activity | 'new' | null>(null)
   const [panel, setPanel] = useState(0)
   useEffect(() => {
     let active = true
@@ -506,6 +504,18 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
       : panels[mode].map((p) => p[1])
   return (
     <section className="db-main">
+      {full && data && <AgendaList rows={data.activities ?? []} open={setEditor} close={() => setFull(false)} />}
+      {editor && (
+        <ActivityEditor
+          row={editor === 'new' ? null : editor}
+          today={dayKey(today)}
+          close={() => setEditor(null)}
+          changed={() => {
+            setEditor(null)
+            setRefresh((v) => v + 1)
+          }}
+        />
+      )}
       <header className="db-title">
         <div>
           <h1>{title}</h1>
@@ -513,18 +523,13 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
         </div>
         {mode === 'agenda' ? (
           <>
-            <button disabled title="Disponible en PySide6">
+            <button className="db-primary" onClick={() => setEditor('new')}>
               <Plus />
               Nueva actividad
             </button>
-            <button
-              onClick={() => {
-                setFull(!full)
-                setPanel(1)
-              }}
-            >
+            <button disabled={!data} onClick={() => setFull(true)}>
               <CalendarDays />
-              {full ? 'Ver día seleccionado' : 'Ver agenda completa'}
+              Ver agenda completa
             </button>
           </>
         ) : mode === 'objectives' ? (
@@ -607,11 +612,8 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
               <Agenda
                 rows={data.activities ?? []}
                 today={dayKey(today)}
-                full={full}
-                onClose={() => {
-                  setFull(false)
-                  setPanel(1)
-                }}
+                edit={setEditor}
+                onClose={() => setPanel(1)}
               />
             )}
             {panels[mode].map((item) => (

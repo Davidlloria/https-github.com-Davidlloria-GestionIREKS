@@ -17,6 +17,10 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 class Activity(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    agenda_id: str
+    cliente_codigo: int
+    responsable: str
+    fecha_seguimiento: date | None
     fecha_actividad: date
     cliente_nombre: str
     isla_nombre: str
@@ -47,7 +51,8 @@ def agenda() -> Agenda:
         overdue=summary.overdue,
         completed_today=summary.completed_today,
         customers_without_follow_up=summary.customers_without_follow_up,
-        activities=[Activity.model_validate(row) for row in service.list_all_activities()],
+        activities=[Activity.model_validate(row).model_copy(update={"resumen": row.resumen or row.detalle[:255]})
+                    for row in service.list_all_activities()],
         reactivation_rows=summary.reactivation_rows,
         island_rows=summary.island_rows,
         reactivation_metric_label=summary.reactivation_metric_label,

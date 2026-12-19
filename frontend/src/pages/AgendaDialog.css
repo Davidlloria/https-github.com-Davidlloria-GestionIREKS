@@ -1,0 +1,223 @@
+.db-metrics article[data-tone='blue'] {
+  --accent: #2563eb;
+}
+.db-metrics article[data-tone='red'] {
+  --accent: #ef4444;
+}
+.db-metrics article[data-tone='green'] {
+  --accent: #16a34a;
+}
+.db-metrics article[data-tone='orange'] {
+  --accent: #f97316;
+}
+.db-main .db-metrics article {
+  border-bottom: 4px solid var(--accent);
+  box-shadow: 0 5px 9px -6px color-mix(in srgb, var(--accent) 64%, transparent);
+}
+.db-shell button.db-activity {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  justify-content: stretch;
+  gap: 2px;
+  border-radius: 4px;
+  border-left: 3px solid var(--ink, #cbd5e1);
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px;
+}
+.ag-dialog {
+  color: #172a46;
+  border: 1px solid #cfdaeb;
+  background: white;
+  padding: 0;
+  border-radius: 15px;
+  box-shadow: 0 18px 65px #0b20433d;
+  width: min(720px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  font:
+    14px/1.3 'Segoe UI',
+    sans-serif;
+  margin: auto;
+}
+.ag-dialog::backdrop {
+  background: #12264952;
+}
+.ag-dialog:has(.ag-list) {
+  width: min(1240px, 97vw);
+}
+.ag-dialog:has(.ag-confirm) {
+  width: min(460px, 96vw);
+}
+.ag-dialog * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ag-dialog :is(header, footer, .ag-tools, .ag-follow, button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ag-dialog header {
+  padding: 12px 18px;
+  background: #edf4ff;
+  color: #1954ad;
+}
+.ag-dialog h2 {
+  margin: 0 auto 0 0;
+  font-size: 18px;
+}
+.ag-dialog svg {
+  width: 17px;
+  height: 17px;
+}
+.ag-dialog button {
+  font: inherit;
+  font-weight: 600;
+  color: #234c83;
+  border: 1px solid #cfdced;
+  background: white;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ag-dialog .ag-primary {
+  color: white;
+  background: #205ed1;
+  border-color: #205ed1;
+}
+.ag-dialog .ag-danger {
+  background: #ffedf0;
+  color: #a91d34;
+  border-color: #f6bac5;
+}
+.ag-dialog button:hover:enabled {
+  filter: brightness(0.94);
+}
+.ag-dialog button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.ag-dialog :focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+.ag-dialog :is(.ag-end, .ag-tools span) {
+  margin-left: auto;
+}
+.ag-dialog :is(.ag-form, .ag-list, .ag-confirm) {
+  padding: 16px 18px;
+}
+.ag-dialog footer {
+  margin-top: 14px;
+}
+.ag-dialog .ag-confirm footer {
+  justify-content: flex-end;
+}
+.ag-confirm p {
+  overflow-wrap: anywhere;
+}
+.ag-dialog fieldset {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.ag-dialog .ag-two {
+  grid-column: span 2;
+}
+.ag-dialog .ag-wide {
+  grid-column: 1/-1;
+}
+.ag-dialog label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #40556f;
+}
+.ag-dialog :is(input:not([type='checkbox']), textarea, select) {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  margin-top: 4px;
+  color: #172a46;
+  border: 1px solid #c8d4e3;
+  background: white;
+  border-radius: 7px;
+  font:
+    14px/1.25 'Segoe UI',
+    sans-serif;
+  resize: none;
+}
+.ag-dialog input:is(:read-only, :disabled) {
+  background: #f1f5fa;
+}
+.ag-dialog input[type='checkbox'] {
+  accent-color: #2563eb;
+  width: 16px;
+  height: 16px;
+}
+.ag-dialog [role='alert'] {
+  color: #ad1e38;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.ag-dialog table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  margin-top: 14px;
+}
+.ag-dialog :is(td, th) {
+  text-align: left;
+  padding: 0 7px;
+  height: 38px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid #e4ebf4;
+}
+.ag-dialog th {
+  background: #f1f5fa;
+  font-size: 12px;
+  color: #49617d;
+}
+.ag-dialog th:nth-child(3),
+.ag-dialog th:nth-child(7) {
+  width: 19%;
+}
+.ag-dialog tbody tr {
+  cursor: pointer;
+}
+.ag-dialog tr[aria-selected='true'] {
+  background: #e5efff;
+  color: #184996;
+}
+.ag-dialog tr[aria-selected='false']:hover {
+  background: #f2f7ff;
+}
+@media (max-width: 980px), (max-height: 660px) {
+  .ag-dialog :is(td, th) {
+    font-size: 11px;
+    padding: 0 3px;
+    height: 31px;
+  }
+  .ag-dialog th:nth-child(3),
+  .ag-dialog th:nth-child(7) {
+    width: 16%;
+  }
+  .ag-dialog fieldset {
+    gap: 7px;
+  }
+  .ag-dialog :is(.ag-form, .ag-list, .ag-confirm, header) {
+    padding: 9px 12px;
+  }
+  .ag-dialog footer {
+    margin-top: 9px;
+  }
+  .ag-dialog textarea {
+    height: 54px;
+  }
+}
