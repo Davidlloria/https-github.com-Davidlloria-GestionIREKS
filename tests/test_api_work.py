@@ -126,7 +126,7 @@ def test_formatted_work_preview(workspace, monkeypatch):
     from app.services import work_office_render
 
     client, root = workspace
-    source = root / "carta.docx"
+    source = root / "ventas.xlsx"
     source.write_bytes(b"example")
     with fitz.open() as pdf:
         pdf.new_page()
@@ -134,42 +134,13 @@ def test_formatted_work_preview(workspace, monkeypatch):
         data = pdf.tobytes()
 
     def render(path, sheet):
-        assert path == source and sheet == 0
-        return data, None, False
+        assert path == source and sheet == 1
+        return data, ["Inicio", "Ventas"]
 
-    monkeypatch.setattr(work_office_render, "office_render", render)
-    response = client.get("/work/preview", params={"path": source.name, "formatted": 1, "page": 2})
+    monkeypatch.setattr(work_office_render, "office_pdf", render)
+    response = client.get("/work/preview", params={"path": source.name, "formatted": 1, "page": 2, "sheet": 1})
     assert response.status_code == 200
     preview = response.json()
     assert preview["kind"] == "pdf" and preview["pages"] == 2
-    assert preview["sheets"] is None
+    assert preview["sheets"] == ["Inicio", "Ventas"]
     assert preview["content"].startswith("data:image/png;base64,")
-
-
-@pytest.mark.skipif(os.name != "nt", reason="Office de Windows")
-def test_excel_grid(workspace, monkeypatch):
-    from app.services import work_office_render
-    from app.services.work_excel_grid import ExcelTable
-
-    client, root = workspace
-    (root / "ventas.xlsx").write_bytes(b"example")
-    grid = ExcelTable("""
-        <style>.xl123{font-weight:700;background:#123456;position:fixed;}</style>
-        <table><col width=140><col width=72>
-        <tr height=28><td colspan=2 class=xl123>Ventas &amp; gastos</td></tr>
-        <tr height=21><td>Importe</td><td align=right>1.234,56</td></tr></table>
-    """).grid
-
-    def render(path, sheet):
-        assert path.name == "ventas.xlsx" and sheet == 1
-        return grid, ["Inicio", "Ventas"], False
-
-    monkeypatch.setattr(work_office_render, "office_render", render)
-    result = client.get("/work/preview", params={"path": "ventas.xlsx", "formatted": 1, "sheet": 1}).json()
-    assert result["kind"] == "excel" and result["sheets"] == ["Inicio", "Ventas"]
-    assert result["grid"]["widths"] == [140, 72]
-    assert result["grid"]["heights"] == [28, 21]
-    first, second = result["grid"]["rows"]
-    assert first[0]["style"] == {"backgroundColor": "#123456", "fontWeight": "700"}
-    assert first[0]["colspan"] == 2 and first[0]["text"] == "Ventas & gastos"
-    assert second[1]["text"] == "1.234,56" and second[1]["style"]["textAlign"] == "right"

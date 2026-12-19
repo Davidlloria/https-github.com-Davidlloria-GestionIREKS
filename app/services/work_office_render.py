@@ -1,4 +1,4 @@
-"""Render Word print layouts and Excel grids locally without modifying the source."""
+"""Render Office print layouts locally without modifying the source."""
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +7,7 @@ from threading import Lock
 _office_lock = Lock()
 
 
-def office_render(path: Path, sheet: int):
+def office_pdf(path: Path, sheet: int):
     with _office_lock:
         stat = path.stat()
         return _convert(path, sheet, stat.st_mtime_ns, stat.st_size)
@@ -35,9 +35,7 @@ def _convert(path: Path, sheet: int, modified: int, size: int):
                     document = app.Workbooks.Open(str(path), UpdateLinks=0, ReadOnly=True,
                                                   Password="", IgnoreReadOnlyRecommended=True, AddToMru=False)
                     names = [ws.Name for ws in document.Worksheets if ws.Visible == -1]
-                    from app.services.work_excel_grid import excel_grid
-                    grid, truncated = excel_grid(document, names[sheet], output.with_suffix(".htm"))
-                    return grid, names, truncated
+                    document.Worksheets(names[sheet]).ExportAsFixedFormat(0, str(output))
                 else:
                     document = app.Documents.Open(str(path), ConfirmConversions=False, ReadOnly=True,
                                                   AddToRecentFiles=False, PasswordDocument="", Visible=False,
@@ -51,6 +49,6 @@ def _convert(path: Path, sheet: int, modified: int, size: int):
                     app.Quit()
             if output.stat().st_size > 50 * 1024**2:
                 raise ValueError("Vista previa demasiado grande")
-            return output.read_bytes(), None, False
+            return output.read_bytes(), names
     finally:
         pythoncom.CoUninitialize()

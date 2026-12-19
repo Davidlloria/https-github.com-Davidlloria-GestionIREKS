@@ -168,26 +168,3 @@ it('amplía la página sin solicitar otra conversión y restablece el ancho', as
   expect(img.style.width).toBe('75%')
   expect(apiGet).toHaveBeenCalledTimes(calls)
 })
-
-it('mantiene la cuadrícula y el zoom al cambiar de hoja sin paginación', async () => {
-  mount()
-  fireEvent.click(await screen.findByRole('option', { name: /Informe/ }))
-  const grid = (text: string) => ({
-    kind: 'excel',
-    sheets: ['Uno', 'Dos'],
-    grid: {
-      widths: [120, 80],
-      heights: [28],
-      rows: [[{ text, style: { backgroundColor: '#123456' }, colspan: 2, rowspan: 1 }]],
-    },
-  })
-  vi.mocked(apiGet).mockResolvedValueOnce(grid('Primera')).mockResolvedValueOnce(grid('Segunda'))
-  fireEvent.click(screen.getByLabelText('Vista previa'))
-  expect(await screen.findByText('Primera')).toHaveAttribute('colspan', '2')
-  expect(screen.getByRole('columnheader', { name: 'B' })).toBeInTheDocument()
-  expect(screen.queryByLabelText('Página del PDF')).toBeNull()
-  fireEvent.click(screen.getByLabelText('Ampliar zoom'))
-  fireEvent.change(screen.getByLabelText('Hoja de Excel'), { target: { value: '1' } })
-  await screen.findByText('Segunda')
-  expect(screen.getByLabelText('Restablecer zoom')).toHaveTextContent('125%')
-})
