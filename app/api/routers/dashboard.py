@@ -8,6 +8,7 @@ from app.services.central_orders import CentralOrders, Period, central_orders
 from app.services.customer_dashboard_service import (
     CustomerDashboardService, DashboardIslandRow, DashboardReactivationRow,
 )
+from app.services.dashboard_sales_comparison import SalesComparison, Source, sales_comparison
 from app.services.home_summary_service import HomeSummary, home_summary
 from app.services.objectives_service import ObjectivesService
 from app.services.order_dashboard_service import OrderDashboardService, OrderDashboardSnapshot
@@ -77,7 +78,9 @@ def warehouse(lots: bool = False) -> WarehouseDashboardSnapshot | WarehouseLots:
 
 
 @router.get("/sales")
-def sales() -> SalesDashboardSnapshot:
+def sales(source: Source | None = None, month: int = Query(0, ge=0, le=12)) -> SalesDashboardSnapshot | SalesComparison:
+    if source:
+        return sales_comparison(source, month, date.today())
     return SalesDashboardService().load_snapshot()
 
 

@@ -1,3 +1,4 @@
+import { SalesSummary } from './SalesSummary'
 import { WarehouseSummary } from './WarehouseSummary'
 import { OrdersSummary } from './OrdersSummary'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -18,8 +19,6 @@ import {
   CircleCheck,
   Scale,
   TrendingUp,
-  Briefcase,
-  Map as MapIcon,
   type LucideIcon,
 } from 'lucide-react'
 import { apiGet } from '../api/http'
@@ -44,7 +43,7 @@ const sections = [
 ] as const
 type Mode = Exclude<
   (typeof sections)[number][0],
-  'summary' | 'work' | 'queries' | 'settings' | 'orders' | 'warehouse'
+  'summary' | 'work' | 'queries' | 'settings' | 'orders' | 'warehouse' | 'sales'
 >
 type Cell = string | number | null
 type Row = Record<string, Cell>
@@ -61,12 +60,6 @@ type Metric = [string, string, LucideIcon, string]
 type Panel = [string, string, string[], string[]]
 const metrics: Record<Mode, Metric[]> = {
   agenda: [],
-  sales: [
-    ['total_kg', 'Kg vendidos', Scale, 'blue'],
-    ['delta_kg', 'Variación kg', TrendingUp, 'blue'],
-    ['active_customers', 'Clientes activos', Briefcase, 'green'],
-    ['active_islands', 'Islas activas', MapIcon, 'orange'],
-  ],
   objectives: [
     ['base', 'Puntos base', Goal, 'blue'],
     ['base_max', 'Máximo base', Scale, 'orange'],
@@ -76,32 +69,6 @@ const metrics: Record<Mode, Metric[]> = {
 }
 const panels: Record<Mode, Panel[]> = {
   agenda: [],
-  sales: [
-    [
-      'customer_drop_rows',
-      'Mayores bajadas por cliente',
-      ['Cliente', 'Isla', 'Kg ant.', 'Kg act.', 'Δ kg'],
-      ['cliente_nombre', 'isla', 'kg_prev', 'kg_curr', 'delta_kg'],
-    ],
-    [
-      'island_rows',
-      'Ventas por isla',
-      ['Isla', 'Clientes', 'Kg act.', 'Δ kg', '%'],
-      ['isla', 'customers', 'kg_curr', 'delta_kg', 'share_pct'],
-    ],
-    [
-      'type_rows',
-      'Ventas por tipo de cliente',
-      ['Tipo', 'Clientes', 'Kg act.', 'Δ kg', '%'],
-      ['cliente_tipo', 'customers', 'kg_curr', 'delta_kg', 'share_pct'],
-    ],
-    [
-      'zero_consumption_rows',
-      'Clientes sin consumo actual',
-      ['Cliente', 'Isla', 'Tipo', 'Kg ant.'],
-      ['cliente_nombre', 'isla', 'cliente_tipo', 'kg_prev'],
-    ],
-  ],
   objectives: [
     [
       'rows',
@@ -469,7 +436,7 @@ function Agenda({
   )
 }
 
-function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void }) {
+function Overview({ mode }: { mode: Mode }) {
   const [data, setData] = useState<Summary>()
   const [error, setError] = useState(false)
   const [refresh, setRefresh] = useState(0)
@@ -503,13 +470,12 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
   const subtitle =
     mode === 'agenda'
       ? 'Planificación de actividades'
-      : mode === 'objectives'
-        ? data?.month
-          ? `Canarias · Mes ${data.month} de ${data.year}${data.provisional ? ' · Provisional' : ''}`
-          : data
-            ? 'Sin ventas para la campaña seleccionada'
-            : 'Canarias · Seguimiento anual'
-        : data?.year
+      : data?.month
+        ? `Canarias · Mes ${data.month} de ${data.year}${data.provisional ? ' · Provisional' : ''}`
+        : data
+          ? 'Sin ventas para la campaña seleccionada'
+          : 'Canarias · Seguimiento anual'
+
   const retry = () => {
     setError(false)
     setData(undefined)
@@ -546,7 +512,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
               Ver agenda completa
             </button>
           </>
-        ) : mode === 'objectives' ? (
+        ) : (
           <>
             <select
               aria-label="Campaña"
@@ -577,10 +543,6 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
               ))}
             </select>
           </>
-        ) : (
-          <button className="db-primary" onClick={() => open(mode)}>
-            Ver {title?.toLowerCase()}
-          </button>
         )}
         <button aria-label="Actualizar resumen" title="Actualizar" onClick={retry}>
           <RefreshCw />
@@ -647,7 +609,9 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
 }
 
 export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
-  const [mode, setMode] = useState<Mode | 'warehouse' | 'orders' | 'settings' | 'work' | 'summary'>('summary')
+  const [mode, setMode] = useState<Mode | 'sales' | 'warehouse' | 'orders' | 'settings' | 'work' | 'summary'>(
+    'summary',
+  )
   const [visitedWork, setVisitedWork] = useState(false)
   return (
     <div className="db-shell">
@@ -678,6 +642,8 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
       )}
       {mode === 'summary' ? (
         <HomeSummary agenda={() => setMode('agenda')} open={onChangeView} />
+      ) : mode === 'sales' ? (
+        <SalesSummary open={() => onChangeView('sales')} />
       ) : mode === 'warehouse' ? (
         <WarehouseSummary open={() => onChangeView('warehouse')} />
       ) : mode === 'orders' ? (
@@ -685,7 +651,7 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
       ) : mode === 'work' ? null : mode === 'settings' ? (
         <ConfigurationPage onBack={() => setMode('summary')} />
       ) : (
-        <Overview key={mode} mode={mode} open={onChangeView} />
+        <Overview key={mode} mode={mode} />
       )}
     </div>
   )
