@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment, type FormEvent } from 'react'
+import { useState, useEffect, useRef, Fragment, type CSSProperties, type FormEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -48,6 +48,12 @@ export function WorkPage({ active }: { active: boolean }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: number }>({ key: 'name', dir: 1 })
   const [icons, setIcons] = useState(false)
   const [details, setDetails] = useState(false)
+  const [width, setWidth] = useState(30)
+  const maxWidth = details ? 40 : 55
+  const shownWidth = Math.min(width, maxWidth)
+  function resize(percent: number) {
+    setWidth(Math.max(22, Math.min(maxWidth, Math.round(percent))))
+  }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [context, setContext] = useState<{ x: number; y: number }>()
@@ -288,8 +294,43 @@ export function WorkPage({ active }: { active: boolean }) {
           </div>
         )}
         {listing?.path === path && listing ? (
-          <div className="wk-content">
+          <div className="wk-content" style={{ '--wk-folders': shownWidth + '%' } as CSSProperties}>
             <FolderTree listing={listing} navigate={(target) => navigate(target)} />
+            <div
+              className="wk-divider"
+              role="separator"
+              tabIndex={0}
+              aria-label="Ancho del panel de carpetas"
+              aria-orientation="vertical"
+              aria-valuemin={22}
+              aria-valuemax={maxWidth}
+              aria-valuenow={shownWidth}
+              aria-valuetext={shownWidth + ' %'}
+              title="Arrastra para ajustar el ancho · Doble clic para restablecer"
+              onDoubleClick={() => setWidth(30)}
+              onPointerDown={(e) => {
+                if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
+              }}
+              onPointerMove={(e) => {
+                const bar = e.currentTarget
+                if (!bar.hasPointerCapture(e.pointerId)) return
+                const box = bar.parentElement!.getBoundingClientRect()
+                resize(((e.clientX - box.left - bar.offsetWidth / 2) * 100) / box.width)
+              }}
+              onKeyDown={(e) => {
+                if (e.altKey || e.ctrlKey || e.metaKey) return
+                const keys: Record<string, number> = {
+                  ArrowLeft: shownWidth - 2,
+                  ArrowRight: shownWidth + 2,
+                  Home: 22,
+                  End: maxWidth,
+                }
+                if (Object.hasOwn(keys, e.key)) {
+                  e.preventDefault()
+                  resize(keys[e.key])
+                }
+              }}
+            />
             <div className="wk-center">
               {!icons && (
                 <div className="wk-sort">

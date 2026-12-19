@@ -77,3 +77,20 @@ it('asks again before changing an extension', async () => {
     ),
   )
 })
+
+it('ajusta las carpetas, reserva espacio para detalles y recupera el ancho inicial', async () => {
+  mount()
+  const bar = await screen.findByRole('separator', { name: 'Ancho del panel de carpetas' })
+  const width = () => bar.getAttribute('aria-valuenow')
+  expect(width()).toBe('30')
+  fireEvent.keyDown(bar, { key: 'ArrowRight' })
+  expect(width()).toBe('32')
+  fireEvent.keyDown(bar, { key: 'End' })
+  expect(width()).toBe('55')
+  fireEvent.click(screen.getByLabelText('Detalles'))
+  expect(width()).toBe('40')
+  fireEvent.click(screen.getByLabelText('Detalles'))
+  expect(width()).toBe('55')
+  fireEvent.doubleClick(bar)
+  expect(width()).toBe('30')
+})

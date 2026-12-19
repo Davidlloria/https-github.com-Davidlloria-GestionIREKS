@@ -1,4 +1,8 @@
+.app-shell:has(.db-shell:not([hidden]) .wk-host:not([hidden])) {
+  max-width: none;
+}
 .db-main.wk {
+  width: 100%;
   gap: 10px;
 }
 .wk .wk-box {
@@ -111,8 +115,7 @@
   flex-direction: row;
 }
 .wk .wk-tree {
-  flex: 0 0 clamp(150px, 18%, 260px);
-  border-right: 1px solid var(--line);
+  flex: 0 0 var(--wk-folders);
   padding-right: 8px;
 }
 .wk .wk-tree h3,
@@ -154,7 +157,11 @@
 .wk .wk-sort,
 .wk .wk-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px 95px 82px;
+  grid-template-columns: minmax(0, 1fr) clamp(140px, 19cqi, 240px) clamp(95px, 18cqi, 230px) clamp(
+      82px,
+      11cqi,
+      145px
+    );
   align-items: center;
   gap: 5px;
   padding: 0 8px;
@@ -391,9 +398,7 @@
   .wk .wk-actions .wk-create span {
     display: inline;
   }
-  .wk .wk-tree {
-    flex-basis: 126px;
-  }
+
   .wk .wk-tree button {
     font-size: 11px;
   }
@@ -493,4 +498,24 @@
 }
 .wk .wk-tree .wk-paging button {
   height: 26px;
+}
+
+.wk-divider {
+  flex: 0 0 10px;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+}
+.wk-divider::after {
+  content: '';
+  width: 4px;
+  height: 42px;
+  border-radius: 4px;
+  background: #9baec7;
+}
+.wk-divider:is(:hover, :focus-visible, :active)::after {
+  background: #245fd6;
 }
