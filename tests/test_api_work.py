@@ -1,0 +1,61 @@
+from pathlib import Path
+import os
+
+from fastapi.testclient import TestClient
+import pytest
+
+from app.api.main import create_app
+from app.api.routers.work import work_service
+from app.services.work_files_service import WorkFilesService
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    root = tmp_path / "Trabajo"
+    root.mkdir()
+    (root / "A").mkdir()
+    (root / "A" / "item.txt").write_text("test")
+    app = create_app()
+    app.dependency_overrides[work_service] = lambda: WorkFilesService(root)
+    with TestClient(app, base_url="http://127.0.0.1:8000",
+                    headers={"origin": "http://127.0.0.1:5173"}) as client:
+        yield client, root
+
+
+def test_navigation_and_origin(workspace):
+    client, root = workspace
+    assert client.get("/work", headers={"origin": "https://example.org"}).status_code == 403
+    response = client.get("/work", params={"path": "A/missing"}).json()
+    assert response["path"] == "A"
+    assert response["items"][0]["name"] == "item.txt"
+    assert response["ancestors"][0]["folders"] == ["A"]
+    assert str(root) not in str(response)
+    for path in ("../", "A/../A", "C:/", "/absolute", "A\\file", "A/CON"):
+        assert client.get("/work", params={"path": path}).status_code == 400
+
+
+def test_file_commands(workspace, monkeypatch):
+    client, root = workspace
+    def request(action, path, **kwargs):
+        return client.post("/work/action", json=dict(action=action, path=path, **kwargs)).status_code
+
+    assert request("create", "", name="B") == 200
+    assert request("create", "", name="B") == 400
+    assert request("rename", "A/item.txt", name="new.csv") == 400
+    assert request("rename", "A/item.txt", name="new.csv", confirmed=True) == 200
+    assert request("move", "A/new.csv", destination="../") == 400
+    assert request("move", "A/new.csv", destination="B") == 200
+    assert (root / "B/new.csv").read_text() == "test"
+    assert request("rename", "", name="other") == 400
+    assert request("recycle", "", confirmed=True) == 400
+    recycled = []
+    monkeypatch.setattr("app.services.work_files_service._recycle_windows", recycled.append)
+    assert request("recycle", "B") == 400
+    assert not recycled
+    assert request("recycle", "B", confirmed=True) == 200
+    assert recycled == [root / "B"]
+    if os.name == "nt":
+        opened = []
+        monkeypatch.setattr(os, "startfile", lambda path: opened.append(Path(path)))
+        assert request("open", "B/new.csv") == 200
+        assert opened == [root / "B/new.csv"]

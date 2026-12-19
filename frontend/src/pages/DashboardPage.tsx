@@ -31,6 +31,7 @@ import type { ViewKey } from '../components/SidebarNav'
 import { ConfigurationPage } from './ConfigurationPage'
 import { ActivityEditor, AgendaList, type Activity } from './AgendaDialog'
 import './DashboardPage.css'
+import { WorkPage } from './WorkPage'
 
 const sections = [
   ['agenda', 'Agenda', CalendarDays],
@@ -630,12 +631,13 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
 }
 
 export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
-  const [mode, setMode] = useState<Mode | 'settings'>('agenda')
+  const [mode, setMode] = useState<Mode | 'settings' | 'work'>('agenda')
+  const [visitedWork, setVisitedWork] = useState(false)
   return (
     <div className="db-shell">
       <aside aria-label="Paneles de Inicio">
         {sections.map(([key, label, Icon]) => {
-          const pending = key === 'work' || key === 'queries'
+          const pending = key === 'queries'
           return (
             <button
               key={key}
@@ -643,6 +645,7 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
               disabled={pending}
               title={pending ? 'Disponible en PySide6' : label}
               onClick={() => {
+                if (key === 'work') setVisitedWork(true)
                 if (!pending) setMode(key)
               }}
             >
@@ -652,7 +655,12 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
           )
         })}
       </aside>
-      {mode === 'settings' ? (
+      {visitedWork && (
+        <div className="wk-host" hidden={mode !== 'work'}>
+          <WorkPage active={mode === 'work'} />
+        </div>
+      )}
+      {mode === 'work' ? null : mode === 'settings' ? (
         <ConfigurationPage onBack={() => setMode('agenda')} />
       ) : (
         <Overview key={mode} mode={mode} open={onChangeView} />

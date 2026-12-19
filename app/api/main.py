@@ -17,6 +17,7 @@ from app.api.routers import (
     settings,
     technicians,
     warehouse,
+    work,
 )
 
 
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     api.include_router(settings.router)
     api.include_router(technicians.router)
     api.include_router(warehouse.router)
+    api.include_router(work.router)
 
     @api.get("/health", tags=["health"])
     def health() -> dict[str, str]:
