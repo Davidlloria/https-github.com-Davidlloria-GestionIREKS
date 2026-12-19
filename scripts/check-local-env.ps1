@@ -78,7 +78,7 @@ Write-Host "[env] npm:    $npmVersionRaw"
 $requiredPaths = @(
     (Join-Path $projectRoot "requirements.txt"),
     (Join-Path $projectRoot ".env.example"),
-    (Join-Path $projectRoot "docs\local-environment.md"),
+    (Join-Path $projectRoot "docs\setup\local-environment.md"),
     (Join-Path $projectRoot "scripts\start-dev.ps1"),
     (Join-Path $projectRoot "scripts\validate-gates.ps1"),
     (Join-Path $frontendDir "package-lock.json"),
@@ -110,9 +110,9 @@ $tesseractCmd = ""
 $tesseractCheck = @'
 import json
 import os
-from app.services.order_document_parser import OrderDocumentParser
+from app.services.order_document_ocr_runtime_service import OrderDocumentOcrRuntimeService
 
-ok = bool(OrderDocumentParser._try_configure_tesseract())
+ok = OrderDocumentOcrRuntimeService().configure_tesseract()
 payload = {'ok': ok, 'cmd': os.environ.get('TESSERACT_CMD', '')}
 print(json.dumps(payload))
 '@

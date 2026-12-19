@@ -582,8 +582,9 @@ def test_order_albaran_pdf_import_endpoint(api_client: TestClient, tmp_path: Pat
     assert items[0].albaran_numero == "2026090075"
     assert items[0].articulo_id == "article-albaran"
     assert items[0].articulo_cantidad == 24.0
-    assert len(movements) == 1
-    assert movements[0].albaran_item_id == items[0].item_id
+    assert items[0].recepcion_fisica_pendiente is True
+    assert items[0].fecha_recepcion_fisica is None
+    assert movements == []
     assert pedido is not None
     assert pedido.pedido_albaran_numero == "2026090075"
 
@@ -799,7 +800,7 @@ def test_order_factura_pdf_import_missing_order_returns_not_found(api_client: Te
         json={"source_path": str(source)},
     )
     assert imported.status_code == 404
-    assert "no existe" in imported.json()["detail"].lower()
+    assert imported.json()["detail"] == "Pedido no encontrado."
 
 
 def test_order_crud_and_line_write_endpoints(api_client: TestClient) -> None:
