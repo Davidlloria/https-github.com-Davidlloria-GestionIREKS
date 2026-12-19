@@ -481,12 +481,15 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
   }, [mode, refresh, year, month])
   const today = new Date()
   const title = sections.find(([key]) => key === mode)?.[1]
-  const current = data?.generated_at
   const subtitle =
     mode === 'agenda'
       ? today.toLocaleDateString('es-ES', { dateStyle: 'full' })
       : mode === 'objectives'
-        ? 'Canarias · Seguimiento anual con ventas de IREKS'
+        ? data?.month
+          ? `Canarias · Mes ${data.month} de ${data.year}${data.provisional ? ' · Provisional' : ''}`
+          : data
+            ? 'Sin ventas para la campaña seleccionada'
+            : 'Canarias · Seguimiento anual'
         : mode === 'warehouse' && data
           ? new Date(Number(data.year), Number(data.month) - 1).toLocaleDateString('es-ES', {
               month: 'long',
@@ -620,19 +623,6 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
               <TablePanel key={item[0]} panel={item} data={data} />
             ))}
           </div>
-          <footer>
-            {mode === 'objectives'
-              ? data.month
-                ? 'Mes ' + data.month + ' · ' + data.year + (data.provisional ? ' · Provisional' : '')
-                : 'Sin ventas para la campaña seleccionada'
-              : current &&
-                'Última actualización · ' +
-                  new Date(mode === 'agenda' ? current + 'Z' : current).toLocaleString('es-ES', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })}
-            {data.reactivation_metric_label && ' · ' + data.reactivation_metric_label}
-          </footer>
         </>
       )}
     </section>
@@ -661,7 +651,6 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
             </button>
           )
         })}
-        <small>● IA local sin conexión en React</small>
       </aside>
       {mode === 'settings' ? (
         <ConfigurationPage onBack={() => setMode('agenda')} />

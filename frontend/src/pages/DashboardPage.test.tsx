@@ -16,6 +16,8 @@ it('shows calendar activities, supports day and month selection and opens the fu
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const year = date.getFullYear()
   vi.mocked(apiGet).mockResolvedValue({
+    generated_at: '2026-12-19T11:11:00',
+    reactivation_metric_label: 'Variación kg · 2026-11 vs 2026-12',
     pending_today: 0,
     overdue: 0,
     completed_today: 0,
@@ -34,6 +36,7 @@ it('shows calendar activities, supports day and month selection and opens the fu
   })
   render(<DashboardPage onChangeView={vi.fn()} />)
   expect(await screen.findByText('Agenda de hoy')).toBeInTheDocument()
+  expect(screen.queryByText(/Última actualización|Variación kg ·/)).not.toBeInTheDocument()
   expect(screen.getByText('Nueva actividad')).toBeEnabled()
   expect(screen.queryByText('Cliente de prueba')).toBeNull()
   fireEvent.click(screen.getByLabelText('0' + day + '/' + month + '/' + year))

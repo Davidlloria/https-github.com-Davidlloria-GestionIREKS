@@ -79,13 +79,6 @@
 .db-shell aside button:nth-of-type(7) {
   margin-top: auto;
 }
-.db-shell aside small {
-  padding: 9px;
-  color: #57667c;
-  border-radius: 10px;
-  background: #edf2f8;
-  font-size: 11px;
-}
 .db-shell aside button[aria-pressed='true'],
 .db-shell .db-title .db-primary {
   color: white;
@@ -114,8 +107,7 @@
 .db-title h1 {
   font-size: clamp(22px, 3.4vh, 32px);
 }
-.db-title span,
-.db-main footer {
+.db-title span {
   color: #54647c;
   font-size: 12px;
 }
@@ -372,9 +364,6 @@
   font-size: 11px;
   border-radius: 6px;
 }
-.db-main footer {
-  font-size: 11px;
-}
 .db-shell .configuration-page {
   padding: var(--space);
   display: flex;
@@ -452,9 +441,6 @@
   }
   .db-card h3 {
     font-size: 13px;
-  }
-  .db-main footer {
-    font-size: 10px;
   }
   .db-days {
     gap: 1px;
