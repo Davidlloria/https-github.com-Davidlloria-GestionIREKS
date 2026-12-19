@@ -240,3 +240,29 @@ it('counts orders per article, uses all kg and filters receipts independently of
   await screen.findByText('Pedidos recientes')
   expect(agendaGet).toHaveBeenCalledWith('/dashboard/orders', { period: '30d' })
 })
+
+it('separates expired, undated and soon-to-expire lots including today and the warning boundary', async () => {
+  const lots = ['2026-01-01', '2026-01-02', '2026-02-01', '2026-02-02', null].map((caducidad, i) => ({
+    caducidad,
+    stock_kg: 10,
+    articulo_id: 'a',
+    nombre: 'Mella',
+    lote: 'L' + i,
+    almacen_nombre: 'Central',
+  }))
+  agendaGet.mockResolvedValue({ today: '2026-01-02', lots })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(within(screen.getByRole('complementary')).getByText('Almacén'))
+  await screen.findByText('Lotes por caducidad')
+  expect(screen.getByLabelText('Antelación')).toHaveValue('30')
+  expect(screen.getByRole('button', { name: /Stock físico/ })).toHaveTextContent('50,00 kg')
+  expect(screen.getByRole('button', { name: /Caducados/ })).toHaveTextContent('10,00 kg')
+  const soon = screen.getByRole('button', { name: /Próximos a caducar/ })
+  expect(soon).toHaveTextContent('20,00 kg')
+  fireEvent.click(soon)
+  expect(screen.queryByText('Sin fecha')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Antelación'), { target: { value: '60' } })
+  expect(soon).toHaveTextContent('30,00 kg')
+  fireEvent.click(screen.getByText('L3'))
+  expect(screen.getByText('Caducidad').parentElement).toHaveTextContent('02/02/2026')
+})

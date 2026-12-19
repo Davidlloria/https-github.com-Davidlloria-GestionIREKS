@@ -12,7 +12,7 @@ from app.services.home_summary_service import HomeSummary, home_summary
 from app.services.objectives_service import ObjectivesService
 from app.services.order_dashboard_service import OrderDashboardService, OrderDashboardSnapshot
 from app.services.sales_dashboard_service import SalesDashboardService, SalesDashboardSnapshot
-from app.services.warehouse_dashboard_service import WarehouseDashboardService, WarehouseDashboardSnapshot
+from app.services.warehouse_dashboard_service import WarehouseDashboardService, WarehouseDashboardSnapshot, WarehouseLots
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -70,7 +70,9 @@ def orders(period: Period | None = None) -> OrderDashboardSnapshot | CentralOrde
 
 
 @router.get("/warehouse")
-def warehouse() -> WarehouseDashboardSnapshot:
+def warehouse(lots: bool = False) -> WarehouseDashboardSnapshot | WarehouseLots:
+    if lots:
+        return WarehouseDashboardService().load_lots()
     return WarehouseDashboardService().load_snapshot()
 
 

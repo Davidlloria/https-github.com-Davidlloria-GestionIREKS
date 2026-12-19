@@ -1,3 +1,4 @@
+import { WarehouseSummary } from './WarehouseSummary'
 import { OrdersSummary } from './OrdersSummary'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -15,10 +16,6 @@ import {
   RefreshCw,
   Plus,
   CircleCheck,
-  Package,
-  TriangleAlert,
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Scale,
   TrendingUp,
   Briefcase,
@@ -45,7 +42,10 @@ const sections = [
   ['settings', 'Configuración', Settings],
   ['queries', 'Consultas', Brain],
 ] as const
-type Mode = Exclude<(typeof sections)[number][0], 'summary' | 'work' | 'queries' | 'settings' | 'orders'>
+type Mode = Exclude<
+  (typeof sections)[number][0],
+  'summary' | 'work' | 'queries' | 'settings' | 'orders' | 'warehouse'
+>
 type Cell = string | number | null
 type Row = Record<string, Cell>
 type Summary = {
@@ -61,12 +61,6 @@ type Metric = [string, string, LucideIcon, string]
 type Panel = [string, string, string[], string[]]
 const metrics: Record<Mode, Metric[]> = {
   agenda: [],
-  warehouse: [
-    ['total_stock_kg', 'Stock total (kg)', Package, 'blue'],
-    ['risk_items', 'Riesgos', TriangleAlert, 'red'],
-    ['entries_month_kg', 'Entradas mes (kg)', ArrowDownToLine, 'green'],
-    ['outputs_month_kg', 'Salidas mes (kg)', ArrowUpFromLine, 'orange'],
-  ],
   sales: [
     ['total_kg', 'Kg vendidos', Scale, 'blue'],
     ['delta_kg', 'Variación kg', TrendingUp, 'blue'],
@@ -82,32 +76,6 @@ const metrics: Record<Mode, Metric[]> = {
 }
 const panels: Record<Mode, Panel[]> = {
   agenda: [],
-  warehouse: [
-    [
-      'risk_rows',
-      'Riesgos de stock y caducidad',
-      ['Almacén', 'Ref.', 'Producto', 'Lote', 'Caduca', 'Kg', 'Estado'],
-      ['almacen_nombre', 'referencia', 'nombre', 'lote', 'caducidad', 'stock_kg', 'state'],
-    ],
-    [
-      'warehouse_rows',
-      'Stock por almacén',
-      ['Almacén', 'Artículos', 'Stock kg'],
-      ['almacen_nombre', 'article_count', 'stock_kg'],
-    ],
-    [
-      'entry_rows',
-      'Entradas del mes',
-      ['Fecha', 'Almacén', 'Ref.', 'Producto', 'Kg'],
-      ['fecha', 'almacen_nombre', 'referencia', 'nombre', 'kg'],
-    ],
-    [
-      'output_rows',
-      'Salidas del mes',
-      ['Fecha', 'Almacén', 'Ref.', 'Producto', 'Kg'],
-      ['fecha', 'almacen_nombre', 'referencia', 'nombre', 'kg'],
-    ],
-  ],
   sales: [
     [
       'customer_drop_rows',
@@ -541,12 +509,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
           : data
             ? 'Sin ventas para la campaña seleccionada'
             : 'Canarias · Seguimiento anual'
-        : mode === 'warehouse' && data
-          ? new Date(Number(data.year), Number(data.month) - 1).toLocaleDateString('es-ES', {
-              month: 'long',
-              year: 'numeric',
-            })
-          : data?.year
+        : data?.year
   const retry = () => {
     setError(false)
     setData(undefined)
@@ -684,7 +647,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
 }
 
 export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
-  const [mode, setMode] = useState<Mode | 'orders' | 'settings' | 'work' | 'summary'>('summary')
+  const [mode, setMode] = useState<Mode | 'warehouse' | 'orders' | 'settings' | 'work' | 'summary'>('summary')
   const [visitedWork, setVisitedWork] = useState(false)
   return (
     <div className="db-shell">
@@ -715,6 +678,8 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
       )}
       {mode === 'summary' ? (
         <HomeSummary agenda={() => setMode('agenda')} open={onChangeView} />
+      ) : mode === 'warehouse' ? (
+        <WarehouseSummary open={() => onChangeView('warehouse')} />
       ) : mode === 'orders' ? (
         <OrdersSummary open={() => onChangeView('orders')} />
       ) : mode === 'work' ? null : mode === 'settings' ? (

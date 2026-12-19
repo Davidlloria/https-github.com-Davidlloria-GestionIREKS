@@ -66,12 +66,17 @@ class WarehouseDashboardSnapshot:
     generated_at: datetime
 
 
+@dataclass
+class WarehouseLots:
+    today: date
+    lots: list[DashboardWarehouseRiskRow]
+
+
 class WarehouseDashboardService:
     def __init__(self, *, warehouse_settings_service: WarehouseSettingsService | None = None) -> None:
         self.warehouse_settings_service = warehouse_settings_service or WarehouseSettingsService()
 
-    def load_snapshot(self, *, today: date | None = None) -> WarehouseDashboardSnapshot:
-        target_date = today or date.today()
+    def _stock_data(self, target_date: date):
         with Session(engine) as session:
             moves = list(
                 session.exec(
@@ -117,14 +122,8 @@ class WarehouseDashboardService:
         low_stock_threshold_units = max(0.0, float(self.warehouse_settings_service.load().get("low_stock_threshold_units") or 0.0))
 
         stock_rows = self._compute_current_stock_rows(moves)
-        total_stock_kg = sum(
-            float(row.get("cantidad", 0.0) or 0.0)
-            * float(weights.get(str(row.get("articulo_id", "") or "").strip(), 0.0) or 0.0)
-            for row in stock_rows
-        )
-
         today_limit = target_date + timedelta(days=30)
-        risk_rows: list[DashboardWarehouseRiskRow] = []
+        lots: list[DashboardWarehouseRiskRow] = []
         for row in stock_rows:
             articulo_id = str(row.get("articulo_id", "") or "").strip()
             almacen_id = str(row.get("almacen_id", "") or "").strip()
@@ -137,9 +136,7 @@ class WarehouseDashboardService:
                 soon_limit=today_limit,
                 low_stock_threshold_units=low_stock_threshold_units,
             )
-            if state == "OK":
-                continue
-            risk_rows.append(
+            lots.append(
                 DashboardWarehouseRiskRow(
                     almacen_id=almacen_id,
                     almacen_nombre=warehouse_names.get(almacen_id, almacen_id or "Sin almacén"),
@@ -153,6 +150,25 @@ class WarehouseDashboardService:
                     state=state,
                 )
             )
+        return moves, weights, refs, names, warehouse_names, low_stock_threshold_units, stock_rows, lots
+
+    def load_lots(self) -> WarehouseLots:
+        today = date.today()
+        *_, lots = self._stock_data(today)
+        lots.sort(key=lambda row: (row.caducidad or date.max, row.nombre.casefold(), row.lote))
+        return WarehouseLots(today=today, lots=lots)
+
+    def load_snapshot(self, *, today: date | None = None) -> WarehouseDashboardSnapshot:
+        target_date = today or date.today()
+        (moves, weights, refs, names, warehouse_names, low_stock_threshold_units,
+         stock_rows, lots) = self._stock_data(target_date)
+        total_stock_kg = sum(
+            float(row.get("cantidad", 0.0) or 0.0)
+            * float(weights.get(str(row.get("articulo_id", "") or "").strip(), 0.0) or 0.0)
+            for row in stock_rows
+        )
+
+        risk_rows = [row for row in lots if row.state != "OK"]
         risk_count = len(risk_rows)
         risk_rows.sort(key=self._risk_sort_key)
         risk_rows = risk_rows[:8]

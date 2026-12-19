@@ -190,18 +190,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }
-.db-warehouse {
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-}
-.db-warehouse article {
-  grid-column: span 5;
-}
-.db-warehouse article:first-child {
-  grid-column: span 6;
-}
-.db-warehouse article:nth-child(2) {
-  grid-column: span 4;
-}
 .db-objectives {
   display: flex;
 }

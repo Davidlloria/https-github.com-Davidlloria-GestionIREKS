@@ -65,3 +65,31 @@ def test_home_summary():
     assert result.purchase_month == "2026-03"
     assert result.islands[0].total == result.islands[0].new == 1
     assert [(p.source, p.kg) for p in result.sales] == [("IGSA", 7), ("IREKS", 0)]
+
+
+def test_dashboard_lots_include_all_positive_balances(monkeypatch):
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import SQLModel, Session, create_engine
+    from app.models import AlmacenMovimiento, IngredienteIreks
+    from app.services import warehouse_dashboard_service as service
+
+    db = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    SQLModel.metadata.create_all(db)
+    monkeypatch.setattr(service, "engine", db)
+    monkeypatch.setattr(service.WarehouseSettingsService, "load", lambda self: {})
+    with Session(db) as session:
+        session.add(IngredienteIreks(articulo_id="a", articulo_envase_peso_total=5))
+        for i in range(11):
+            session.add(AlmacenMovimiento(articulo_id="a", articulo_lote=str(i), cantidad=4,
+                                          articulo_caducidad=date(2020, 1, i+1) if i < 10 else None))
+        for i, qty in [(0,-4), (1,-2)]:
+            session.add(AlmacenMovimiento(articulo_id="a", articulo_lote=str(i), cantidad=qty,
+                                          articulo_caducidad=date(2020, 1, i+1)))
+        session.commit()
+    client = TestClient(create_app())
+    lots = client.get("/dashboard/warehouse?lots=true").json()["lots"]
+    assert len(lots) == 10 and lots[-1]["caducidad"] is None
+    assert lots[0]["stock_kg"] == 10
+    original = client.get("/dashboard/warehouse").json()
+    assert len(original["risk_rows"]) == 8
+    assert original["total_stock_kg"] == sum(row["stock_kg"] for row in lots)
