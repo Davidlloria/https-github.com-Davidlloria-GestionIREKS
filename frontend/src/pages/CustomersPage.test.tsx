@@ -94,7 +94,36 @@ vi.mock('../api/contacts', () => ({
   })),
 }))
 
+vi.mock('../api/http', () => ({
+  apiGet: vi.fn(async (path: string) => {
+    if (path.endsWith('/years')) return { items: [{ year: 2026 }] }
+    if (path === '/recipes') return { items: [{ nombre: 'Pan integral', codigo_receta: 'R01', version: '1' }], total: 1 }
+    return { items: [{ codigo: 'P01', nombre: 'Malta', kg_curr: 15, unidades_curr: 1, euros_curr: 40, euros_prev: 10 }] }
+  }),
+}))
+
 describe('CustomersPage CRUD', () => {
+  it('shows purchases, recipes and classification without saving when browsing', async () => {
+    const writes = mocks.updateCustomerMock.mock.calls.length
+    const { unmount } = render(<CustomersPage />)
+    try {
+      expect(await screen.findByText('Malta', {}, { timeout: 3000 })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Comparar' }))
+      expect(screen.getByText('Diferencia')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: 'Recetas' }))
+      expect(await screen.findByText('Pan integral')).toBeInTheDocument()
+      expect(screen.getByLabelText('Abrev. pedido')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /OTROS/ })).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Clasificación del listado'), { target: { value: 'HOTEL' } })
+      expect(screen.getByText('0 visibles')).toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText('Limpiar busqueda'))
+      expect(await screen.findByDisplayValue('Cliente Uno')).toBeInTheDocument()
+      expect(mocks.updateCustomerMock.mock.calls).toHaveLength(writes)
+    } finally {
+      unmount()
+    }
+  })
+
   it('separates distributors across pages and keeps counter-sale customers accessible without writing data', async () => {
     const savedStore = customerStore
     const distributor = { ...baseCustomer, cliente_id: 'IGSA', cliente_codigo: 690, cliente_nombre_comercial: 'IGSA', cliente_tipo: '  DISTRIBUIDOR  ' }
@@ -112,9 +141,13 @@ describe('CustomersPage CRUD', () => {
     const writesBefore = [vi.mocked(createCustomer).mock.calls.length, mocks.updateCustomerMock.mock.calls.length, vi.mocked(deleteCustomer).mock.calls.length]
     const { unmount } = render(<CustomersPage />)
     try {
+      expect(await screen.findByText('27 visibles')).toBeInTheDocument()
+      expect(screen.getByText(counterNames[0])).toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText('Página siguiente'))
       expect(await screen.findByText('Contado IGSA LPA')).toBeInTheDocument()
+      expect(screen.getByText('26–27 de 27')).toBeInTheDocument()
       expect(listCustomers).toHaveBeenCalledWith('', 25, 25)
-      counterNames.forEach((name) => expect(screen.getByText(name)).toBeInTheDocument())
+      counterNames.slice(1).forEach((name) => expect(screen.getByText(name)).toBeInTheDocument())
       expect(screen.queryByText('IGSA', { exact: true })).not.toBeInTheDocument()
       expect(screen.getByText('27 visibles')).toBeInTheDocument()
       fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'distributors' } })
@@ -125,7 +158,7 @@ describe('CustomersPage CRUD', () => {
       counterNames.forEach((name) => expect(screen.queryByText(name)).not.toBeInTheDocument())
       expect(screen.getByText('1 visibles')).toBeInTheDocument()
       fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'customers' } })
-      expect(await screen.findByText('Contado IGSA TNF')).toBeInTheDocument()
+      expect(await screen.findByText(counterNames[0])).toBeInTheDocument()
       expect(await screen.findByDisplayValue('Cliente normal 0')).toBeInTheDocument()
       vi.mocked(generateCustomerListing).mockResolvedValueOnce({
         status: 'ready', message: '', title: 'Distribuidores', headers: ['Cod.', 'Nombre comercial'],
@@ -162,17 +195,19 @@ describe('CustomersPage CRUD', () => {
     fireEvent.change(modal.getByLabelText('Nombre comercial'), { target: { value: 'Cliente Dos' } })
     fireEvent.change(modal.getByLabelText('Nombre fiscal'), { target: { value: 'Cliente Dos SL' } })
     fireEvent.change(modal.getByLabelText('C.I.F.'), { target: { value: 'B999' } })
-    fireEvent.change(modal.getByLabelText('Telefono'), { target: { value: '928000002' } })
+    fireEvent.change(modal.getByLabelText('Teléfono'), { target: { value: '928000002' } })
 
     fireEvent.submit(modal.getByLabelText('Nombre comercial').closest('form') as HTMLFormElement)
 
     expect(await screen.findByText('Cliente Dos')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Nuevo cliente' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Cliente Uno'))
     expect(await screen.findByDisplayValue('Cliente Uno')).toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    await waitFor(() => expect(screen.getByLabelText('Nombre comercial')).toHaveFocus())
     fireEvent.change(screen.getByLabelText('Nombre comercial'), { target: { value: 'Cliente Uno Editado' } })
 
     await waitFor(() => {

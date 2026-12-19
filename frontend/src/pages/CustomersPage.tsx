@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, FileDown, FileSpreadsheet, FileText, List, Plus, Printer, Save, Trash2, X } from 'lucide-react'
+import { Briefcase, Users, Pencil, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import {
   createCustomer,
   deleteCustomer,
@@ -12,19 +12,18 @@ import {
   updateCustomer,
   type CustomerSavePayload,
 } from '../api/customers'
-import { listContacts } from '../api/contacts'
+import { CustomerRelations } from './CustomerRelations'
+import './CustomersPage.css'
 import { AppButton } from '../components/AppButton'
 import { AppDataTable } from '../components/AppDataTable'
 import { AppCard } from '../components/AppCard'
 import { AppChip } from '../components/AppChip'
 import { AppStateBox } from '../components/AppStateBox'
-import { AppSectionHeader } from '../components/AppSectionHeader'
 import { BinaryToggleSelect } from '../components/BinaryToggleSelect'
 import { QueryState } from '../components/QueryState'
 import { useAsyncResource } from '../features/useAsyncResource'
 import type {
   AddressOption,
-  ContactListItem,
   CustomerAddressCatalogsPayload,
   CustomerDetail,
   CustomerListItem,
@@ -35,7 +34,7 @@ import type { CustomerListingCell } from '../types/customers'
 
 const PAGE_SIZE = 25
 
-type CustomerTab = 'contacts' | 'sales' | 'recipes' | 'agenda'
+type CustomerTab = 'contacts' | 'sales' | 'recipes' | 'agenda' | 'forecast'
 type CustomerSortKey = 'code' | 'name' | 'island'
 type CustomerEditorMode = 'create' | null
 type CustomerDeleteTarget = {
@@ -81,7 +80,7 @@ const EMPTY_LIST: PaginatedList<CustomerListItem> = {
   offset: 0,
 }
 
-const CUSTOMER_ACTIVITIES = ['PANADERIA', 'PASTELERIA', 'HELADERIA', 'CAFETERIA', 'RESTAURANTE', 'HOTEL']
+const CUSTOMER_ACTIVITIES = ['PANADERIA', 'PASTELERIA', 'HELADERIA', 'CAFETERIA', 'RESTAURANTE', 'HOTEL', 'OTROS']
 const CUSTOMER_ACTIVITY_TONES: Record<string, string> = {
   PANADERIA: 'tone-panaderia',
   PASTELERIA: 'tone-pasteleria',
@@ -97,13 +96,15 @@ const CUSTOMER_ACTIVITY_ICONS: Record<string, string> = {
   CAFETERIA: '☕',
   RESTAURANTE: '🍽',
   HOTEL: '🏨',
+  OTROS: '•',
 }
 
 const TABS: Array<{ key: CustomerTab; label: string }> = [
+  { key: 'sales', label: 'Compras' },
   { key: 'contacts', label: 'Contactos' },
-  { key: 'sales', label: 'Ventas' },
   { key: 'recipes', label: 'Recetas' },
   { key: 'agenda', label: 'Agenda' },
+  { key: 'forecast', label: 'Previsiones/Pedidos' },
 ]
 
 type ListingIconTone = 'green' | 'amber' | 'blue' | 'violet' | 'chatgpt' | 'close' | 'preview' | 'check' | 'info'
@@ -140,21 +141,6 @@ function customerLabel(customer: { cliente_id: string; cliente_nombre_comercial:
 
 function customerActivityText(customer: { cliente_actividad?: string; cliente_grupo?: string }) {
   return customer.cliente_actividad || customer.cliente_grupo || ''
-}
-
-function contactLabel(contact: Pick<ContactListItem, 'nombre' | 'apellidos' | 'contacto_id'>) {
-  return `${contact.nombre || ''} ${contact.apellidos || ''}`.trim() || contact.contacto_id
-}
-
-function valueOrDash(value: string | number | boolean | null | undefined) {
-  if (value === null || value === undefined) {
-    return '-'
-  }
-  if (typeof value === 'boolean') {
-    return value ? 'Si' : 'No'
-  }
-  const text = String(value).trim()
-  return text || '-'
 }
 
 function normalizeComparableText(value: string) {
@@ -567,7 +553,29 @@ export function CustomersPage() {
   const [listKind, setListKind] = useState<'customers' | 'distributors'>('customers')
   const [islandFilter, setIslandFilter] = useState('')
   const [selectedCandidateId, setSelectedCandidateId] = useState('')
-  const [activeTab, setActiveTab] = useState<CustomerTab>('contacts')
+  const [activeTab, setActiveTab] = useState<CustomerTab>('sales')
+  const [sector, setSector] = useState('')
+  const [panel, setPanel] = useState('catalog')
+  const [help, setHelp] = useState(false)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const historyRef = useRef<HTMLDivElement>(null)
+  const [capacity, setCapacity] = useState(PAGE_SIZE)
+  const [historySize, setHistorySize] = useState(3)
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const height = entry.contentRect.height
+        if (!height) continue
+        if (entry.target === rowsRef.current) setCapacity(Math.max(1, Math.floor(height / 34)))
+        else setHistorySize(Math.max(1, Math.floor((height - 108) / 30)))
+      }
+    })
+    if (rowsRef.current) observer.observe(rowsRef.current)
+    if (historyRef.current) observer.observe(historyRef.current)
+    return () => observer.disconnect()
+  }, [])
   const [sortKey, setSortKey] = useState<CustomerSortKey>('code')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
   const [editorMode, setEditorMode] = useState<CustomerEditorMode>(null)
@@ -613,6 +621,7 @@ export function CustomersPage() {
 
   const visibleCustomerRows = useMemo(() => {
     const scopedRows = customerRowsForDisplay.filter((customer) => {
+      if (sector && !customerActivitySelection(customerActivityText(customer)).includes(sector)) return false
       const isDistributor = normalizeComparableText(customer.cliente_tipo || '') === 'DISTRIBUIDOR'
       return listKind === 'distributors' ? isDistributor : !isDistributor
     })
@@ -623,7 +632,7 @@ export function CustomersPage() {
       return scopedRows
     }
     return scopedRows.filter((customer) => normalizeLookupKey(customer.cliente_direccion_isla_id) === islandFilter)
-  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, listKind])
+  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, listKind, sector])
 
   const sortedCustomerRows = useMemo(() => {
     const rows = [...visibleCustomerRows]
@@ -668,17 +677,8 @@ export function CustomersPage() {
     [selectedCustomerId, refreshTick],
   )
 
-  const contactsQuery = useAsyncResource<PaginatedList<ContactListItem>>(
-    () =>
-      selectedCustomerId
-        ? listContacts('', selectedCustomerId, PAGE_SIZE, 0)
-        : Promise.resolve({ items: [], total: 0, limit: PAGE_SIZE, offset: 0 }),
-    { items: [], total: 0, limit: PAGE_SIZE, offset: 0 },
-    [selectedCustomerId, refreshTick],
-  )
-
   const sortAriaValue = sortDirection === 'asc' ? 'ascending' : 'descending'
-  const selectedDetail = detailQuery.data
+  const selectedDetail = detailQuery.data?.cliente_id === selectedCustomerId ? detailQuery.data : null
   const isCreating = editorMode === 'create'
   const selectedAddressProvinceId = draft.cliente_direccion_provincia_id
   const selectedAddressIslandId = draft.cliente_direccion_isla_id
@@ -771,6 +771,8 @@ export function CustomersPage() {
   }
 
   const openCreateForm = () => {
+    setPanel('detail')
+    setDraftSource(null)
     setEditorMode('create')
     setFormError('')
     const nextDraft = emptyCustomerDraft()
@@ -948,6 +950,7 @@ export function CustomersPage() {
         return
       }
 
+      setSector('')
       setListingAppliedRows(matchedCustomers)
       setSearch('')
       setIslandFilter('')
@@ -1003,6 +1006,12 @@ export function CustomersPage() {
       const nextDraft = draftFromDetail(saved)
       setDraft(nextDraft)
       setSyncedDraft(nextDraft)
+      setSector('')
+      setSearch('')
+      setIslandFilter('')
+      setListingAppliedRows(null)
+      setListKind(saved.cliente_tipo.trim().toUpperCase() === 'DISTRIBUIDOR' ? 'distributors' : 'customers')
+      setPanel('detail')
       setSelectedCandidateId(saved.cliente_id)
       setRefreshTick((current) => current + 1)
     } catch (error) {
@@ -1012,32 +1021,275 @@ export function CustomersPage() {
     }
   }
 
+  const fields = (
+    <div className="crm-form">
+      <div className="crm-field-row crm-field-row-top">
+        <label className="crm-field-code">
+          <span>Cod.</span>
+          <input className="input crm-field" readOnly value={draft.cliente_codigo || 'Auto'} />
+        </label>
+        <label className="crm-field-commercial">
+          <span>Nombre comercial</span>
+          <input
+            className="input crm-field"
+            value={draft.cliente_nombre_comercial}
+            onChange={(event) => setDraftField('cliente_nombre_comercial', event.target.value)}
+            placeholder="Nombre comercial"
+            autoComplete="organization"
+          />
+        </label>
+        <label className="crm-field-tax">
+          <span>C.I.F.</span>
+          <input
+            className="input crm-field"
+            value={draft.cliente_cif}
+            onChange={(event) => setDraftField('cliente_cif', event.target.value)}
+            placeholder="CIF"
+            autoComplete="off"
+          />
+        </label>
+      </div>
+
+      <div className="crm-field-row crm-field-row-mid">
+        <label className="crm-field-phone">
+          <span>Teléfono</span>
+          <input
+            className="input crm-field"
+            value={draft.cliente_telefono}
+            onChange={(event) => setDraftField('cliente_telefono', event.target.value)}
+            placeholder="Telefono"
+            autoComplete="tel"
+          />
+        </label>
+        <label className="crm-field-fiscal">
+          <span>Nombre fiscal</span>
+          <input
+            className="input crm-field"
+            value={draft.cliente_nombre_fiscal}
+            onChange={(event) => setDraftField('cliente_nombre_fiscal', event.target.value)}
+            placeholder="Nombre fiscal"
+            autoComplete="organization"
+          />
+        </label>
+      </div>
+
+      <div className="crm-field-divider" aria-hidden="true" />
+
+      <div className="crm-field-row crm-field-row-location">
+        <label>
+          <span>Provincia</span>
+          <select
+            className="select crm-field"
+            value={selectedAddressProvinceId}
+            onChange={(event) => {
+              const provinceId = event.target.value
+              setDraft((current) => ({
+                ...current,
+                cliente_direccion_provincia_id: provinceId,
+                cliente_direccion_isla_id: '',
+                cliente_direccion_municipio_id: '',
+                cliente_direccion_localidad_id: '',
+              }))
+            }}
+          >
+            <option value="">Selecciona provincia</option>
+            {customerCatalogs.provincias.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Isla</span>
+          <select
+            className="select crm-field"
+            value={selectedAddressIslandId}
+            onChange={(event) => {
+              const islandId = event.target.value
+              setDraft((current) => ({
+                ...current,
+                cliente_direccion_isla_id: islandId,
+                cliente_direccion_municipio_id: '',
+                cliente_direccion_localidad_id: '',
+              }))
+            }}
+          >
+            <option value="">Selecciona isla</option>
+            {filteredIslands.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Municipio</span>
+          <select
+            className="select crm-field"
+            value={selectedAddressMunicipalityId}
+            onChange={(event) => {
+              const municipalityId = event.target.value
+              setDraft((current) => ({
+                ...current,
+                cliente_direccion_municipio_id: municipalityId,
+                cliente_direccion_localidad_id: '',
+              }))
+            }}
+          >
+            <option value="">Selecciona municipio</option>
+            {filteredMunicipalities.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="crm-field-row crm-field-row-location crm-field-row-location-compact">
+        <label className="crm-field-locality">
+          <span>Localidad</span>
+          <select
+            className="select crm-field"
+            value={selectedAddressLocalityId}
+            onChange={(event) => setDraftField('cliente_direccion_localidad_id', event.target.value)}
+          >
+            <option value="">Selecciona localidad</option>
+            {filteredLocalities.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <PostalCodeField value={draft.cliente_direccion_cp} onChange={(nextValue) => setDraftField('cliente_direccion_cp', nextValue)} options={filteredPostalCodes} />
+      </div>
+
+      <div className="crm-field-row crm-field-row-street">
+        <label>
+          <span>Calle</span>
+          <input
+            className="input crm-field"
+            value={draft.cliente_direccion}
+            onChange={(event) => setDraftField('cliente_direccion', event.target.value)}
+            placeholder="Calle"
+            autoComplete="street-address"
+          />
+        </label>
+      </div>
+
+    </div>
+  )
+
+  const classification = (
+    <div className="crm-attributes">
+      <div className="crm-type-grid">
+        {CUSTOMER_ACTIVITIES.map((activity) => {
+          const isActive = customerActivitySelection(draft.cliente_actividad).includes(activity)
+          return (
+            <button
+              key={activity}
+              type="button"
+              className={`crm-sector ${customerActivityToneClass(activity)} ${isActive ? 'active' : ''}`}
+              aria-pressed={isActive}
+              disabled={saving}
+              onClick={() => {
+                const nextSelection = customerActivitySelection(draft.cliente_actividad)
+                const nextSet = new Set(nextSelection)
+                if (nextSet.has(activity)) {
+                  nextSet.delete(activity)
+                } else {
+                  nextSet.add(activity)
+                }
+                setDraftField(
+                  'cliente_actividad',
+                  CUSTOMER_ACTIVITIES.filter((item) => nextSet.has(item)).join(', '),
+                )
+              }}
+            >
+              <span className="crm-icon" aria-hidden="true">
+                {customerActivityIcon(activity)}
+              </span>
+              <span className="crm-sector-label">{activity}</span>
+              {isActive && <span className="crm-sector-check">✓</span>}
+            </button>
+          )
+        })}
+      </div>
+      <div className="crm-types">
+        <label>Tipo
+          <select aria-label="Tipo de cliente" disabled={saving} value={draft.cliente_tipo.trim().toUpperCase()} onChange={e => setDraftField('cliente_tipo', e.target.value)}>
+            <option value="">Sin tipo</option>
+            <option value="DIRECTO">Directo</option>
+            <option value="INDIRECTO">Indirecto</option>
+            <option value="DISTRIBUIDOR">Distribuidor</option>
+          </select>
+        </label>
+        <label>Abrev. pedido<input value={draft.cliente_abreviatura} disabled={saving} onChange={e => setDraftField('cliente_abreviatura', e.target.value)} /></label>
+      </div>
+      <div className="crm-binary-row">
+        <span>Estado</span>
+        <BinaryToggleSelect
+          value={draft.activo}
+          onChange={(nextValue) => setDraftField('activo', nextValue)}
+          trueLabel="Activo"
+          falseLabel="Inactivo"
+          disabled={saving}
+          ariaLabel="Estado del cliente"
+          className="binary-toggle-select--customer-status"
+        />
+      </div>
+      <div className="crm-binary-row crm-prospect-row">
+        <span>Prospección</span>
+        <BinaryToggleSelect
+          value={draft.cliente_prospeccion}
+          onChange={(nextValue) => setDraftField('cliente_prospeccion', nextValue)}
+          trueLabel="Sí"
+          falseLabel="No"
+          disabled={saving}
+          ariaLabel="Prospección"
+          className="binary-toggle-select--customer-prospect"
+        />
+      </div>
+    </div>
+  )
+
+  const index = sortedCustomerRows.findIndex(row => row.cliente_id === selectedCustomerId)
+  const start = Math.floor(Math.max(0, index) / capacity) * capacity
+  const end = Math.min(start + capacity, sortedCustomerRows.length)
+  const changePage = (at: number) => setSelectedCandidateId(sortedCustomerRows[at].cliente_id)
+  const editable = !!selectedDetail && !saving && !isCreating
   return (
-    <section className="customers-saas-page">
-      <div className="customers-saas-workspace">
-        <AppCard as="aside" className="customers-list-panel">
-          <AppSectionHeader title={listKind === 'customers' ? 'Clientes' : 'Distribuidores'} titleAs="h2" rightSlot={<AppChip>{sortedCustomerRows.length} visibles</AppChip>} />
-
-          <div className="customers-list-actions">
-            <AppButton variant="primary" disabled={isCreating || listKind === 'distributors'} onClick={openCreateForm} icon={<Plus size={18} strokeWidth={2.6} />}>
-              Nuevo
-            </AppButton>
-            <AppButton variant="danger" disabled={isCreating || !selectedCustomerId} onClick={openDeleteConfirm} icon={<Trash2 size={18} strokeWidth={2.4} />}>
-              Eliminar
-            </AppButton>
-            <AppButton variant="ghost" onClick={openListingsModal} icon={<List size={18} strokeWidth={2.4} />}>
-              Listados
-            </AppButton>
-          </div>
-
-          <div className="customers-list-filters">
+    <section className="customers-saas-page crm-page">
+      <div className="crm-toolbar">
+        <button className="crm-new" disabled={isCreating || listKind === 'distributors'} onClick={openCreateForm}><Plus />Nuevo</button>
+        <button className="crm-edit" disabled={!editable} onClick={() => {
+          setPanel('detail')
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.crm-form .crm-field-commercial input')?.focus())
+        }}><Pencil />Editar</button>
+        <button className="crm-delete" disabled={isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash2 />Eliminar</button>
+        <button onClick={openListingsModal}><List />Listados</button>
+        <button disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
+        <button disabled title="Disponible en PySide6"><Brain />Consultas</button>
+        <button disabled title="Disponible en PySide6"><Sparkles />Resumen IA</button>
+        <button onClick={() => setHelp(true)}><CircleHelp />Ayuda</button>
+      </div>
+      <div className="crm-jump">
+        {Object.entries({ catalog: 'Clientes', detail: 'Detalle', classification: 'Clasificación', history: 'Historial' }).map(([key, label]) =>
+          <button key={key} aria-pressed={panel === key} onClick={() => setPanel(key)}>{label}</button>)}
+      </div>
+      <div className="crm-work" data-panel={panel}>
+        <aside className="crm-catalog">
+          <div className="crm-head"><Users />
             <select
-              className="select customers-island-select"
+              className="select crm-island-select"
               aria-label="Vista de clientes o distribuidores"
               value={listKind}
               disabled={isCreating || saving || deleting}
               onChange={(event) => {
                 setListKind(event.target.value as 'customers' | 'distributors')
+                setSector('')
                 setSearch('')
                 setIslandFilter('')
                 setListingAppliedRows(null)
@@ -1047,12 +1299,15 @@ export function CustomersPage() {
               <option value="customers">Clientes</option>
               <option value="distributors">Distribuidores</option>
             </select>
+            <small>{sortedCustomerRows.length} visibles</small>
+          </div>
             {listKind === 'distributors' && (
               <p>Histórico de ventas: abre Ventas → IREKS y selecciona el distribuidor, por ejemplo IGSA.</p>
             )}
+          <div className="crm-filters">
             <select
-              className="select customers-island-select"
-              value={islandFilter}
+              className="select crm-island-select"
+              aria-label="Isla del listado" value={islandFilter}
               onChange={(event) => {
                 setIslandFilter(event.target.value)
                 setSelectedCandidateId('')
@@ -1066,24 +1321,30 @@ export function CustomersPage() {
               ))}
             </select>
 
-            <div className="customers-search-row">
+            <select aria-label="Clasificación del listado" value={sector} onChange={e => { setSector(e.target.value); setSelectedCandidateId('') }}>
+              <option value="">Clasificación</option>
+              {CUSTOMER_ACTIVITIES.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+            <div className="crm-search-row">
               <input
-                className="input customers-search"
+                className="input crm-search"
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value)
                   setSelectedCandidateId('')
                 }}
-                placeholder="Buscar cliente..."
+              placeholder="Buscar cliente..."
+              aria-label="Buscar cliente o código"
               />
               <button
                 type="button"
-                className="customers-clear"
+                className="crm-clear"
                 aria-label="Limpiar busqueda"
-                disabled={!search && !islandFilter && !listingAppliedRows}
+                disabled={!sector && !search && !islandFilter && !listingAppliedRows}
                 onClick={() => {
                   setSearch('')
-                  setIslandFilter('')
+                  setSector('')
+                setIslandFilter('')
                   setSelectedCandidateId('')
                   if (listingAppliedRows) {
                     setListingAppliedRows(null)
@@ -1091,41 +1352,16 @@ export function CustomersPage() {
                   }
                 }}
               >
-                <span aria-hidden="true" className="customers-clear-icon">
+                <span aria-hidden="true" className="crm-clear-icon">
                   ↺
                 </span>
               </button>
             </div>
           </div>
-
-          <div className="customers-list-scroll">
-            {!listingAppliedRows && customersQuery.loading && (
-              <div className="customers-loading-toast" role="status" aria-live="polite" aria-label="Cargando clientes">
-                <span className="customers-loading-spinner" aria-hidden="true" />
-                <div className="customers-loading-copy">
-                  <strong>Cargando clientes</strong>
-                  <span>Actualizando listado...</span>
-                </div>
-                <div className="customers-loading-bar" aria-hidden="true">
-                  <span />
-                </div>
-              </div>
-            )}
-
-            {!listingAppliedRows && !customersQuery.loading && customersQuery.error && (
-              <AppStateBox kind="error" message={customersQuery.error} />
-            )}
-
-            {(listingAppliedRows || (!customersQuery.loading && !customersQuery.error)) && !sortedCustomerRows.length && (
-              <AppStateBox kind="empty" message={listKind === 'customers' ? 'No hay clientes para los filtros actuales.' : 'No hay distribuidores para los filtros actuales.'} />
-            )}
-
-            {!!sortedCustomerRows.length && (
-              <div className="customers-list-grid">
-                <div className="customers-list-header">
+                <div className="crm-list-header">
                   <button
                     type="button"
-                    className="customers-list-header-cell"
+                    className="crm-list-header-cell"
                     onClick={() => {
                       if (sortKey === 'code') {
                         setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))
@@ -1137,11 +1373,11 @@ export function CustomersPage() {
                     aria-sort={sortKey === 'code' ? sortAriaValue : 'none'}
                   >
                     <span>COD.</span>
-                    {sortKey === 'code' && <span className="customers-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
+                    {sortKey === 'code' && <span className="crm-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
                   </button>
                   <button
                     type="button"
-                    className="customers-list-header-cell"
+                    className="crm-list-header-cell"
                     onClick={() => {
                       if (sortKey === 'name') {
                         setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))
@@ -1153,11 +1389,11 @@ export function CustomersPage() {
                     aria-sort={sortKey === 'name' ? sortAriaValue : 'none'}
                   >
                     <span>NOMBRE</span>
-                    {sortKey === 'name' && <span className="customers-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
+                    {sortKey === 'name' && <span className="crm-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
                   </button>
                   <button
                     type="button"
-                    className="customers-list-header-cell"
+                    className="crm-list-header-cell"
                     onClick={() => {
                       if (sortKey === 'island') {
                         setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))
@@ -1169,12 +1405,19 @@ export function CustomersPage() {
                     aria-sort={sortKey === 'island' ? sortAriaValue : 'none'}
                   >
                     <span>ISLA</span>
-                    {sortKey === 'island' && <span className="customers-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
+                    {sortKey === 'island' && <span className="crm-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
                   </button>
                 </div>
+          <div className="crm-records" ref={rowsRef}>
+            {customersQuery.loading && !listingAppliedRows && <span role="status" className="crm-loading">Actualizando…</span>}
+            {!listingAppliedRows && !customersQuery.loading && customersQuery.error && (
+              <AppStateBox kind="error" message={customersQuery.error} />
+            )}
 
-                <div className="customers-list-body">
-                  {sortedCustomerRows.map((customer) => {
+            {(listingAppliedRows || (!customersQuery.loading && !customersQuery.error)) && !sortedCustomerRows.length && (
+              <AppStateBox kind="empty" message={listKind === 'customers' ? 'No hay clientes para los filtros actuales.' : 'No hay distribuidores para los filtros actuales.'} />
+            )}
+                  {sortedCustomerRows.slice(start, end).map((customer) => {
                     const islandLabel = resolveAddressLabel(customer.cliente_direccion_isla_id, islandNameById)
                     const islandAbbrev = islandInitialsById.get(normalizeLookupKey(customer.cliente_direccion_isla_id)) || '-'
                     const isSelected = customer.cliente_id === selectedCustomerId
@@ -1183,603 +1426,76 @@ export function CustomersPage() {
                       <button
                         key={customer.cliente_id}
                         type="button"
-                        className={`customers-list-row ${isSelected ? 'is-selected' : ''}`}
+                        aria-pressed={isSelected} title={customerLabel(customer)} className={`crm-list-row ${isSelected ? 'is-selected' : ''}`}
                         onClick={() => {
                           if (!isCreating) {
                             setSelectedCandidateId(customer.cliente_id)
+                            setPanel('detail')
                           }
                         }}
                         disabled={isCreating}
                       >
-                        <span className="customers-list-cell">{customer.cliente_codigo}</span>
-                        <span className="customers-list-cell customers-list-cell-name">
-                          <span className="customers-list-cell-icon" aria-hidden="true">
+                        <span className="crm-list-cell">{customer.cliente_codigo}</span>
+                        <span className="crm-list-cell crm-list-cell-name">
+                          <span className="crm-list-cell-icon" aria-hidden="true">
                             {customerActivityIcon(customerActivityText(customer) || customer.cliente_tipo || customer.cliente_nombre_comercial)}
                           </span>
                           <span>{customerLabel(customer)}</span>
                         </span>
-                        <span className="customers-list-cell customers-list-cell-island" title={islandLabel}>
+                        <span className="crm-list-cell crm-list-cell-island" title={islandLabel}>
                           {islandAbbrev}
                         </span>
                       </button>
                     )
                   })}
-                </div>
-              </div>
-            )}
           </div>
-        </AppCard>
-
-        <section className={`customers-detail-panel ${isCreating ? 'is-create-flow' : ''}`} hidden={isCreating}>
-          <div className="customers-detail-body customers-detail-main">
-            <div className="customers-detail-grid customers-detail-top">
-              <AppCard as="section" className="customers-detail-card">
-                <AppSectionHeader
-                  title={isCreating ? 'Nuevo cliente' : 'Detalle de cliente'}
-                  rightSlot={
-                    !!selectedDetail && !isCreating ? (
-                      <AppChip tone={selectedDetail.activo ? 'success' : 'danger'} active={selectedDetail.activo}>
-                        {saving ? 'Guardando...' : statusLabel(selectedDetail.activo)}
-                      </AppChip>
-                    ) : isCreating ? (
-                      <AppChip tone="success" active>
-                        Alta activa
-                      </AppChip>
-                    ) : null
-                  }
-                />
-
-                {formError && (
-                  <div className="state" role="alert">
-                    {formError}
-                  </div>
-                )}
-
-                {isCreating || selectedDetail ? (
-                  <form className="customers-field-grid" onSubmit={handleSubmit}>
-                    <div className="customers-field-row customers-field-row-top">
-                      <label className="customers-field-code">
-                        <span>Cod.</span>
-                        <input className="input customers-field" readOnly value={draft.cliente_codigo || 'Auto'} />
-                      </label>
-                      <label className="customers-field-commercial">
-                        <span>Nombre comercial</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_nombre_comercial}
-                          onChange={(event) => setDraftField('cliente_nombre_comercial', event.target.value)}
-                          placeholder="Nombre comercial"
-                          autoComplete="organization"
-                        />
-                      </label>
-                      <label className="customers-field-tax">
-                        <span>C.I.F.</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_cif}
-                          onChange={(event) => setDraftField('cliente_cif', event.target.value)}
-                          placeholder="CIF"
-                          autoComplete="off"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="customers-field-row customers-field-row-mid">
-                      <label className="customers-field-phone">
-                        <span>Telefono</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_telefono}
-                          onChange={(event) => setDraftField('cliente_telefono', event.target.value)}
-                          placeholder="Telefono"
-                          autoComplete="tel"
-                        />
-                      </label>
-                      <label className="customers-field-fiscal">
-                        <span>Nombre fiscal</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_nombre_fiscal}
-                          onChange={(event) => setDraftField('cliente_nombre_fiscal', event.target.value)}
-                          placeholder="Nombre fiscal"
-                          autoComplete="organization"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="customers-field-divider" aria-hidden="true" />
-
-                    <div className="customers-field-row customers-field-row-location">
-                      <label>
-                        <span>Provincia</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressProvinceId}
-                          onChange={(event) => {
-                            const provinceId = event.target.value
-                            setDraft((current) => ({
-                              ...current,
-                              cliente_direccion_provincia_id: provinceId,
-                              cliente_direccion_isla_id: '',
-                              cliente_direccion_municipio_id: '',
-                              cliente_direccion_localidad_id: '',
-                            }))
-                          }}
-                        >
-                          <option value="">Selecciona provincia</option>
-                          {customerCatalogs.provincias.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        <span>Isla</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressIslandId}
-                          onChange={(event) => {
-                            const islandId = event.target.value
-                            setDraft((current) => ({
-                              ...current,
-                              cliente_direccion_isla_id: islandId,
-                              cliente_direccion_municipio_id: '',
-                              cliente_direccion_localidad_id: '',
-                            }))
-                          }}
-                        >
-                          <option value="">Selecciona isla</option>
-                          {filteredIslands.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        <span>Municipio</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressMunicipalityId}
-                          onChange={(event) => {
-                            const municipalityId = event.target.value
-                            setDraft((current) => ({
-                              ...current,
-                              cliente_direccion_municipio_id: municipalityId,
-                              cliente_direccion_localidad_id: '',
-                            }))
-                          }}
-                        >
-                          <option value="">Selecciona municipio</option>
-                          {filteredMunicipalities.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-
-                    <div className="customers-field-row customers-field-row-location customers-field-row-location-compact">
-                      <label className="customers-field-locality">
-                        <span>Localidad</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressLocalityId}
-                          onChange={(event) => setDraftField('cliente_direccion_localidad_id', event.target.value)}
-                        >
-                          <option value="">Selecciona localidad</option>
-                          {filteredLocalities.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <PostalCodeField value={draft.cliente_direccion_cp} onChange={(nextValue) => setDraftField('cliente_direccion_cp', nextValue)} options={filteredPostalCodes} />
-                    </div>
-
-                    <div className="customers-field-row customers-field-row-street">
-                      <label>
-                        <span>Calle</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_direccion}
-                          onChange={(event) => setDraftField('cliente_direccion', event.target.value)}
-                          placeholder="Calle"
-                          autoComplete="street-address"
-                        />
-                      </label>
-                    </div>
-
-                  </form>
-                ) : (
-                  <>
-                    {!selectedCustomerId && <div className="state">Selecciona un cliente para ver el detalle.</div>}
-
-                    {!!selectedCustomerId && (
-                      <>
-                        <QueryState
-                          loading={detailQuery.loading}
-                          error={detailQuery.error}
-                          empty={!selectedDetail}
-                          emptyMessage="No se encontro detalle para el cliente seleccionado."
-                        />
-
-                        {!!selectedDetail && (
-                          <div className="customers-field-grid">
-                            <div className="customers-field-row customers-field-row-top">
-                              <label className="customers-field-code">
-                                <span>Cod.</span>
-                                <input className="input customers-field" readOnly value={draft.cliente_codigo || 'Auto'} />
-                              </label>
-                              <label className="customers-field-commercial">
-                                <span>Nombre comercial</span>
-                                <input
-                                  className="input customers-field"
-                                  value={draft.cliente_nombre_comercial}
-                                  onChange={(event) => setDraftField('cliente_nombre_comercial', event.target.value)}
-                                  placeholder="Nombre comercial"
-                                  autoComplete="organization"
-                                />
-                              </label>
-                              <label className="customers-field-tax">
-                                <span>C.I.F.</span>
-                                <input
-                                  className="input customers-field"
-                                  value={draft.cliente_cif}
-                                  onChange={(event) => setDraftField('cliente_cif', event.target.value)}
-                                  placeholder="CIF"
-                                  autoComplete="off"
-                                />
-                              </label>
-                            </div>
-
-                            <div className="customers-field-row customers-field-row-mid">
-                              <label className="customers-field-phone">
-                                <span>Telefono</span>
-                                <input
-                                  className="input customers-field"
-                                  value={draft.cliente_telefono}
-                                  onChange={(event) => setDraftField('cliente_telefono', event.target.value)}
-                                  placeholder="Telefono"
-                                  autoComplete="tel"
-                                />
-                              </label>
-                              <label className="customers-field-fiscal">
-                                <span>Nombre fiscal</span>
-                                <input
-                                  className="input customers-field"
-                                  value={draft.cliente_nombre_fiscal}
-                                  onChange={(event) => setDraftField('cliente_nombre_fiscal', event.target.value)}
-                                  placeholder="Nombre fiscal"
-                                  autoComplete="organization"
-                                />
-                              </label>
-                            </div>
-
-                            <div className="customers-field-divider" aria-hidden="true" />
-
-                            <div className="customers-field-row customers-field-row-location">
-                              <label>
-                                <span>Provincia</span>
-                                <select
-                                  className="select customers-field"
-                                  value={selectedAddressProvinceId}
-                                  onChange={(event) => {
-                                    const provinceId = event.target.value
-                                    setDraft((current) => ({
-                                      ...current,
-                                      cliente_direccion_provincia_id: provinceId,
-                                      cliente_direccion_isla_id: '',
-                                      cliente_direccion_municipio_id: '',
-                                      cliente_direccion_localidad_id: '',
-                                    }))
-                                  }}
-                                >
-                                  <option value="">Selecciona provincia</option>
-                                  {customerCatalogs.provincias.map((option) => (
-                                    <option key={option.id} value={option.id}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label>
-                                <span>Isla</span>
-                                <select
-                                  className="select customers-field"
-                                  value={selectedAddressIslandId}
-                                  onChange={(event) => {
-                                    const islandId = event.target.value
-                                    setDraft((current) => ({
-                                      ...current,
-                                      cliente_direccion_isla_id: islandId,
-                                      cliente_direccion_municipio_id: '',
-                                      cliente_direccion_localidad_id: '',
-                                    }))
-                                  }}
-                                >
-                                  <option value="">Selecciona isla</option>
-                                  {filteredIslands.map((option) => (
-                                    <option key={option.id} value={option.id}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label>
-                                <span>Municipio</span>
-                                <select
-                                  className="select customers-field"
-                                  value={selectedAddressMunicipalityId}
-                                  onChange={(event) => {
-                                    const municipalityId = event.target.value
-                                    setDraft((current) => ({
-                                      ...current,
-                                      cliente_direccion_municipio_id: municipalityId,
-                                      cliente_direccion_localidad_id: '',
-                                    }))
-                                  }}
-                                >
-                                  <option value="">Selecciona municipio</option>
-                                  {filteredMunicipalities.map((option) => (
-                                    <option key={option.id} value={option.id}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            </div>
-
-                            <div className="customers-field-row customers-field-row-location customers-field-row-location-compact">
-                              <label className="customers-field-locality">
-                                <span>Localidad</span>
-                                <select
-                                  className="select customers-field"
-                                  value={selectedAddressLocalityId}
-                                  onChange={(event) => setDraftField('cliente_direccion_localidad_id', event.target.value)}
-                                >
-                                  <option value="">Selecciona localidad</option>
-                                  {filteredLocalities.map((option) => (
-                                    <option key={option.id} value={option.id}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <PostalCodeField value={draft.cliente_direccion_cp} onChange={(nextValue) => setDraftField('cliente_direccion_cp', nextValue)} options={filteredPostalCodes} />
-                            </div>
-
-                            <div className="customers-field-row customers-field-row-street">
-                              <label>
-                                <span>Calle</span>
-                                <input
-                                  className="input customers-field"
-                                  value={draft.cliente_direccion}
-                                  onChange={(event) => setDraftField('cliente_direccion', event.target.value)}
-                                  placeholder="Calle"
-                                  autoComplete="street-address"
-                                />
-                              </label>
-                            </div>
-
-                            {isCreating && (
-                              <div className="customers-detail-actions">
-                                <AppButton type="submit" variant="primary" disabled={saving} icon={<Save size={18} strokeWidth={2.4} />}>
-                                  Guardar
-                                </AppButton>
-                                <AppButton type="button" variant="secondary" disabled={saving} onClick={closeEditor} icon={<X size={18} strokeWidth={2.4} />}>
-                                  Cancelar
-                                </AppButton>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </>
-                )}
-              </AppCard>
-
-              <AppCard as="aside" className="customers-type-panel">
-                <AppSectionHeader title="Clasificacion del cliente" subtitle="Actividad" />
-
-                {isCreating || selectedDetail ? (
-                  <>
-                    <div className="customers-type-grid">
-                      {CUSTOMER_ACTIVITIES.map((activity) => {
-                        const isActive = customerActivitySelection(draft.cliente_actividad).includes(activity)
-                        return (
-                          <button
-                            key={activity}
-                            type="button"
-                            className={`customer-type-pill ${customerActivityToneClass(activity)} ${isActive ? 'active' : ''}`}
-                            aria-pressed={isActive}
-                            disabled={saving}
-                            onClick={() => {
-                              const nextSelection = customerActivitySelection(draft.cliente_actividad)
-                              const nextSet = new Set(nextSelection)
-                              if (nextSet.has(activity)) {
-                                nextSet.delete(activity)
-                              } else {
-                                nextSet.add(activity)
-                              }
-                              setDraftField(
-                                'cliente_actividad',
-                                CUSTOMER_ACTIVITIES.filter((item) => nextSet.has(item)).join(', '),
-                              )
-                            }}
-                          >
-                            <span className="customer-type-pill-icon" aria-hidden="true">
-                              {customerActivityIcon(activity)}
-                            </span>
-                            <span className="customer-type-pill-label">{activity}</span>
-                            {isActive && <span className="customer-type-pill-check">✓</span>}
-                          </button>
-                        )
-                      })}
-                    </div>
-
-                    <div className="customers-type-divider" aria-hidden="true" />
-
-                    <div className="customers-type-fields">
-                      <div className="customers-binary-row">
-                        <span>Tipo</span>
-                        <BinaryToggleSelect
-                          value={draft.cliente_tipo.toUpperCase() === 'DIRECTO'}
-                          onChange={(nextValue) => setDraftField('cliente_tipo', nextValue ? 'DIRECTO' : 'INDIRECTO')}
-                          trueLabel="DIREC."
-                          falseLabel="INDIR."
-                          disabled={saving}
-                          ariaLabel="Tipo de cliente"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="customers-type-divider" aria-hidden="true" />
-
-                    <div className="customers-binary-row">
-                      <span>Estado</span>
-                      <BinaryToggleSelect
-                        value={draft.activo}
-                        onChange={(nextValue) => setDraftField('activo', nextValue)}
-                        trueLabel="ACTI."
-                        falseLabel="INACT."
-                        disabled={saving}
-                        ariaLabel="Estado del cliente"
-                        className="binary-toggle-select--customer-status"
-                      />
-                    </div>
-
-                    <div className="customers-type-divider" aria-hidden="true" />
-
-                    <div className="customers-binary-row customers-prospect-row">
-                      <span>Prospección</span>
-                      <BinaryToggleSelect
-                        value={draft.cliente_prospeccion}
-                        onChange={(nextValue) => setDraftField('cliente_prospeccion', nextValue)}
-                        trueLabel="SI"
-                        falseLabel="NO"
-                        disabled={saving}
-                        ariaLabel="Prospección"
-                        className="binary-toggle-select--customer-prospect"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {selectedDetail ? (
-                      <>
-                        <div className="customers-type-grid">
-                          {CUSTOMER_ACTIVITIES.map((activity) => {
-                            const isActive = customerActivitySelection(draft.cliente_actividad).includes(activity)
-                            return (
-                              <button
-                                key={activity}
-                                type="button"
-                                className={`customer-type-pill ${customerActivityToneClass(activity)} ${isActive ? 'active' : ''}`}
-                                aria-pressed={isActive}
-                                disabled
-                              >
-                                <span className="customer-type-pill-icon" aria-hidden="true">
-                                  {customerActivityIcon(activity)}
-                                </span>
-                                <span className="customer-type-pill-label">{activity}</span>
-                                {isActive && <span className="customer-type-pill-check">✓</span>}
-                              </button>
-                            )
-                          })}
-                        </div>
-
-                        <div className="customers-type-fields">
-                          <label>
-                            <span>Actividad</span>
-                            <input className="input customers-field" readOnly value={valueOrDash(draft.cliente_actividad)} />
-                          </label>
-                          <label>
-                            <span>Tipo</span>
-                            <input className="input customers-field" readOnly value={valueOrDash(draft.cliente_tipo)} />
-                          </label>
-                        </div>
-
-                        <div className="customers-status-row">
-                          <span className={`customers-status-pill ${draft.activo ? 'is-active' : 'is-inactive'}`}>
-                            {draft.activo ? 'ACTIVO' : 'INACTIVO'}
-                          </span>
-                          <span className={`customers-status-pill ${draft.activo ? 'is-inactive' : 'is-active'}`}>
-                            {draft.activo ? 'INACTIVO' : 'ACTIVO'}
-                          </span>
-                        </div>
-                    <div className="customers-prospect-row">
-                          <span>Prospeccion</span>
-                          <div className="customers-radio-readonly">
-                            <span className={draft.cliente_prospeccion ? 'selected' : ''}>Si</span>
-                            <span className={!draft.cliente_prospeccion ? 'selected' : ''}>No</span>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <AppStateBox kind="empty" className="customers-empty-panel" message="Sin datos de cliente para mostrar." />
-                    )}
-                  </>
-                )}
-              </AppCard>
-            </div>
-
-            <AppCard as="section" className="customers-tabs-panel">
-              <div className="customers-tabs" role="tablist" aria-label="Secciones de cliente">
+          <footer>
+            <span>{end ? start + 1 : 0}–{end} de {sortedCustomerRows.length}</span>
+            <button aria-label="Página anterior" disabled={!start || saving || isCreating} onClick={() => changePage(start - capacity)}>‹</button>
+            <button aria-label="Página siguiente" disabled={end >= sortedCustomerRows.length || saving || isCreating} onClick={() => changePage(end)}>›</button>
+          </footer>
+        </aside>
+        <section className="crm-detail">
+          <h2 className="crm-head"><Users />Detalle del cliente
+            {selectedDetail && <small>{saving ? 'Guardando…' : statusLabel(draft.activo)}</small>}
+          </h2>
+          {!isCreating && formError && <div className="crm-error" role="alert">{formError}</div>}
+          {!isCreating && selectedDetail ? fields : <QueryState loading={detailQuery.loading} error={detailQuery.error} empty={!selectedDetail} emptyMessage="Selecciona un cliente." />}
+        </section>
+        <aside className="crm-classification">
+          <h2 className="crm-head"><Briefcase />Clasificación del cliente</h2>
+          {!isCreating && selectedDetail && classification}
+        </aside>
+        <section className="crm-history">
+              <div className="crm-tabs" role="tablist" aria-label="Secciones de cliente">
                 {TABS.map((tab) => (
                   <button
                     key={tab.key}
                     type="button"
                     role="tab"
                     aria-selected={activeTab === tab.key}
-                    className={`customers-tab ${activeTab === tab.key ? 'active' : ''}`}
+                    className={`crm-tab ${activeTab === tab.key ? 'active' : ''}`}
                     onClick={() => setActiveTab(tab.key)}
                   >
                     {tab.label}
                   </button>
                 ))}
               </div>
-
-              <div className="customers-tabs-content customers-tabs-body">
-                {activeTab === 'contacts' && (
-                  <div className="customers-tab-scroll">
-                    <AppSectionHeader title="Contactos" rightSlot={<AppChip>{contactsQuery.data.items.length} contactos</AppChip>} />
-                    <QueryState
-                      loading={contactsQuery.loading}
-                      error={contactsQuery.error}
-                      empty={!contactsQuery.data.items.length}
-                      emptyMessage="No hay contactos asociados."
-                    />
-
-                    {!!contactsQuery.data.items.length && (
-                      <AppDataTable<ContactListItem>
-                        className="customers-contacts-table"
-                        rows={contactsQuery.data.items}
-                        getRowKey={(contact) => contact.contacto_id}
-                        columns={[
-                          { key: 'name', header: 'Nombre', render: (contact) => contactLabel(contact) },
-                          { key: 'company', header: 'Empresa', render: (contact) => contact.cliente_nombre || '-' },
-                          { key: 'role', header: 'Cargo', render: (contact) => contact.cargo || '-' },
-                          { key: 'email', header: 'Email', render: (contact) => contact.email || '-' },
-                          { key: 'phone', header: 'Telefono', render: (contact) => contact.telefono || '-' },
-                        ]}
-                      />
-                    )}
-                  </div>
-                )}
-
-                {activeTab === 'sales' && <AppStateBox kind="empty" className="customers-empty-panel customers-tab-empty" message="Sin datos asociados a ventas." />}
-                {activeTab === 'recipes' && <AppStateBox kind="empty" className="customers-empty-panel customers-tab-empty" message="Sin datos asociados a recetas." />}
-                {activeTab === 'agenda' && <AppStateBox kind="empty" className="customers-empty-panel customers-tab-empty" message="Sin datos asociados a agenda." />}
-              </div>
-            </AppCard>
+          <div className="crm-relation" ref={historyRef}>
+            <CustomerRelations key={JSON.stringify([selectedCustomerId, activeTab, historySize, refreshTick])}
+              id={selectedCustomerId} tab={activeTab} limit={historySize} />
           </div>
         </section>
       </div>
+      {help && <div className="customers-modal-overlay">
+        <section role="dialog" aria-label="Ayuda de clientes" className="crm-help">
+          <h2>Clientes</h2>
+          <p>Busca por nombre o código y filtra por isla y actividad. Pulsa una cabecera para ordenar.</p>
+          <p>La ficha y la clasificación se guardan automáticamente. El botón Editar lleva al nombre comercial.</p>
+          <p>Compras muestra años completos. Consultas, Resumen IA, Agenda y Previsiones/Pedidos siguen disponibles en PySide6.</p>
+          <button autoFocus onClick={() => setHelp(false)}>Cerrar</button>
+        </section>
+      </div>}
 
       {listingModalOpen && (
         <div className="customers-modal-overlay" role="presentation">
@@ -1975,294 +1691,30 @@ export function CustomersPage() {
       )}
 
       {isCreating && (
-        <div className="customers-modal-overlay" role="presentation">
-          <div
-            className="customers-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="customers-create-modal-title"
-          >
-            <div className="customers-modal-head">
-              <div>
-                <h3 id="customers-create-modal-title">Nuevo cliente</h3>
-                <p>Introduce los datos del cliente y guarda para crear el registro en la base de datos.</p>
-              </div>
-              <AppChip tone="success" active>Alta activa</AppChip>
+        <div className="customers-modal-overlay">
+          <form className="crm-create" role="dialog" aria-modal="true" aria-label="Nuevo cliente" onSubmit={handleSubmit}>
+            <h2>Nuevo cliente</h2>
+            <div className="crm-work" data-panel={panel === 'classification' ? 'classification' : 'detail'}>
+              <section className="crm-detail">
+                <h3 className="crm-head">Detalle del cliente</h3>
+                {fields}
+              </section>
+              <aside className="crm-classification">
+                <h3 className="crm-head">Clasificación del cliente</h3>
+                {classification}
+              </aside>
             </div>
-
-            <form className="customers-modal-body" onSubmit={handleSubmit}>
-              <div className="customers-detail-grid customers-detail-top">
-                <section className="customers-detail-card">
-                  <div className="customers-section-head">
-                    <div>
-                      <h3>Detalle de cliente</h3>
-                    </div>
-                    <AppChip tone="success" active>Activo</AppChip>
-                  </div>
-
-                  {formError && (
-                    <div className="state" role="alert">
-                      {formError}
-                    </div>
-                  )}
-
-                  <div className="customers-field-grid">
-                    <div className="customers-field-row customers-field-row-top">
-                      <label className="customers-field-code">
-                        <span>Cod.</span>
-                        <input className="input customers-field" readOnly value={draft.cliente_codigo || 'Auto'} />
-                      </label>
-                      <label className="customers-field-commercial">
-                        <span>Nombre comercial</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_nombre_comercial}
-                          onChange={(event) => setDraftField('cliente_nombre_comercial', event.target.value)}
-                          placeholder="Nombre comercial"
-                          autoComplete="organization"
-                        />
-                      </label>
-                      <label className="customers-field-tax">
-                        <span>C.I.F.</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_cif}
-                          onChange={(event) => setDraftField('cliente_cif', event.target.value)}
-                          placeholder="CIF"
-                          autoComplete="off"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="customers-field-row customers-field-row-mid">
-                      <label className="customers-field-phone">
-                        <span>Telefono</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_telefono}
-                          onChange={(event) => setDraftField('cliente_telefono', event.target.value)}
-                          placeholder="Telefono"
-                          autoComplete="tel"
-                        />
-                      </label>
-                      <label className="customers-field-fiscal">
-                        <span>Nombre fiscal</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_nombre_fiscal}
-                          onChange={(event) => setDraftField('cliente_nombre_fiscal', event.target.value)}
-                          placeholder="Nombre fiscal"
-                          autoComplete="organization"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="customers-field-divider" aria-hidden="true" />
-
-                    <div className="customers-field-row customers-field-row-location">
-                      <label>
-                        <span>Provincia</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressProvinceId}
-                          onChange={(event) => {
-                            const provinceId = event.target.value
-                            setDraft((current) => ({
-                              ...current,
-                              cliente_direccion_provincia_id: provinceId,
-                              cliente_direccion_isla_id: '',
-                              cliente_direccion_municipio_id: '',
-                              cliente_direccion_localidad_id: '',
-                            }))
-                          }}
-                        >
-                          <option value="">Selecciona provincia</option>
-                          {customerCatalogs.provincias.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        <span>Isla</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressIslandId}
-                          onChange={(event) => {
-                            const islandId = event.target.value
-                            setDraft((current) => ({
-                              ...current,
-                              cliente_direccion_isla_id: islandId,
-                              cliente_direccion_municipio_id: '',
-                              cliente_direccion_localidad_id: '',
-                            }))
-                          }}
-                        >
-                          <option value="">Selecciona isla</option>
-                          {filteredIslands.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        <span>Municipio</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressMunicipalityId}
-                          onChange={(event) => {
-                            const municipalityId = event.target.value
-                            setDraft((current) => ({
-                              ...current,
-                              cliente_direccion_municipio_id: municipalityId,
-                              cliente_direccion_localidad_id: '',
-                            }))
-                          }}
-                        >
-                          <option value="">Selecciona municipio</option>
-                          {filteredMunicipalities.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-
-                    <div className="customers-field-row customers-field-row-location customers-field-row-location-compact">
-                      <label className="customers-field-locality">
-                        <span>Localidad</span>
-                        <select
-                          className="select customers-field"
-                          value={selectedAddressLocalityId}
-                          onChange={(event) => setDraftField('cliente_direccion_localidad_id', event.target.value)}
-                        >
-                          <option value="">Selecciona localidad</option>
-                          {filteredLocalities.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <PostalCodeField value={draft.cliente_direccion_cp} onChange={(nextValue) => setDraftField('cliente_direccion_cp', nextValue)} options={filteredPostalCodes} />
-                    </div>
-
-                    <div className="customers-field-row customers-field-row-street">
-                      <label>
-                        <span>Calle</span>
-                        <input
-                          className="input customers-field"
-                          value={draft.cliente_direccion}
-                          onChange={(event) => setDraftField('cliente_direccion', event.target.value)}
-                          placeholder="Calle"
-                          autoComplete="street-address"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="customers-detail-actions customers-modal-actions">
-                      <AppButton type="submit" variant="primary" disabled={saving} icon={<Save size={18} strokeWidth={2.4} />}>
-                        Guardar
-                      </AppButton>
-                      <AppButton type="button" variant="secondary" disabled={saving} onClick={closeEditor} icon={<X size={18} strokeWidth={2.4} />}>
-                        Cancelar
-                      </AppButton>
-                    </div>
-                  </div>
-                </section>
-
-                <AppCard as="aside" className="customers-type-panel">
-                  <AppSectionHeader title="Clasificacion del cliente" subtitle="Actividad" />
-
-                  <div className="customers-type-grid">
-                    {CUSTOMER_ACTIVITIES.map((activity) => {
-                      const isActive = customerActivitySelection(draft.cliente_actividad).includes(activity)
-                      return (
-                        <button
-                          key={activity}
-                          type="button"
-                          className={`customer-type-pill ${customerActivityToneClass(activity)} ${isActive ? 'active' : ''}`}
-                          aria-pressed={isActive}
-                          disabled={saving}
-                          onClick={() => {
-                            const nextSelection = customerActivitySelection(draft.cliente_actividad)
-                            const nextSet = new Set(nextSelection)
-                            if (nextSet.has(activity)) {
-                              nextSet.delete(activity)
-                            } else {
-                              nextSet.add(activity)
-                            }
-                            setDraftField(
-                              'cliente_actividad',
-                              CUSTOMER_ACTIVITIES.filter((item) => nextSet.has(item)).join(', '),
-                            )
-                          }}
-                        >
-                          <span className="customer-type-pill-icon" aria-hidden="true">
-                            {customerActivityIcon(activity)}
-                          </span>
-                          <span className="customer-type-pill-label">{activity}</span>
-                          {isActive && <span className="customer-type-pill-check">✓</span>}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  <div className="customers-type-divider" aria-hidden="true" />
-
-                  <div className="customers-type-fields">
-                    <div className="customers-binary-row">
-                      <span>Tipo</span>
-                      <BinaryToggleSelect
-                        value={draft.cliente_tipo.toUpperCase() === 'DIRECTO'}
-                        onChange={(nextValue) => setDraftField('cliente_tipo', nextValue ? 'DIRECTO' : 'INDIRECTO')}
-                        trueLabel="DIREC."
-                        falseLabel="INDIR."
-                        disabled={saving}
-                        ariaLabel="Tipo de cliente"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="customers-type-divider" aria-hidden="true" />
-
-                  <div className="customers-binary-row">
-                    <span>Estado</span>
-                    <BinaryToggleSelect
-                      value={draft.activo}
-                      onChange={(nextValue) => setDraftField('activo', nextValue)}
-                      trueLabel="ACTI."
-                      falseLabel="INACT."
-                      disabled={saving}
-                      ariaLabel="Estado del cliente"
-                      className="binary-toggle-select--customer-status"
-                    />
-                  </div>
-
-                  <div className="customers-type-divider" aria-hidden="true" />
-
-                  <div className="customers-binary-row customers-prospect-row">
-                    <span>Prospección</span>
-                    <BinaryToggleSelect
-                      value={draft.cliente_prospeccion}
-                      onChange={(nextValue) => setDraftField('cliente_prospeccion', nextValue)}
-                      trueLabel="SI"
-                      falseLabel="NO"
-                      disabled={saving}
-                      ariaLabel="Prospección"
-                      className="binary-toggle-select--customer-prospect"
-                    />
-                  </div>
-                </AppCard>
-              </div>
-            </form>
-          </div>
+            {formError && <div role="alert">{formError}</div>}
+            <footer>
+              <button type="button" className="crm-switch" onClick={() => setPanel(panel === 'classification' ? 'detail' : 'classification')}>
+                {panel === 'classification' ? 'Datos' : 'Clasificación'}
+              </button>
+              <button type="submit" disabled={saving}><Save size={16} />Guardar</button>
+              <button type="button" disabled={saving} onClick={closeEditor}><X size={16} />Cancelar</button>
+            </footer>
+          </form>
         </div>
       )}
     </section>
   )
 }
-
