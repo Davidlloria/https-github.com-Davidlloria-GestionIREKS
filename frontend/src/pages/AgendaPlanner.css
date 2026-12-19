@@ -1,0 +1,322 @@
+.app-shell:has(.ag-main) {
+  max-width: none;
+}
+.ag-main {
+  --space: clamp(7px, 1.25vh, 16px);
+  background: radial-gradient(ellipse at top, #fafcff, #eaf4ff);
+  color: #132b51;
+  padding: var(--space) clamp(10px, 1.5vw, 27px);
+}
+.ag-main .db-metrics {
+  grid-template-columns: repeat(3, 1fr);
+}
+.ag-main .db-metrics article {
+  flex-direction: row;
+  align-items: center;
+  padding: clamp(6px, 1vh, 12px) 14px;
+  background: linear-gradient(125deg, white 5%, color-mix(in srgb, var(--tint) 65%, white));
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--ink) 30%, white);
+}
+.ag-main .db-metrics article div {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ag-main .db-metrics svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 10px;
+}
+.ag-main article,
+.ag-tools {
+  box-shadow:
+    0 5px 16px #2d69b30d,
+    0 1px 2px #2d69b310;
+  border: 0;
+}
+.ag-tools,
+.ag-switch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ag-tools {
+  border-radius: 12px;
+  background: white;
+  padding: 5px 10px;
+  color: #244066;
+}
+.ag-tools b:first-letter,
+.ag-info strong:first-letter {
+  text-transform: uppercase;
+}
+.ag-tools span {
+  margin-left: auto;
+  color: #596e88;
+  font-size: 12px;
+}
+.ag-tools button,
+.ag-main .ag-edit,
+.ag-main .db-card select {
+  color: #245bb5;
+  background: #f0f6ff;
+  padding: 4px 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ag-switch {
+  margin-right: 10px;
+  gap: 2px;
+}
+.ag-tools button[aria-pressed='true'],
+.ag-week .ag-day[aria-pressed='true'] {
+  background: #2767de;
+  color: white;
+}
+.ag-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space);
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  grid-template-rows: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+.ag-grid .db-calendar header h3 {
+  font-size: 0;
+}
+.ag-grid .db-calendar .db-month {
+  font-size: 14px;
+}
+.ag-grid .db-calendar header {
+  justify-content: center;
+}
+.ag-grid .db-calendar h3 {
+  margin: 0;
+}
+.ag-main .db-days button {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ag-main .db-days button[data-tone] {
+  box-shadow: inset 0 -3px var(--ink);
+}
+.ag-main .db-days button[aria-pressed='true'] {
+  background: #2466df;
+  color: white;
+}
+.ag-grid .ag-event {
+  --accent: var(--ink, #5a6c86);
+  width: 100%;
+  height: 50px;
+  margin-bottom: 4px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  text-align: left;
+  padding: 4px 10px;
+  align-content: center;
+  background: var(--tint, #f2f5fa);
+  border-left: 3px solid var(--accent);
+}
+.ag-event[aria-pressed='true'] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.ag-event :is(b, small, span),
+.ag-info :is(strong, span, small) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-event span {
+  color: var(--accent);
+  font-size: 12px;
+}
+.ag-event small {
+  grid-column: 1/-1;
+  color: #485d7a;
+}
+.ag-week {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
+}
+.ag-week article {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+}
+.ag-week .ag-day {
+  font-weight: 700;
+  color: #264976;
+  background: #f2f6fc;
+  padding: 6px 0;
+  flex: none;
+}
+.ag-week article[data-current='true'] .ag-day {
+  box-shadow: inset 0 -3px #4081ed;
+}
+.ag-week article > small {
+  margin: auto;
+  text-align: center;
+  color: #72849d;
+}
+.ag-week .ag-event {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  align-items: stretch;
+  justify-content: center;
+  height: 32%;
+  max-height: 96px;
+  margin: 0;
+  padding: 3px 5px;
+}
+.ag-week .ag-event b {
+  font-size: 13px;
+}
+.ag-week .ag-more {
+  font-size: 12px;
+  color: #245bb5;
+  flex: none;
+}
+.ag-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--tint, #f2f5fa);
+  min-height: 0;
+}
+.ag-info strong {
+  color: var(--ink);
+  flex: none;
+}
+.ag-info p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ag-info span,
+.ag-info small {
+  color: #415774;
+  font-size: 12px;
+  flex: none;
+}
+.ag-grid .ag-islands :is(td, th):not(:first-child) {
+  text-align: right;
+}
+.ag-grid .ag-islands :is(td, th):last-child:not([colspan]) {
+  width: 17%;
+  color: #1858bd;
+  font-weight: 600;
+}
+.ag-grid .ag-islands td[colspan] {
+  text-align: center;
+}
+.ag-main .db-card select {
+  font-size: 11px;
+  padding: 2px;
+}
+.ag-grid .db-card header {
+  gap: 4px;
+}
+.ag-grid .db-card header h3 {
+  white-space: nowrap;
+}
+@media (max-width: 1070px), (max-height: 690px) {
+  .ag-main {
+    padding: 6px;
+    --space: 6px;
+    font-size: 12px;
+  }
+  .ag-main .db-metrics article {
+    padding: 4px 6px;
+    gap: 5px;
+  }
+  .ag-main .db-metrics span {
+    font-size: 11px;
+  }
+  .ag-main .db-metrics strong {
+    font-size: 18px;
+  }
+  .ag-main .db-metrics svg {
+    height: 24px;
+    width: 24px;
+    padding: 4px;
+  }
+  .ag-grid .db-card {
+    padding: 0 6px 4px;
+  }
+  .ag-grid .db-card header {
+    min-height: 28px;
+  }
+  .ag-tools {
+    padding: 3px;
+    gap: 3px;
+  }
+  .ag-tools button,
+  .ag-main .ag-edit {
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+  .ag-grid .db-days button,
+  .ag-grid .db-counts span {
+    font-size: 11px;
+    padding: 0;
+  }
+  .ag-grid .ag-islands :is(th, td) {
+    padding: 0 2px;
+    font-size: 10px;
+  }
+  .ag-grid .db-card header h3 {
+    font-size: 12px;
+  }
+  .ag-grid .db-calendar header h3 {
+    display: none;
+  }
+  .ag-grid .db-pager {
+    font-size: 10px;
+  }
+  .ag-info {
+    gap: 2px;
+    padding: 4px;
+  }
+  .ag-week {
+    gap: 3px;
+  }
+  .ag-week article {
+    padding: 3px;
+  }
+  .ag-week .ag-event b {
+    font-size: 11px;
+  }
+  .ag-week .ag-event small {
+    display: none;
+  }
+  .ag-week .ag-day {
+    padding: 3px 0;
+  }
+}
+@media (max-height: 620px) {
+  .ag-info p {
+    -webkit-line-clamp: 1;
+  }
+  .ag-main .db-title span {
+    display: none;
+  }
+  .ag-main .db-calendar .db-counts {
+    margin-top: 2px;
+  }
+}

@@ -16,7 +16,6 @@ import {
   ClipboardList,
   Clock3,
   CircleCheck,
-  Users,
   Package,
   TriangleAlert,
   ArrowDownToLine,
@@ -32,6 +31,7 @@ import type { ViewKey } from '../components/SidebarNav'
 import { ConfigurationPage } from './ConfigurationPage'
 import { ActivityEditor, AgendaList, type Activity } from './AgendaDialog'
 import './DashboardPage.css'
+import './AgendaPlanner.css'
 import { WorkPage } from './WorkPage'
 
 import { HomeSummary } from './HomeSummary'
@@ -56,7 +56,6 @@ type Summary = {
   month?: number
   provisional?: boolean
   activities?: Activity[]
-  reactivation_metric_label?: string
   [key: string]: Cell | Row[] | Activity[] | boolean | number[] | undefined
 }
 type Metric = [string, string, LucideIcon, string]
@@ -66,7 +65,6 @@ const metrics: Record<Mode, Metric[]> = {
     ['pending_today', 'Pendientes hoy', ClipboardList, 'blue'],
     ['overdue', 'Vencidas', Clock3, 'red'],
     ['completed_today', 'Completadas hoy', CircleCheck, 'green'],
-    ['customers_without_follow_up', 'Clientes sin seguimiento', Users, 'orange'],
   ],
   orders: [
     ['total_orders', 'Pedidos', ShoppingCart, 'blue'],
@@ -94,20 +92,7 @@ const metrics: Record<Mode, Metric[]> = {
   ],
 }
 const panels: Record<Mode, Panel[]> = {
-  agenda: [
-    [
-      'reactivation_rows',
-      'Clientes a reactivar',
-      ['Cliente', 'Isla', 'Último contacto', 'Variación kg', 'Prioridad'],
-      ['cliente_nombre', 'isla_nombre', 'last_contact', 'delta_kg', 'priority'],
-    ],
-    [
-      'island_rows',
-      'Agenda por isla',
-      ['Isla', 'Pend.', 'Aplaz.', 'Hechas', 'Total'],
-      ['isla_nombre', 'pending', 'postponed', 'completed', 'total'],
-    ],
-  ],
+  agenda: [],
   orders: [
     [
       'recent_orders',
@@ -204,11 +189,13 @@ function display(value: Cell) {
 function Card({
   title,
   count,
+  control,
   height,
   children,
 }: {
   title: string
   count: number
+  control?: ReactNode
   height: number
   children: (start: number, end: number) => ReactNode
 }) {
@@ -230,6 +217,7 @@ function Card({
     <article className="db-card">
       <header>
         <h3>{title}</h3>
+        {control}
         {count > limit && (
           <div className="db-pager">
             <button aria-label={title + ' anterior'} disabled={!start} onClick={() => setIndex(start - limit)}>
@@ -299,158 +287,339 @@ function tone(row: Activity, today: string) {
   return row.fecha_actividad < today ? 'red' : 'blue'
 }
 
+type Island = { isla_nombre: string; pending: number; postponed: number; completed: number; total: number }
+function IslandPanel({ rows, upcoming }: { rows: Activity[]; upcoming: Island[] }) {
+  const [history, setHistory] = useState(upcoming.length === 0)
+  const groups = new Map<string, Island>()
+  if (history)
+    for (const row of rows) {
+      const state = row.estado.toLowerCase()
+      if (['cancelada', 'cancelado'].includes(state)) continue
+      const name = row.isla_nombre?.trim() || 'Sin isla'
+      const group = groups.get(name) ?? { isla_nombre: name, pending: 0, postponed: 0, completed: 0, total: 0 }
+      group.total++
+      if (['hecho', 'completada', 'completado'].includes(state)) group.completed++
+      else if (['aplazada', 'aplazado'].includes(state)) group.postponed++
+      else group.pending++
+      groups.set(name, group)
+    }
+  const islands = history ? [...groups.values()].sort((a, b) => b.total - a.total) : upcoming
+  const total = islands.reduce((s, r) => s + r.total, 0)
+  return (
+    <Card
+      key={String(history)}
+      title="Agenda por isla"
+      count={islands.length}
+      height={28}
+      control={
+        <select
+          aria-label="Periodo por isla"
+          value={history ? 'all' : 'next'}
+          onChange={(e) => setHistory(e.target.value === 'all')}
+        >
+          <option value="next">Hoy + 7 días</option>
+          <option value="all">Historial</option>
+        </select>
+      }
+    >
+      {(start, end) => (
+        <table className="ag-islands" aria-label="Agenda por isla">
+          <thead>
+            <tr>
+              <th>Isla</th>
+              <th>Pend.</th>
+              <th>Aplaz.</th>
+              <th>Hechas</th>
+              <th>Total</th>
+              <th title="Porcentaje de actividades del periodo">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {islands.slice(start, end).map((i) => (
+              <tr key={i.isla_nombre}>
+                <td title={i.isla_nombre}>{i.isla_nombre}</td>
+                <td>{i.pending}</td>
+                <td>{i.postponed}</td>
+                <td>{i.completed}</td>
+                <td>
+                  <b>{i.total}</b>
+                </td>
+                <td>{number.format(total ? (100 * i.total) / total : 0)} %</td>
+              </tr>
+            ))}
+            {!islands.length && (
+              <tr>
+                <td colSpan={6}>Sin actividades en este periodo</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  )
+}
+
 function Agenda({
   rows,
   today,
   edit,
-  onClose,
+  selected,
+  setSelected,
+  upcoming,
 }: {
   rows: Activity[]
   today: string
   edit: (row: Activity) => void
-  onClose: () => void
+  selected: string
+  setSelected: (s: string) => void
+  upcoming: Island[]
 }) {
-  const [selected, setSelected] = useState(today)
   const [week, setWeek] = useState(false)
+  const [picked, setPicked] = useState('')
   const date = new Date(selected + 'T12:00:00')
   const year = date.getFullYear(),
     month = date.getMonth()
   const first = (new Date(year, month, 1).getDay() + 6) % 7
+  const offset = (n: number) => dayKey(new Date(year, month, date.getDate() + n))
+  const monday = (date.getDay() + 6) % 7
+  const days = Array.from({ length: 7 }, (_, i) => offset(i - monday))
+  const visible = rows.filter((r) => (week ? days.includes(r.fecha_actividad) : r.fecha_actividad === selected))
+  const detail =
+    visible.find((r) => r.agenda_id === picked) ??
+    visible.find((r) => r.fecha_actividad === selected) ??
+    visible[0]
   const dayTones = new Map<string, Set<string>>()
   for (const row of rows) {
-    const colors = dayTones.get(row.fecha_actividad) ?? new Set<string>()
-    colors.add(tone(row, today))
-    dayTones.set(row.fecha_actividad, colors)
+    const tones = dayTones.get(row.fecha_actividad) ?? new Set<string>()
+    tones.add(tone(row, today))
+    dayTones.set(row.fecha_actividad, tones)
   }
   const monthRows = rows.filter((r) => r.fecha_actividad.startsWith(selected.slice(0, 7)))
-  const shift = (delta: number) => {
-    setWeek(false)
-    setSelected(dayKey(new Date(year, month + delta, 1)))
+  function select(key: string) {
+    setSelected(key)
+    setPicked('')
   }
-  const weekEnd = dayKey(new Date(year, month, date.getDate() + 6))
-  const visible = rows.filter(
-    (r) => r.fecha_actividad >= selected && r.fecha_actividad <= (week ? weekEnd : selected),
-  )
-  const title = week
-    ? shortDate(selected) + ' – ' + shortDate(weekEnd)
-    : selected === today
-      ? 'Agenda de hoy'
-      : 'Agenda del ' + shortDate(selected)
+  const shift = (delta: number) => select(dayKey(new Date(year, month + delta, 1)))
+  const title = selected === today ? 'Agenda de hoy' : 'Agenda del ' + shortDate(selected)
+  function event(row: Activity) {
+    return (
+      <button
+        key={row.agenda_id}
+        className="ag-event"
+        data-tone={tone(row, today)}
+        aria-pressed={detail === row}
+        title={[row.cliente_nombre, row.tipo, row.resumen].filter(Boolean).join(' · ')}
+        onClick={() => {
+          setSelected(row.fecha_actividad)
+          setPicked(row.agenda_id)
+        }}
+        onDoubleClick={() => edit(row)}
+      >
+        <b>{row.cliente_nombre || row.tipo}</b>
+        <span>{row.estado}</span>
+        <small>{[row.tipo?.replaceAll('_', ' '), row.isla_nombre, row.resumen].filter(Boolean).join(' · ')}</small>
+      </button>
+    )
+  }
   return (
     <>
-      <article className="db-card db-calendar">
-        <header>
-          <h3>Agenda del mes</h3>
-          <button aria-label="Mes anterior" onClick={() => shift(-1)}>
-            <ChevronLeft />
+      <div className="ag-tools">
+        <div className="ag-switch">
+          <button aria-pressed={!week} onClick={() => setWeek(false)}>
+            Día
           </button>
-          <button
-            className="db-month"
-            title="Volver a hoy"
-            onClick={() => {
-              setSelected(today)
-              setWeek(false)
-              onClose()
-            }}
-          >
-            {date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
+          <button aria-pressed={week} onClick={() => setWeek(true)}>
+            Semana
           </button>
-          <button aria-label="Mes siguiente" onClick={() => shift(1)}>
-            <ChevronRight />
-          </button>
-        </header>
-        <div className="db-days">
-          {['Sem', 'L', 'M', 'X', 'J', 'V', 'S', 'D'].map((day) => (
-            <b key={day}>{day}</b>
-          ))}
-          {Array.from({ length: 48 }, (_, i) => {
-            const col = i % 8,
-              offset = Math.floor(i / 8) * 7 + Math.max(col - 1, 0) + 1 - first
-            const d = new Date(year, month, offset),
-              key = dayKey(d)
-            if (!col)
+        </div>
+        <button
+          aria-label={week ? 'Semana anterior' : 'Día anterior'}
+          onClick={() => select(offset(week ? -7 : -1))}
+        >
+          <ChevronLeft />
+        </button>
+        <b>
+          {week
+            ? shortDate(days[0]) + ' – ' + shortDate(days[6])
+            : date.toLocaleDateString('es-ES', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+        </b>
+        <button
+          aria-label={week ? 'Semana siguiente' : 'Día siguiente'}
+          onClick={() => select(offset(week ? 7 : 1))}
+        >
+          <ChevronRight />
+        </button>
+        <button onClick={() => select(today)}>Hoy</button>
+        <span>
+          {visible.length} {visible.length === 1 ? 'actividad' : 'actividades'}
+        </span>
+      </div>
+      <div className="ag-grid">
+        {week ? (
+          <div className="ag-week">
+            {days.map((key, i) => {
+              const events = visible.filter((r) => r.fecha_actividad === key)
               return (
+                <article key={key} data-current={key === today}>
+                  <button
+                    className="ag-day"
+                    aria-label={'Abrir día ' + shortDate(key)}
+                    aria-pressed={key === selected}
+                    onClick={() => {
+                      select(key)
+                      setWeek(false)
+                    }}
+                  >
+                    {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][i]} {Number(key.slice(-2))}
+                  </button>
+                  {events.slice(0, 2).map(event)}
+                  {events.length > 2 ? (
+                    <button
+                      className="ag-more"
+                      onClick={() => {
+                        select(key)
+                        setWeek(false)
+                      }}
+                    >
+                      +{events.length - 2} más
+                    </button>
+                  ) : !events.length ? (
+                    <small>Sin citas</small>
+                  ) : null}
+                </article>
+              )
+            })}
+          </div>
+        ) : (
+          <>
+            <article className="db-card db-calendar">
+              <header>
+                <h3>Agenda del mes</h3>
+                <button aria-label="Mes anterior" onClick={() => shift(-1)}>
+                  <ChevronLeft />
+                </button>
                 <button
-                  key={i}
-                  className="db-week"
-                  aria-label={'Semana del ' + shortDate(key)}
+                  className="db-month"
+                  title="Volver a hoy"
                   onClick={() => {
-                    setSelected(key)
-                    setWeek(true)
-                    onClose()
+                    select(today)
+                    setWeek(false)
                   }}
                 >
-                  {weekNumber(d)}
+                  {date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
                 </button>
-              )
-            const tones = dayTones.get(key)
-            return (
-              <button
-                key={i}
-                aria-label={shortDate(key)}
-                aria-pressed={week ? key >= selected && key <= weekEnd : selected === key}
-                className={d.getMonth() !== month ? 'db-other' : ''}
-                data-tone={
-                  tones?.has('green')
-                    ? 'green'
-                    : tones?.has('red')
-                      ? 'red'
-                      : tones?.has('blue')
-                        ? 'blue'
-                        : undefined
-                }
-                onClick={() => {
-                  setSelected(key)
-                  setWeek(false)
-                  onClose()
-                }}
-              >
-                {d.getDate()}
+                <button aria-label="Mes siguiente" onClick={() => shift(1)}>
+                  <ChevronRight />
+                </button>
+              </header>
+              <div className="db-days">
+                {['Sem', 'L', 'M', 'X', 'J', 'V', 'S', 'D'].map((day) => (
+                  <b key={day}>{day}</b>
+                ))}
+                {Array.from({ length: 48 }, (_, i) => {
+                  const col = i % 8,
+                    offset = Math.floor(i / 8) * 7 + Math.max(col - 1, 0) + 1 - first
+                  const d = new Date(year, month, offset),
+                    key = dayKey(d)
+                  if (!col)
+                    return (
+                      <button
+                        key={i}
+                        className="db-week"
+                        aria-label={'Semana del ' + shortDate(key)}
+                        onClick={() => {
+                          select(key)
+                          setWeek(true)
+                        }}
+                      >
+                        {weekNumber(d)}
+                      </button>
+                    )
+                  const tones = dayTones.get(key)
+                  return (
+                    <button
+                      key={i}
+                      aria-label={shortDate(key)}
+                      aria-pressed={selected === key}
+                      className={d.getMonth() !== month ? 'db-other' : ''}
+                      data-tone={
+                        tones?.has('green')
+                          ? 'green'
+                          : tones?.has('red')
+                            ? 'red'
+                            : tones?.has('blue')
+                              ? 'blue'
+                              : undefined
+                      }
+                      onClick={() => {
+                        select(key)
+                        setWeek(false)
+                      }}
+                    >
+                      {d.getDate()}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="db-counts">
+                {[
+                  ['blue', 'Pendientes'],
+                  ['green', 'Hechas'],
+                  ['red', 'Vencidas'],
+                ].map(([color, label]) => (
+                  <span key={color} data-tone={color}>
+                    {label} <b>{monthRows.filter((r) => tone(r, today) === color).length}</b>
+                  </span>
+                ))}
+              </div>
+            </article>
+            <Card key={selected} title={title} count={visible.length} height={54}>
+              {(start, end) =>
+                visible.length ? (
+                  visible.slice(start, end).map(event)
+                ) : (
+                  <div className="db-empty">
+                    <CalendarDays />
+                    Sin actividades para este día.
+                  </div>
+                )
+              }
+            </Card>
+          </>
+        )}
+        <article className="db-card ag-detail">
+          <header>
+            <h3>Detalle de actividad</h3>
+            {detail && (
+              <button className="ag-edit" onClick={() => edit(detail)}>
+                Editar actividad
               </button>
-            )
-          })}
-        </div>
-        <div className="db-counts">
-          {[
-            ['blue', 'Pendientes'],
-            ['green', 'Hechas'],
-            ['red', 'Vencidas'],
-          ].map(([color, label]) => (
-            <span key={color} data-tone={color}>
-              {label} <b>{monthRows.filter((r) => tone(r, today) === color).length}</b>
-            </span>
-          ))}
-        </div>
-      </article>
-      <Card key={title} title={title} count={visible.length} height={54}>
-        {(start, end) =>
-          visible.length ? (
-            visible.slice(start, end).map((r) => (
-              <button
-                type="button"
-                title="Editar actividad"
-                onClick={() => edit(r)}
-                className="db-activity"
-                key={r.agenda_id}
-                data-tone={tone(r, today)}
-              >
-                <b title={r.cliente_nombre}>{r.cliente_nombre || r.tipo}</b>
-                <span>
-                  {shortDate(r.fecha_actividad)} · {r.estado}
-                </span>
-                <small title={r.resumen}>
-                  {[r.tipo, r.isla_nombre, r.prioridad, r.resumen].filter(Boolean).join(' · ')}
-                </small>
-              </button>
-            ))
-          ) : (
-            <div className="db-empty">
-              <CalendarDays />
-              Sin actividades registradas para este periodo.
+            )}
+          </header>
+          {detail ? (
+            <div className="ag-info" data-tone={tone(detail, today)}>
+              <strong title={detail.cliente_nombre}>
+                {detail.tipo?.replaceAll('_', ' ')} · {detail.cliente_nombre}
+              </strong>
+              <span>
+                {[shortDate(detail.fecha_actividad), detail.isla_nombre, detail.estado, detail.prioridad]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <p title={detail.resumen}>{detail.resumen || 'Sin resumen'}</p>
+              {detail.fecha_seguimiento && <small>Seguimiento · {shortDate(detail.fecha_seguimiento)}</small>}
             </div>
-          )
-        }
-      </Card>
+          ) : (
+            <div className="db-empty">Selecciona una actividad del calendario.</div>
+          )}
+        </article>
+        <IslandPanel rows={rows} upcoming={upcoming} />
+      </div>
     </>
   )
 }
@@ -463,6 +632,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
   const [month, setMonth] = useState<number>()
   const [full, setFull] = useState(false)
   const [editor, setEditor] = useState<Activity | 'new' | null>(null)
+  const [selected, setSelected] = useState(() => dayKey(new Date()))
   const [panel, setPanel] = useState(0)
   useEffect(() => {
     let active = true
@@ -505,17 +675,14 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
     setData(undefined)
     setRefresh((v) => v + 1)
   }
-  const titles =
-    mode === 'agenda'
-      ? ['Calendario', 'Actividades', ...panels.agenda.map((p) => p[1])]
-      : panels[mode].map((p) => p[1])
+  const titles = panels[mode].map((p) => p[1])
   return (
-    <section className="db-main">
+    <section className={mode === 'agenda' ? 'db-main ag-main' : 'db-main'}>
       {full && data && <AgendaList rows={data.activities ?? []} open={setEditor} close={() => setFull(false)} />}
       {editor && (
         <ActivityEditor
           row={editor === 'new' ? null : editor}
-          today={dayKey(today)}
+          today={editor === 'new' ? selected : dayKey(today)}
           close={() => setEditor(null)}
           changed={() => {
             setEditor(null)
@@ -600,33 +767,38 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
               </article>
             ))}
           </div>
-          {titles.length > 1 && (
-            <select
-              className="db-picker"
-              aria-label="Panel del resumen"
-              value={panel}
-              onChange={(e) => setPanel(+e.target.value)}
-            >
-              {titles.map((name, i) => (
-                <option key={name} value={i}>
-                  {name}
-                </option>
-              ))}
-            </select>
+          {mode === 'agenda' ? (
+            <Agenda
+              rows={data.activities ?? []}
+              today={dayKey(today)}
+              edit={setEditor}
+              selected={selected}
+              setSelected={setSelected}
+              upcoming={(data.island_rows ?? []) as Island[]}
+            />
+          ) : (
+            <>
+              {titles.length > 1 && (
+                <select
+                  className="db-picker"
+                  aria-label="Panel del resumen"
+                  value={panel}
+                  onChange={(e) => setPanel(+e.target.value)}
+                >
+                  {titles.map((name, i) => (
+                    <option key={name} value={i}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className={'db-panels db-' + mode} data-panel={panel}>
+                {panels[mode].map((item) => (
+                  <TablePanel key={item[0]} panel={item} data={data} />
+                ))}
+              </div>
+            </>
           )}
-          <div className={'db-panels db-' + mode} data-panel={panel}>
-            {mode === 'agenda' && (
-              <Agenda
-                rows={data.activities ?? []}
-                today={dayKey(today)}
-                edit={setEditor}
-                onClose={() => setPanel(1)}
-              />
-            )}
-            {panels[mode].map((item) => (
-              <TablePanel key={item[0]} panel={item} data={data} />
-            ))}
-          </div>
         </>
       )}
     </section>

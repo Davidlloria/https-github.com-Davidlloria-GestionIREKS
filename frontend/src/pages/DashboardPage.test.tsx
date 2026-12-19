@@ -168,3 +168,40 @@ it('starts with real summary fields and offers the agenda and courses', async ()
   fireEvent.click(screen.getByText('Próximos cursos'))
   expect(open).toHaveBeenCalledWith('courses')
 })
+
+it('calcula el porcentaje sobre todas las islas y permite consultar el historial', async () => {
+  agendaGet.mockResolvedValue({
+    activities: [],
+    island_rows: [
+      { isla_nombre: 'Tenerife', pending: 1, postponed: 0, completed: 0, total: 1 },
+      { isla_nombre: 'Gran Canaria', pending: 3, postponed: 0, completed: 0, total: 3 },
+    ],
+  })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
+  const table = within(await screen.findByRole('table', { name: 'Agenda por isla' }))
+  expect(table.getByText('25 %')).toBeInTheDocument()
+  fireEvent.click(screen.getByLabelText('Agenda por isla siguiente'))
+  expect(table.getByText('75 %')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Periodo por isla'), { target: { value: 'all' } })
+  expect(screen.getByText('Sin actividades en este periodo')).toBeInTheDocument()
+  expect(screen.queryByText(/Clientes sin seguimiento|Clientes a reactivar/)).toBeNull()
+})
+
+it('muestra semanas de lunes a domingo y vuelve al día seleccionado', async () => {
+  agendaGet.mockResolvedValue({ activities: [] })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Semana' }))
+  const days = screen.getAllByLabelText(/^Abrir día /)
+  expect(days).toHaveLength(7)
+  expect(days[0]).toHaveTextContent('Lun')
+  expect(days[6]).toHaveTextContent('Dom')
+  const monday = days[0].getAttribute('aria-label')
+  fireEvent.click(screen.getByLabelText('Semana siguiente'))
+  expect(screen.getAllByLabelText(/^Abrir día /)[0].getAttribute('aria-label')).not.toBe(monday)
+  fireEvent.click(screen.getByLabelText('Semana anterior'))
+  fireEvent.click(screen.getAllByLabelText(/^Abrir día /)[0])
+  expect(screen.getByRole('button', { name: 'Día' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText(monday!.replace('Abrir día ', ''))).toHaveAttribute('aria-pressed', 'true')
+})
