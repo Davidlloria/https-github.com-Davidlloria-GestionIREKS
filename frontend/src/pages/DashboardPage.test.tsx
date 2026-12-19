@@ -21,12 +21,20 @@ const sample = {
   purchase_month: '2026-08',
 }
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   vi.mocked(apiGet).mockImplementation((path, ...args) =>
     path === '/dashboard/summary' ? Promise.resolve(sample) : agendaGet(path, ...args),
   )
 })
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
 
@@ -77,6 +85,7 @@ it('retries failed requests and opens the corresponding React module', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Agenda' }))
   fireEvent.click(await screen.findByText('Reintentar'))
   await screen.findByText('Plan del día')
+  agendaGet.mockResolvedValue({ orders: [], start: '2025-12-20', end: '2026-12-19' })
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Pedidos'))
   expect(await screen.findByRole('heading', { name: 'Pedidos recientes' })).toBeInTheDocument()
   fireEvent.click(screen.getByText('Ver pedidos'))
@@ -191,4 +200,36 @@ it('muestra semanas de lunes a domingo y vuelve al día seleccionado', async () 
   fireEvent.click(screen.getAllByLabelText(/^Abrir día /)[0])
   expect(screen.getByRole('button', { name: 'Día' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByLabelText(monday!.replace('Abrir día ', ''))).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('counts orders per article, uses all kg and filters receipts independently of the ranking', async () => {
+  const lines = Array.from({ length: 11 }, (_, i) => ({
+    code: String(i),
+    name: 'Producto ' + i,
+    ordered: 10,
+    documented: 0,
+    pending: 0,
+    received: 0,
+  }))
+  const orders = [
+    { key: 'a', number: 'CENTRAL-A', day: '2026-12-01', lines },
+    {
+      key: 'b',
+      number: 'CENTRAL-B',
+      day: '2026-11-01',
+      lines: [{ ...lines[4], ordered: 90, documented: 90, received: 60, pending: 30 }],
+    },
+  ]
+  agendaGet.mockResolvedValue({ orders, start: '2025-12-20', end: '2026-12-19' })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(within(screen.getByRole('complementary')).getByText('Pedidos'))
+  expect(await screen.findByText('2 / 2')).toBeInTheDocument()
+  expect(agendaGet).toHaveBeenCalledWith('/dashboard/orders', { period: '12m' })
+  fireEvent.click(screen.getByText('Mercancía por recibir'))
+  expect(screen.queryByText('CENTRAL-A')).toBeNull()
+  expect(screen.getByText('50 %')).toBeInTheDocument()
+  expect(screen.getAllByText('5 %', { exact: true })).toHaveLength(9)
+  fireEvent.change(screen.getByLabelText('Periodo de pedidos'), { target: { value: '30d' } })
+  await screen.findByText('Pedidos recientes')
+  expect(agendaGet).toHaveBeenCalledWith('/dashboard/orders', { period: '30d' })
 })

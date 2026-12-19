@@ -1,3 +1,4 @@
+import { OrdersSummary } from './OrdersSummary'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   LayoutDashboard,
@@ -13,8 +14,6 @@ import {
   ChevronRight,
   RefreshCw,
   Plus,
-  ClipboardList,
-  Clock3,
   CircleCheck,
   Package,
   TriangleAlert,
@@ -46,7 +45,7 @@ const sections = [
   ['settings', 'Configuración', Settings],
   ['queries', 'Consultas', Brain],
 ] as const
-type Mode = Exclude<(typeof sections)[number][0], 'summary' | 'work' | 'queries' | 'settings'>
+type Mode = Exclude<(typeof sections)[number][0], 'summary' | 'work' | 'queries' | 'settings' | 'orders'>
 type Cell = string | number | null
 type Row = Record<string, Cell>
 type Summary = {
@@ -62,12 +61,6 @@ type Metric = [string, string, LucideIcon, string]
 type Panel = [string, string, string[], string[]]
 const metrics: Record<Mode, Metric[]> = {
   agenda: [],
-  orders: [
-    ['total_orders', 'Pedidos', ShoppingCart, 'blue'],
-    ['received_kg', 'Kg recibidos', CircleCheck, 'green'],
-    ['pending_kg', 'Kg pendientes', ClipboardList, 'orange'],
-    ['incident_orders', 'Incidencias', Clock3, 'red'],
-  ],
   warehouse: [
     ['total_stock_kg', 'Stock total (kg)', Package, 'blue'],
     ['risk_items', 'Riesgos', TriangleAlert, 'red'],
@@ -89,28 +82,6 @@ const metrics: Record<Mode, Metric[]> = {
 }
 const panels: Record<Mode, Panel[]> = {
   agenda: [],
-  orders: [
-    [
-      'recent_orders',
-      'Pedidos recientes',
-      ['Pedido', 'Almacén', 'Sem.', 'Fecha', 'Kg pedido', 'Recibidos', 'Pend.'],
-      ['pedido_numero', 'almacen_nombre', 'semana', 'pedido_fecha', 'ordered_kg', 'received_kg', 'pending_kg'],
-    ],
-    [
-      'pending_orders',
-      'Artículos pendientes',
-      ['Fecha', 'Pedido', 'Artículo', 'Kg pend.'],
-      ['pedido_fecha', 'pedido_numero', 'articulo_label', 'pending_kg'],
-    ],
-    ['top_articles', 'Top artículos pedidos', ['Artículo', 'Kg'], ['article_name', 'ordered_kg']],
-    [
-      'warehouse_rows',
-      'Más pendiente por almacén',
-      ['Almacén', 'Abiertos', 'Kg pend.', 'Últ. recepción'],
-      ['almacen_nombre', 'open_orders', 'pending_kg', 'last_receipt'],
-    ],
-    ['state_rows', 'Resumen por estado', ['Estado', 'Pedidos', 'Kg'], ['status', 'count', 'kg']],
-  ],
   warehouse: [
     [
       'risk_rows',
@@ -713,7 +684,7 @@ function Overview({ mode, open }: { mode: Mode; open: (view: ViewKey) => void })
 }
 
 export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
-  const [mode, setMode] = useState<Mode | 'settings' | 'work' | 'summary'>('summary')
+  const [mode, setMode] = useState<Mode | 'orders' | 'settings' | 'work' | 'summary'>('summary')
   const [visitedWork, setVisitedWork] = useState(false)
   return (
     <div className="db-shell">
@@ -744,6 +715,8 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
       )}
       {mode === 'summary' ? (
         <HomeSummary agenda={() => setMode('agenda')} open={onChangeView} />
+      ) : mode === 'orders' ? (
+        <OrdersSummary open={() => onChangeView('orders')} />
       ) : mode === 'work' ? null : mode === 'settings' ? (
         <ConfigurationPage onBack={() => setMode('summary')} />
       ) : (

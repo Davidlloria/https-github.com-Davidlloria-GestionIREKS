@@ -190,15 +190,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }
-.db-orders {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-.db-orders article {
-  grid-column: span 2;
-}
-.db-orders article:first-child {
-  grid-column: span 4;
-}
 .db-warehouse {
   grid-template-columns: repeat(10, minmax(0, 1fr));
 }

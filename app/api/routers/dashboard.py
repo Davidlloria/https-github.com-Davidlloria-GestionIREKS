@@ -4,6 +4,7 @@ from datetime import date, datetime
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
+from app.services.central_orders import CentralOrders, Period, central_orders
 from app.services.customer_dashboard_service import (
     CustomerDashboardService, DashboardIslandRow, DashboardReactivationRow,
 )
@@ -62,7 +63,9 @@ def agenda() -> Agenda:
 
 
 @router.get("/orders")
-def orders() -> OrderDashboardSnapshot:
+def orders(period: Period | None = None) -> OrderDashboardSnapshot | CentralOrders:
+    if period:
+        return central_orders(period, date.today())
     return OrderDashboardService().load_snapshot()
 
 
