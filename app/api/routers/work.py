@@ -2,6 +2,7 @@
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 import base64
 import os
@@ -187,3 +188,54 @@ def work_action(command: Command, service: WorkFilesService = Depends(work_servi
         raise HTTPException(400, str(exc)) from exc
     except OSError as exc:
         raise HTTPException(409, "Windows no pudo completar la operación. Comprueba los permisos.") from exc
+
+
+class Preview(BaseModel):
+    kind: Literal["image", "text", "pdf"]
+    content: str
+    truncated: bool = False
+
+
+_render_lock = Lock()
+
+
+@router.get("/preview")
+def preview(path: str, service: WorkFilesService = Depends(work_service)) -> Preview:
+    try:
+        target = service.checked_path(relative(path), allow_root=False)
+        if not target.is_file():
+            raise WorkFilesError("Selecciona un archivo.")
+        suffix = target.suffix.lower()
+        if suffix in {".txt", ".csv", ".md", ".log", ".json", ".xml"}:
+            with target.open("rb") as source:
+                data = source.read(65537)
+            text = data[:65536].decode("utf-8-sig", errors="replace")
+            return Preview(kind="text", content=text, truncated=len(data) > 65536)
+        if suffix not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".pdf"}:
+            raise HTTPException(415, "Formato sin vista previa.")
+        if target.stat().st_size > 25 * 1024 * 1024:
+            raise HTTPException(413, "Archivo demasiado grande para la vista previa.")
+        with _render_lock:
+            if suffix == ".pdf":
+                import fitz
+                with fitz.open(str(target)) as document:
+                    page = document[0]
+                    scale = min(2, 1400 / max(page.rect.width, page.rect.height))
+                    png = page.get_pixmap(matrix=fitz.Matrix(scale, scale)).tobytes("png")
+            else:
+                from PIL import Image, ImageOps
+                with Image.open(target, formats=["PNG", "JPEG", "WEBP", "GIF", "BMP"]) as image:
+                    if image.width * image.height > 30000000:
+                        raise HTTPException(413, "Imagen demasiado grande.")
+                    image.thumbnail((1400, 1400))
+                    buffer = BytesIO()
+                    ImageOps.exif_transpose(image).convert("RGBA").save(buffer, "PNG")
+                    png = buffer.getvalue()
+        return Preview(kind="pdf" if suffix == ".pdf" else "image",
+                       content="data:image/png;base64," + base64.b64encode(png).decode("ascii"))
+    except WorkFilesError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except HTTPException:
+        raise
+    except (OSError, RuntimeError, ValueError, IndexError, ZeroDivisionError, SyntaxError) as exc:
+        raise HTTPException(422, "No se pudo generar la vista previa.") from exc

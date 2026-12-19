@@ -23,7 +23,7 @@ afterEach(() => {
   cleanup()
   vi.resetAllMocks()
 })
-it('navigates folders, filters, shows details and keeps Delete in the search box local', async () => {
+it('navigates folders, filters, shows preview and keeps Delete in the search box local', async () => {
   mount()
   const first = await screen.findByRole('option', { name: /Visitas/ })
   fireEvent.doubleClick(first)
@@ -35,8 +35,8 @@ it('navigates folders, filters, shows details and keeps Delete in the search box
   fireEvent.change(search, { target: { value: 'PDF' } })
   expect(screen.getAllByRole('option')).toHaveLength(1)
   fireEvent.click(screen.getByRole('option'))
-  fireEvent.click(screen.getByLabelText('Detalles'))
-  expect(screen.getByText('Ubicación')).toBeInTheDocument()
+  fireEvent.click(screen.getByLabelText('Vista previa'))
+  expect(screen.getByRole('heading', { name: 'Vista previa' })).toBeInTheDocument()
   fireEvent.keyDown(search, { key: 'Delete' })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(apiPost).not.toHaveBeenCalled()
@@ -78,7 +78,7 @@ it('asks again before changing an extension', async () => {
   )
 })
 
-it('ajusta las carpetas, reserva espacio para detalles y recupera el ancho inicial', async () => {
+it('ajusta las carpetas, reserva espacio para la vista previa y recupera el ancho inicial', async () => {
   mount()
   const bar = await screen.findByRole('separator', { name: 'Ancho del panel de carpetas' })
   const width = () => bar.getAttribute('aria-valuenow')
@@ -87,10 +87,27 @@ it('ajusta las carpetas, reserva espacio para detalles y recupera el ancho inici
   expect(width()).toBe('32')
   fireEvent.keyDown(bar, { key: 'End' })
   expect(width()).toBe('55')
-  fireEvent.click(screen.getByLabelText('Detalles'))
+  fireEvent.click(screen.getByLabelText('Vista previa'))
   expect(width()).toBe('40')
-  fireEvent.click(screen.getByLabelText('Detalles'))
+  fireEvent.click(screen.getByLabelText('Vista previa'))
   expect(width()).toBe('55')
   fireEvent.doubleClick(bar)
   expect(width()).toBe('30')
+})
+
+it('despliega y contrae sin navegar y permite redimensionar la vista previa', async () => {
+  mount()
+  fireEvent.click(await screen.findByLabelText('Desplegar Visitas'))
+  await screen.findByText('Sin subcarpetas')
+  fireEvent.click(screen.getByLabelText('Contraer Visitas'))
+  expect(screen.queryByText('Sin subcarpetas')).toBeNull()
+  expect(screen.getAllByRole('option')).toHaveLength(2)
+  vi.mocked(apiGet).mockResolvedValueOnce({ kind: 'text', content: 'Prueba de lectura' })
+  fireEvent.click(screen.getByRole('option', { name: /Informe/ }))
+  fireEvent.click(screen.getByLabelText('Vista previa'))
+  await screen.findByText('Prueba de lectura')
+  const bar = screen.getByLabelText('Ancho de la vista previa')
+  fireEvent.keyDown(bar, { key: 'ArrowLeft' })
+  expect(bar.getAttribute('aria-valuenow')).toBe('32')
+  expect(apiPost).not.toHaveBeenCalled()
 })

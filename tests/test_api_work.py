@@ -59,3 +59,28 @@ def test_file_commands(workspace, monkeypatch):
         monkeypatch.setattr(os, "startfile", lambda path: opened.append(Path(path)))
         assert request("open", "B/new.csv") == 200
         assert opened == [root / "B/new.csv"]
+
+
+def test_preview(workspace):
+    from PIL import Image
+    import fitz
+    client, root = workspace
+
+    def get(name):
+        return client.get("/work/preview", params={"path": name})
+
+    assert get("A/item.txt").json()["content"] == "test"
+    assert get("../outside.txt").status_code == 400
+    assert get("A").status_code == 400
+    assert client.get("/work/preview?path=A/item.txt", headers={"origin": "https://example.org"}).status_code == 403
+    (root / "large.txt").write_bytes(b"x" * 70000)
+    assert get("large.txt").json()["truncated"]
+    (root / "file.exe").touch()
+    assert get("file.exe").status_code == 415
+    Image.new("RGB", (8, 8)).save(root / "test.png")
+    assert get("test.png").json()["content"].startswith("data:image/png;base64,")
+    with fitz.open() as doc:
+        doc.new_page()
+        doc.save(str(root / "test.pdf"))
+    assert get("test.pdf").json()["kind"] == "pdf"
+    assert "/work/preview" in client.get("/openapi.json").json()["paths"]

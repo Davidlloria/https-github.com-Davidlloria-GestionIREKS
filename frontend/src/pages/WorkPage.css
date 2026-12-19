@@ -24,7 +24,6 @@
 }
 .wk .wk-bar,
 .wk .wk-actions,
-.wk-paging,
 .wk-path,
 .wk-modal-actions {
   display: flex;
@@ -104,7 +103,6 @@
 .wk .wk-content,
 .wk .wk-center,
 .wk .wk-tree,
-.wk-paged,
 .wk-rows {
   flex: 1;
   min-height: 0;
@@ -119,7 +117,7 @@
   padding-right: 8px;
 }
 .wk .wk-tree h3,
-.wk .wk-details h3 {
+.wk .wk-preview h3 {
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -234,48 +232,6 @@
   overflow-wrap: anywhere;
   font-size: 12px;
 }
-.wk .wk-details {
-  flex: 0 0 21%;
-  border-left: 1px solid var(--line);
-  padding-left: 12px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-  color: #526580;
-}
-.wk .wk-details > svg {
-  width: 44px;
-  height: 44px;
-  margin-bottom: 10px;
-}
-.wk .wk-details b {
-  display: block;
-  color: #172f51;
-}
-.wk .wk-details p {
-  margin: 9px 0;
-}
-.wk .wk-details :is(p, b) {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.wk .wk-paging {
-  justify-content: flex-end;
-  gap: 3px;
-  padding-top: 3px;
-  border-top: 1px solid var(--line);
-  color: #67778c;
-  font-size: 11px;
-}
-.wk .wk-paging button {
-  height: 26px;
-  padding: 3px;
-}
-.wk .wk-paging svg {
-  color: #395374;
-  fill: none;
-}
 .wk .wk-empty {
   margin: auto;
   text-align: center;
@@ -383,9 +339,6 @@
   .wk .wk-actions {
     gap: 3px;
   }
-  .wk .wk-details {
-    font-size: 12px;
-  }
 }
 @media (max-width: 960px) {
   .wk .wk-actions button span,
@@ -404,9 +357,6 @@
   }
   .wk .wk-bar input {
     width: 155px;
-  }
-  .wk .wk-details {
-    flex-basis: 145px;
   }
 }
 .wk-host:not([hidden]) {
@@ -429,18 +379,9 @@
 .wk .wk-path button:first-child svg {
   color: #295cb0;
 }
-.wk .wk-tree .wk-rows > button {
-  flex: none;
-  width: 100%;
-}
-.wk .wk-paged > .wk-rows {
-  flex: 1 1 0;
-}
+
 .wk .wk-views button {
   padding-inline: 6px;
-}
-.wk .wk-paging button {
-  width: auto;
 }
 
 .wk img {
@@ -452,10 +393,7 @@
   width: 33px;
   height: 33px;
 }
-.wk .wk-details img {
-  width: 44px;
-  height: 44px;
-}
+
 .wk-target {
   display: flex;
   gap: 8px;
@@ -470,8 +408,7 @@
 .wk-dialog .wk-dest .wk-rows button {
   flex: none;
 }
-.wk-dialog .wk-rows button,
-.wk-dialog .wk-paging button {
+.wk-dialog .wk-rows button {
   border: none;
 }
 .wk-dialog .wk-target {
@@ -479,9 +416,7 @@
   background: #f1f6ff;
   border-radius: 7px;
 }
-.wk-dialog .wk-paging button {
-  height: 26px;
-}
+
 .wk .wk-dialog {
   width: min(485px, 92vw);
 }
@@ -495,9 +430,6 @@
 .wk .wk-dialog .wk-delete {
   background: #fff1f2;
   color: #b5273e;
-}
-.wk .wk-tree .wk-paging button {
-  height: 26px;
 }
 
 .wk-divider {
@@ -518,4 +450,60 @@
 }
 .wk-divider:is(:hover, :focus-visible, :active)::after {
   background: #245fd6;
+}
+
+.wk-rows,
+.wk-preview {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #a1b3cc transparent;
+}
+.wk .wk-icons {
+  grid-template-columns: repeat(auto-fill, minmax(min(110px, 100%), 1fr));
+}
+.wk .wk-branch {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.wk .wk-branch button {
+  padding: 3px;
+  flex: 1;
+}
+.wk .wk-branch .wk-toggle {
+  flex: 0 0 22px;
+}
+.wk .wk-branch .wk-toggle svg {
+  color: #57708f;
+  width: 15px;
+}
+.wk .wk-tree small {
+  padding-left: 24px;
+  color: #64748b;
+}
+.wk .wk-preview {
+  flex: 0 0 var(--wk-preview);
+  padding: 0 8px;
+  color: #526580;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.wk .wk-preview b,
+.wk .wk-preview small {
+  display: block;
+  margin-bottom: 8px;
+}
+.wk .wk-preview img {
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.wk .wk-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.5 Consolas,
+    monospace;
 }

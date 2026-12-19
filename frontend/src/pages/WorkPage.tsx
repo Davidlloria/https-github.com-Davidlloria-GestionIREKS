@@ -17,7 +17,7 @@ import {
   House,
 } from 'lucide-react'
 import { apiGet, apiPost } from '../api/http'
-import { FileIcon, FolderTree, Paged } from './WorkFileViews'
+import { FileIcon, FolderTree, Divider, Preview } from './WorkFileViews'
 import { dateLabel, fileSize, join, parent, type Entry, type Listing } from './workFiles'
 import './WorkPage.css'
 
@@ -47,13 +47,12 @@ export function WorkPage({ active }: { active: boolean }) {
   const [selected, setSelected] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; dir: number }>({ key: 'name', dir: 1 })
   const [icons, setIcons] = useState(false)
-  const [details, setDetails] = useState(false)
+  const [preview, setPreview] = useState(false)
   const [width, setWidth] = useState(30)
-  const maxWidth = details ? 40 : 55
+  const [previewWidth, setPreviewWidth] = useState(30)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const maxWidth = preview ? Math.min(40, 70 - previewWidth) : 55
   const shownWidth = Math.min(width, maxWidth)
-  function resize(percent: number) {
-    setWidth(Math.max(22, Math.min(maxWidth, Math.round(percent))))
-  }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [context, setContext] = useState<{ x: number; y: number }>()
@@ -96,6 +95,7 @@ export function WorkPage({ active }: { active: boolean }) {
       .then((result) => {
         if (!live) return
         setListing(result)
+        setExpanded((prev) => ({ ...prev, ...Object.fromEntries(result.ancestors.map((a) => [a.path, true])) }))
         if (result.path !== path) {
           setHistory((h) => ({ paths: h.paths.map((p, i) => (i === h.index ? result.path : p)), index: h.index }))
           setSelected('')
@@ -279,13 +279,13 @@ export function WorkPage({ active }: { active: boolean }) {
             </button>
           </div>
           <button
-            aria-label="Detalles"
-            title="Detalles"
-            aria-pressed={details}
-            onClick={() => setDetails(!details)}
+            aria-label="Vista previa"
+            title="Vista previa"
+            aria-pressed={preview}
+            onClick={() => setPreview(!preview)}
           >
             <PanelRight />
-            <span>Detalles</span>
+            <span>Vista previa</span>
           </button>
         </div>
         {error && (
@@ -294,43 +294,17 @@ export function WorkPage({ active }: { active: boolean }) {
           </div>
         )}
         {listing?.path === path && listing ? (
-          <div className="wk-content" style={{ '--wk-folders': shownWidth + '%' } as CSSProperties}>
-            <FolderTree listing={listing} navigate={(target) => navigate(target)} />
-            <div
-              className="wk-divider"
-              role="separator"
-              tabIndex={0}
-              aria-label="Ancho del panel de carpetas"
-              aria-orientation="vertical"
-              aria-valuemin={22}
-              aria-valuemax={maxWidth}
-              aria-valuenow={shownWidth}
-              aria-valuetext={shownWidth + ' %'}
-              title="Arrastra para ajustar el ancho · Doble clic para restablecer"
-              onDoubleClick={() => setWidth(30)}
-              onPointerDown={(e) => {
-                if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
-              }}
-              onPointerMove={(e) => {
-                const bar = e.currentTarget
-                if (!bar.hasPointerCapture(e.pointerId)) return
-                const box = bar.parentElement!.getBoundingClientRect()
-                resize(((e.clientX - box.left - bar.offsetWidth / 2) * 100) / box.width)
-              }}
-              onKeyDown={(e) => {
-                if (e.altKey || e.ctrlKey || e.metaKey) return
-                const keys: Record<string, number> = {
-                  ArrowLeft: shownWidth - 2,
-                  ArrowRight: shownWidth + 2,
-                  Home: 22,
-                  End: maxWidth,
-                }
-                if (Object.hasOwn(keys, e.key)) {
-                  e.preventDefault()
-                  resize(keys[e.key])
-                }
-              }}
+          <div
+            className="wk-content"
+            style={{ '--wk-folders': shownWidth + '%', '--wk-preview': previewWidth + '%' } as CSSProperties}
+          >
+            <FolderTree
+              listing={listing}
+              navigate={navigate}
+              expanded={expanded}
+              toggle={(key, open) => setExpanded((prev) => ({ ...prev, [key]: open }))}
             />
+            <Divider value={shownWidth} max={maxWidth} change={setWidth} />
             <div className="wk-center">
               {!icons && (
                 <div className="wk-sort">
@@ -342,89 +316,68 @@ export function WorkPage({ active }: { active: boolean }) {
                   ))}
                 </div>
               )}
-              <Paged
-                key={JSON.stringify([path, filter, sort, icons])}
-                count={items.length}
-                focus={items.findIndex((i) => i.name === selected)}
-                icons={icons}
-                onPage={() => setSelected('')}
-                label="Contenido"
-              >
-                {(start, end, cols) =>
-                  items.length ? (
-                    <div
-                      role="listbox"
-                      aria-label="Contenido de Trabajo"
-                      className={icons ? 'wk-icons' : ''}
-                      style={{ gridTemplateColumns: 'repeat(' + cols + ',minmax(0,1fr))' }}
-                    >
-                      {items.slice(start, end).map((item) => (
-                        <div
-                          key={item.name}
-                          className="wk-item"
-                          tabIndex={0}
-                          role="option"
-                          aria-selected={item === chosen}
-                          title={item.name}
-                          onClick={() => setSelected(item.name)}
-                          onFocus={() => setSelected(item.name)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault()
-                              open(item)
-                            }
-                          }}
-                          onDoubleClick={() => open(item)}
-                          onContextMenu={(e) => {
+              <div className="wk-rows" key={JSON.stringify([path, filter, sort, icons])}>
+                {items.length ? (
+                  <div role="listbox" aria-label="Contenido de Trabajo" className={icons ? 'wk-icons' : ''}>
+                    {items.map((item) => (
+                      <div
+                        key={item.name}
+                        className="wk-item"
+                        tabIndex={0}
+                        role="option"
+                        aria-selected={item === chosen}
+                        title={item.name}
+                        onClick={() => setSelected(item.name)}
+                        onFocus={() => setSelected(item.name)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
                             e.preventDefault()
-                            setSelected(item.name)
-                            setContext({
-                              x: Math.min(e.clientX, innerWidth - 190),
-                              y: Math.min(e.clientY, innerHeight - 173),
-                            })
-                          }}
-                        >
-                          {icons ? (
-                            <>
+                            open(item)
+                          }
+                        }}
+                        onDoubleClick={() => open(item)}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          setSelected(item.name)
+                          setContext({
+                            x: Math.min(e.clientX, innerWidth - 190),
+                            y: Math.min(e.clientY, innerHeight - 173),
+                          })
+                        }}
+                      >
+                        {icons ? (
+                          <>
+                            <FileIcon item={item} icon={listing.icons?.[item.kind]} />
+                            <span>{item.name}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>
                               <FileIcon item={item} icon={listing.icons?.[item.kind]} />
-                              <span>{item.name}</span>
-                            </>
-                          ) : (
-                            <>
-                              <span>
-                                <FileIcon item={item} icon={listing.icons?.[item.kind]} />
-                                <strong>{item.name}</strong>
-                              </span>
-                              <span>{dateLabel(item)}</span>
-                              <span title={item.kind}>{item.kind}</span>
-                              <span>{fileSize(item)}</span>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="wk-empty">{filter ? 'No hay coincidencias.' : 'Esta carpeta está vacía.'}</p>
-                  )
-                }
-              </Paged>
-            </div>
-            {details && (
-              <div className="wk-details">
-                <h3>Detalles</h3>
-                {chosen ? (
-                  <>
-                    <FileIcon item={chosen} icon={listing.icons?.[chosen.kind]} />
-                    <b title={chosen.name}>{chosen.name}</b>
-                    <p>
-                      {chosen.kind} {!chosen.folder && fileSize(chosen)}
-                    </p>
-                    <p>{dateLabel(chosen)}</p>Ubicación<p title={join('Trabajo', path)}>{join('Trabajo', path)}</p>
-                  </>
+                              <strong>{item.name}</strong>
+                            </span>
+                            <span>{dateLabel(item)}</span>
+                            <span title={item.kind}>{item.kind}</span>
+                            <span>{fileSize(item)}</span>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 ) : (
-                  <p>Selecciona un elemento.</p>
+                  <p className="wk-empty">{filter ? 'No hay coincidencias.' : 'Esta carpeta está vacía.'}</p>
                 )}
               </div>
+            </div>
+            {preview && (
+              <>
+                <Divider right value={previewWidth} max={70 - shownWidth} change={setPreviewWidth} />
+                <Preview
+                  key={JSON.stringify([path, selected, chosen?.modified, reload])}
+                  path={path}
+                  item={chosen}
+                />
+              </>
             )}
           </div>
         ) : (
@@ -575,26 +528,24 @@ function WorkDialog({
               <strong title={join('Trabajo', destination)}>{join('Trabajo', destination)}</strong>
             </div>
             <div className="wk-dest">
-              <Paged key={destination} count={folders.length} rowHeight={32} label="Destinos">
-                {(start, end) =>
-                  folders.length ? (
-                    folders.slice(start, end).map((i) => (
-                      <button
-                        key={i.name}
-                        type="button"
-                        title={i.name}
-                        disabled={busy || listing?.path !== destination}
-                        onClick={() => go(join(destination, i.name))}
-                      >
-                        <FolderOpen />
-                        <span>{i.name}</span>
-                      </button>
-                    ))
-                  ) : (
-                    <p>No hay más subcarpetas.</p>
-                  )
-                }
-              </Paged>
+              <div className="wk-rows" key={destination}>
+                {folders.length ? (
+                  folders.map((i) => (
+                    <button
+                      key={i.name}
+                      type="button"
+                      title={i.name}
+                      disabled={busy || listing?.path !== destination}
+                      onClick={() => go(join(destination, i.name))}
+                    >
+                      <FolderOpen />
+                      <span>{i.name}</span>
+                    </button>
+                  ))
+                ) : (
+                  <p>No hay más subcarpetas.</p>
+                )}
+              </div>
             </div>
           </>
         ) : confirm ? (

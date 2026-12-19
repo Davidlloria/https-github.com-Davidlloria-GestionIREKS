@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { apiGet } from '../api/http'
+import { useState, useRef, useEffect } from 'react'
 import {
-  ChevronLeft,
+  ChevronDown,
   ChevronRight,
   File,
   FileText,
@@ -29,116 +30,197 @@ export function FileIcon({ item, icon }: { item: Entry; icon?: string }) {
   return <File />
 }
 
-export function Paged({
-  count,
-  focus = -1,
-  label,
-  icons = false,
-  rowHeight = 36,
-  onPage,
-  children,
-}: {
-  count: number
-  focus?: number
-  label: string
-  icons?: boolean
-  rowHeight?: number
-  onPage?: () => void
-  children: (start: number, end: number, cols: number) => ReactNode
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 500, h: 250 })
-  const [page, setPage] = useState(0)
+type BranchProps = {
+  listing: Listing
+  navigate: (path: string) => void
+  expanded: Record<string, boolean>
+  toggle: (path: string, open: boolean) => void
+}
+
+function Branch(props: BranchProps & { path: string; name: string; depth: number }) {
+  const { listing, navigate, expanded, toggle, path, name, depth } = props
+  const known = listing.ancestors.find((a) => a.path === path)
+  const open = expanded[path] ?? !!known
+  const [extra, setExtra] = useState<string[]>()
+  const [failed, setFailed] = useState(false)
+  const current = listing.path === path
+  const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!ref.current || typeof ResizeObserver === 'undefined') return
-    const watcher = new ResizeObserver(([entry]) =>
-      setSize({ w: entry.contentRect.width, h: entry.contentRect.height }),
-    )
-    watcher.observe(ref.current)
-    return () => watcher.disconnect()
-  }, [])
-  const cols = icons ? Math.max(1, Math.floor(size.w / 115)) : 1
-  const limit = Math.max(1, Math.floor(size.h / (icons ? 92 : rowHeight))) * cols
-  const last = Math.max(0, Math.ceil(count / limit) - 1)
-  const [prev, setPrev] = useState([focus, limit])
-  if (prev[0] !== focus || prev[1] !== limit) {
-    setPrev([focus, limit])
-    if (focus >= 0) setPage(Math.floor(focus / limit))
-  }
-  const current = Math.min(last, page),
-    start = current * limit,
-    end = Math.min(count, start + limit)
+    if (current) ref.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [current])
+  useEffect(() => {
+    if (!open || known) return
+    let live = true
+    apiGet<Listing>('/work', { path })
+      .then((data) => {
+        if (live) {
+          const branch = data.ancestors.find((a) => a.path === path)
+          setFailed(!branch)
+          setExtra(branch?.folders)
+        }
+      })
+      .catch(() => {
+        if (live) setFailed(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [open, known, path, listing])
+  const folders = known?.folders ?? extra
   return (
-    <div className="wk-paged">
-      <div className="wk-rows" ref={ref}>
-        {children(start, end, cols)}
+    <>
+      <div className="wk-branch" style={{ paddingLeft: Math.min(42, depth * 12) }}>
+        <button
+          className="wk-toggle"
+          aria-label={(open ? 'Contraer ' : 'Desplegar ') + name}
+          aria-expanded={open}
+          onClick={() => toggle(path, !open)}
+        >
+          {open ? <ChevronDown /> : <ChevronRight />}
+        </button>
+        <button
+          ref={ref}
+          title={join('Trabajo', path)}
+          aria-current={current ? 'location' : undefined}
+          onClick={() => navigate(path)}
+        >
+          {open ? <FolderOpen /> : <Folder />}
+          <span>{name}</span>
+        </button>
       </div>
-      <div className="wk-paging">
-        <span>
-          {count ? start + 1 : 0}–{end} de {count}
-        </span>
-        <button
-          type="button"
-          disabled={!current}
-          aria-label={label + ' anterior'}
-          onClick={() => {
-            onPage?.()
-            setPage(current - 1)
-          }}
-        >
-          <ChevronLeft />
-        </button>
-        <button
-          type="button"
-          disabled={current === last}
-          aria-label={label + ' siguiente'}
-          onClick={() => {
-            onPage?.()
-            setPage(current + 1)
-          }}
-        >
-          <ChevronRight />
-        </button>
+      {open &&
+        (failed && !known ? (
+          <small>No se pudo leer la carpeta.</small>
+        ) : folders ? (
+          folders.length ? (
+            folders.map((child) => (
+              <Branch {...props} key={child} name={child} path={join(path, child)} depth={depth + 1} />
+            ))
+          ) : (
+            <small>Sin subcarpetas</small>
+          )
+        ) : (
+          <small>Cargando…</small>
+        ))}
+    </>
+  )
+}
+
+export function FolderTree(props: BranchProps) {
+  return (
+    <div className="wk-tree">
+      <h3>Carpetas</h3>
+      <div className="wk-rows">
+        <Branch {...props} path="" name="Trabajo" depth={0} />
       </div>
     </div>
   )
 }
-export function FolderTree({ listing, navigate }: { listing: Listing; navigate: (path: string) => void }) {
-  const rows = [{ path: '', name: 'Trabajo', depth: 0 }]
-  function append(index: number) {
-    const node = listing.ancestors[index]
-    if (!node) return
-    for (const name of node.folders) {
-      const path = join(node.path, name)
-      rows.push({ path, name, depth: index + 1 })
-      if (listing.ancestors[index + 1]?.path === path) append(index + 1)
+
+type Content = { kind: 'text' | 'image' | 'pdf'; content: string; truncated: boolean }
+export function Preview({ path, item }: { path: string; item?: Entry }) {
+  const [content, setContent] = useState<Content | null>()
+  useEffect(() => {
+    if (!item || item.folder) return
+    let live = true
+    const timer = setTimeout(
+      () =>
+        apiGet<Content>('/work/preview', { path: join(path, item.name) })
+          .then((data) => {
+            if (live) setContent(data)
+          })
+          .catch(() => {
+            if (live) setContent(null)
+          }),
+      150,
+    )
+    return () => {
+      live = false
+      clearTimeout(timer)
     }
-  }
-  append(0)
+  }, [item, path])
   return (
-    <div className="wk-tree">
-      <h3>Carpetas</h3>
-      <Paged
-        count={rows.length}
-        focus={rows.findIndex((r) => r.path === listing.path)}
-        rowHeight={32}
-        label="Carpetas"
-      >
-        {(start, end) =>
-          rows.slice(start, end).map(({ path, name, depth }) => (
-            <button
-              key={path}
-              title={join('Trabajo', path)}
-              aria-current={listing.path === path ? 'location' : undefined}
-              style={{ paddingLeft: 8 + Math.min(depth, 4) * 11 }}
-              onClick={() => navigate(path)}
-            >
-              {path === listing.path ? <FolderOpen /> : <Folder />}
-              <span>{name}</span>
-            </button>
-          ))
+    <aside className="wk-preview">
+      <h3>Vista previa</h3>
+      {item ? (
+        <>
+          <b>{item.name}</b>
+          {item.folder ? (
+            <p>Selecciona un archivo para ver su contenido.</p>
+          ) : content === undefined ? (
+            <p>Cargando…</p>
+          ) : !content ? (
+            <p>Vista previa no disponible.</p>
+          ) : content.kind === 'text' ? (
+            <>
+              <pre>{content.content}</pre>
+              {content.truncated && <small>Primeros 64 KB</small>}
+            </>
+          ) : (
+            <>
+              {content.kind === 'pdf' && <small>Primera página</small>}
+              <img src={content.content} alt={item.name} />
+            </>
+          )}
+        </>
+      ) : (
+        <p>Selecciona un archivo.</p>
+      )}
+    </aside>
+  )
+}
+
+export function Divider({
+  right = false,
+  value,
+  max,
+  change,
+}: {
+  right?: boolean
+  value: number
+  max: number
+  change: (value: number) => void
+}) {
+  const min = right ? 18 : 22
+  const step = right ? -2 : 2
+  function resize(n: number) {
+    change(Math.max(min, Math.min(max, Math.round(n))))
+  }
+  return (
+    <div
+      className="wk-divider"
+      role="separator"
+      tabIndex={0}
+      aria-label={right ? 'Ancho de la vista previa' : 'Ancho del panel de carpetas'}
+      aria-orientation="vertical"
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      aria-valuetext={value + ' %'}
+      title="Arrastra para ajustar el ancho · Doble clic para restablecer"
+      onDoubleClick={() => resize(30)}
+      onPointerDown={(e) => {
+        if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const bar = e.currentTarget
+        if (!bar.hasPointerCapture(e.pointerId)) return
+        const box = bar.parentElement!.getBoundingClientRect()
+        resize((((right ? box.right - e.clientX : e.clientX - box.left) - bar.offsetWidth / 2) * 100) / box.width)
+      }}
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return
+        const keys: Record<string, number> = {
+          ArrowLeft: value - step,
+          ArrowRight: value + step,
+          Home: min,
+          End: max,
         }
-      </Paged>
-    </div>
+        if (Object.hasOwn(keys, e.key)) {
+          e.preventDefault()
+          resize(keys[e.key])
+        }
+      }}
+    />
   )
 }
