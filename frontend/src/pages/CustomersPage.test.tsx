@@ -14,6 +14,7 @@ const catalogs = {
 const baseCustomer = {
   cliente_id: 'C-1',
   cliente_codigo: 101,
+  cliente_codigo_distribuidor: '00-A7',
   cliente_nombre_comercial: 'Cliente Uno',
   cliente_nombre_fiscal: 'Cliente Uno SL',
   cliente_nombre_interno: 'Interno Uno',
@@ -108,6 +109,10 @@ describe('CustomersPage CRUD', () => {
     const { unmount } = render(<CustomersPage />)
     try {
       expect(await screen.findByText('Malta', {}, { timeout: 3000 })).toBeInTheDocument()
+      expect(screen.getByText('00-A7')).toBeInTheDocument()
+      expect(screen.getByLabelText('Código del distribuidor')).toHaveValue('00-A7')
+      expect(screen.queryByText('Prospección')).not.toBeInTheDocument()
+      expect(within(screen.getByLabelText('Tipo de cliente')).getAllByRole('option').map(item => item.textContent)).toEqual(['Directo', 'Indirecto'])
       fireEvent.click(screen.getByRole('button', { name: 'Comparar' }))
       expect(screen.getByText('Diferencia')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('tab', { name: 'Recetas' }))
@@ -129,10 +134,10 @@ describe('CustomersPage CRUD', () => {
     const distributor = { ...baseCustomer, cliente_id: 'IGSA', cliente_codigo: 690, cliente_nombre_comercial: 'IGSA', cliente_tipo: '  DISTRIBUIDOR  ' }
     const counterNames = ['Contado CADELSA / IGSA', 'Contado IGSA TNF', 'Contado IGSA LPA']
     customerStore = [distributor, ...Array.from({ length: 24 }, (_, i) => ({
-      ...baseCustomer, cliente_id: `NORMAL-${i}`, cliente_codigo: i + 1,
+      ...baseCustomer, cliente_id: `NORMAL-${i}`, cliente_codigo: i + 1, cliente_codigo_distribuidor: String(i + 1),
       cliente_nombre_comercial: `Cliente normal ${i}`, cliente_tipo: 'directo',
     })), ...counterNames.map((name, i) => ({
-      ...baseCustomer, cliente_id: `CONTADO-${i}`, cliente_codigo: 500 + i,
+      ...baseCustomer, cliente_id: `CONTADO-${i}`, cliente_codigo: 500 + i, cliente_codigo_distribuidor: '',
       cliente_nombre_comercial: name, cliente_tipo: 'indirecto',
     }))]
     vi.mocked(listCustomers)
@@ -145,21 +150,14 @@ describe('CustomersPage CRUD', () => {
       expect(screen.getByText(counterNames[0])).toBeInTheDocument()
       fireEvent.click(screen.getByLabelText('Página siguiente'))
       expect(await screen.findByText('Contado IGSA LPA')).toBeInTheDocument()
+      expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
       expect(screen.getByText('26–27 de 27')).toBeInTheDocument()
       expect(listCustomers).toHaveBeenCalledWith('', 25, 25)
       counterNames.slice(1).forEach((name) => expect(screen.getByText(name)).toBeInTheDocument())
       expect(screen.queryByText('IGSA', { exact: true })).not.toBeInTheDocument()
       expect(screen.getByText('27 visibles')).toBeInTheDocument()
-      fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'distributors' } })
-      expect(await screen.findByText('IGSA', { exact: true })).toBeInTheDocument()
-      expect(await screen.findByDisplayValue('IGSA')).toBeInTheDocument()
-      expect(getCustomerDetail).toHaveBeenCalledWith('IGSA')
-      expect(screen.getByText(/Histórico de ventas: abre Ventas/)).toBeInTheDocument()
-      counterNames.forEach((name) => expect(screen.queryByText(name)).not.toBeInTheDocument())
-      expect(screen.getByText('1 visibles')).toBeInTheDocument()
-      fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'customers' } })
-      expect(await screen.findByText(counterNames[0])).toBeInTheDocument()
-      expect(await screen.findByDisplayValue('Cliente normal 0')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Vista de clientes o distribuidores')).not.toBeInTheDocument()
+      expect(getCustomerDetail).not.toHaveBeenCalledWith('IGSA')
       vi.mocked(generateCustomerListing).mockResolvedValueOnce({
         status: 'ready', message: '', title: 'Distribuidores', headers: ['Cod.', 'Nombre comercial'],
         rows: [['690', 'IGSA']], source: 'ChatGPT', used_ai: true,
@@ -172,9 +170,7 @@ describe('CustomersPage CRUD', () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Pasar al listado' }))
       expect(await screen.findByText('No hay clientes para los filtros actuales.')).toBeInTheDocument()
       expect(screen.queryByText('IGSA', { exact: true })).not.toBeInTheDocument()
-      fireEvent.change(screen.getByLabelText('Vista de clientes o distribuidores'), { target: { value: 'distributors' } })
-      expect(await screen.findByText('IGSA', { exact: true })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Nuevo' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Nuevo' })).toBeEnabled()
       expect([vi.mocked(createCustomer).mock.calls.length, mocks.updateCustomerMock.mock.calls.length, vi.mocked(deleteCustomer).mock.calls.length]).toEqual(writesBefore)
     } finally {
       unmount()

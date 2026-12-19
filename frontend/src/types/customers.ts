@@ -32,6 +32,7 @@ export interface CustomerListingResponse {
 export interface CustomerListItem {
   cliente_id: string
   cliente_codigo: number
+  cliente_codigo_distribuidor?: string | null
   cliente_nombre_comercial: string
   cliente_nombre_fiscal: string
   cliente_cif: string

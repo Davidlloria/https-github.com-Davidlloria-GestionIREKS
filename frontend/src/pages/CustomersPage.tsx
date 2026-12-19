@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Briefcase, Users, Pencil, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, Plus, Printer, Save, Trash2, X } from 'lucide-react'
+import { Briefcase, Users, FilePen, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash2, X } from 'lucide-react'
 import {
   createCustomer,
   deleteCustomer,
@@ -96,7 +96,7 @@ const CUSTOMER_ACTIVITY_ICONS: Record<string, string> = {
   CAFETERIA: '☕',
   RESTAURANTE: '🍽',
   HOTEL: '🏨',
-  OTROS: '•',
+  OTROS: '🏪',
 }
 
 const TABS: Array<{ key: CustomerTab; label: string }> = [
@@ -137,6 +137,10 @@ function downloadListingBlob(filename: string, blob: Blob) {
 
 function customerLabel(customer: { cliente_id: string; cliente_nombre_comercial: string; cliente_nombre_fiscal: string }) {
   return customer.cliente_nombre_comercial || customer.cliente_nombre_fiscal || customer.cliente_id
+}
+
+function distributorCode(customer?: CustomerListItem | null) {
+  return customer?.cliente_codigo_distribuidor?.trim() || ''
 }
 
 function customerActivityText(customer: { cliente_actividad?: string; cliente_grupo?: string }) {
@@ -550,7 +554,7 @@ function PostalCodeField({
 
 export function CustomersPage() {
   const [search, setSearch] = useState('')
-  const [listKind, setListKind] = useState<'customers' | 'distributors'>('customers')
+
   const [islandFilter, setIslandFilter] = useState('')
   const [selectedCandidateId, setSelectedCandidateId] = useState('')
   const [activeTab, setActiveTab] = useState<CustomerTab>('sales')
@@ -622,8 +626,7 @@ export function CustomersPage() {
   const visibleCustomerRows = useMemo(() => {
     const scopedRows = customerRowsForDisplay.filter((customer) => {
       if (sector && !customerActivitySelection(customerActivityText(customer)).includes(sector)) return false
-      const isDistributor = normalizeComparableText(customer.cliente_tipo || '') === 'DISTRIBUIDOR'
-      return listKind === 'distributors' ? isDistributor : !isDistributor
+      return normalizeComparableText(customer.cliente_tipo || '') !== 'DISTRIBUIDOR'
     })
     if (listingAppliedRows) {
       return scopedRows
@@ -632,14 +635,17 @@ export function CustomersPage() {
       return scopedRows
     }
     return scopedRows.filter((customer) => normalizeLookupKey(customer.cliente_direccion_isla_id) === islandFilter)
-  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, listKind, sector])
+  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, sector])
 
   const sortedCustomerRows = useMemo(() => {
     const rows = [...visibleCustomerRows]
     rows.sort((left, right) => {
       let comparison: number
       if (sortKey === 'code') {
-        comparison = (left.cliente_codigo || 0) - (right.cliente_codigo || 0)
+        const a = distributorCode(left)
+        const b = distributorCode(right)
+        if (Boolean(a) !== Boolean(b)) return a ? -1 : 1
+        comparison = a.localeCompare(b, 'es', { numeric: true })
       } else if (sortKey === 'name') {
         comparison = compareText(customerLabel(left), customerLabel(right))
       } else {
@@ -798,7 +804,7 @@ export function CustomersPage() {
 
     const selectedCustomer = customerRows.find((row) => row.cliente_id === selectedCustomerId) || null
     const targetLabel = selectedDetail ? customerLabel(selectedDetail) : selectedCustomer ? customerLabel(selectedCustomer) : selectedCustomerId
-    const customerCode = selectedDetail?.cliente_codigo ?? selectedCustomer?.cliente_codigo ?? null
+    const customerCode = distributorCode(selectedDetail ?? selectedCustomer) || null
 
     setDeleteTarget({
       customerId: selectedCustomerId,
@@ -1010,7 +1016,7 @@ export function CustomersPage() {
       setSearch('')
       setIslandFilter('')
       setListingAppliedRows(null)
-      setListKind(saved.cliente_tipo.trim().toUpperCase() === 'DISTRIBUIDOR' ? 'distributors' : 'customers')
+
       setPanel('detail')
       setSelectedCandidateId(saved.cliente_id)
       setRefreshTick((current) => current + 1)
@@ -1026,7 +1032,7 @@ export function CustomersPage() {
       <div className="crm-field-row crm-field-row-top">
         <label className="crm-field-code">
           <span>Cod.</span>
-          <input className="input crm-field" readOnly value={draft.cliente_codigo || 'Auto'} />
+          <input className="input crm-field" aria-label="Código del distribuidor" readOnly value={isCreating ? '' : distributorCode(selectedDetail)} placeholder="—" />
         </label>
         <label className="crm-field-commercial">
           <span>Nombre comercial</span>
@@ -1220,10 +1226,9 @@ export function CustomersPage() {
       <div className="crm-types">
         <label>Tipo
           <select aria-label="Tipo de cliente" disabled={saving} value={draft.cliente_tipo.trim().toUpperCase()} onChange={e => setDraftField('cliente_tipo', e.target.value)}>
-            <option value="">Sin tipo</option>
+            <option value="" disabled hidden>Seleccionar</option>
             <option value="DIRECTO">Directo</option>
             <option value="INDIRECTO">Indirecto</option>
-            <option value="DISTRIBUIDOR">Distribuidor</option>
           </select>
         </label>
         <label>Abrev. pedido<input value={draft.cliente_abreviatura} disabled={saving} onChange={e => setDraftField('cliente_abreviatura', e.target.value)} /></label>
@@ -1240,18 +1245,7 @@ export function CustomersPage() {
           className="binary-toggle-select--customer-status"
         />
       </div>
-      <div className="crm-binary-row crm-prospect-row">
-        <span>Prospección</span>
-        <BinaryToggleSelect
-          value={draft.cliente_prospeccion}
-          onChange={(nextValue) => setDraftField('cliente_prospeccion', nextValue)}
-          trueLabel="Sí"
-          falseLabel="No"
-          disabled={saving}
-          ariaLabel="Prospección"
-          className="binary-toggle-select--customer-prospect"
-        />
-      </div>
+
     </div>
   )
 
@@ -1263,11 +1257,11 @@ export function CustomersPage() {
   return (
     <section className="customers-saas-page crm-page">
       <div className="crm-toolbar">
-        <button className="crm-new" disabled={isCreating || listKind === 'distributors'} onClick={openCreateForm}><Plus />Nuevo</button>
+        <button className="crm-new" disabled={isCreating} onClick={openCreateForm}><UserRoundPlus />Nuevo</button>
         <button className="crm-edit" disabled={!editable} onClick={() => {
           setPanel('detail')
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.crm-form .crm-field-commercial input')?.focus())
-        }}><Pencil />Editar</button>
+        }}><FilePen />Editar</button>
         <button className="crm-delete" disabled={isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash2 />Eliminar</button>
         <button onClick={openListingsModal}><List />Listados</button>
         <button disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
@@ -1282,28 +1276,9 @@ export function CustomersPage() {
       <div className="crm-work" data-panel={panel}>
         <aside className="crm-catalog">
           <div className="crm-head"><Users />
-            <select
-              className="select crm-island-select"
-              aria-label="Vista de clientes o distribuidores"
-              value={listKind}
-              disabled={isCreating || saving || deleting}
-              onChange={(event) => {
-                setListKind(event.target.value as 'customers' | 'distributors')
-                setSector('')
-                setSearch('')
-                setIslandFilter('')
-                setListingAppliedRows(null)
-                setSelectedCandidateId('')
-              }}
-            >
-              <option value="customers">Clientes</option>
-              <option value="distributors">Distribuidores</option>
-            </select>
+            Clientes
             <small>{sortedCustomerRows.length} visibles</small>
           </div>
-            {listKind === 'distributors' && (
-              <p>Histórico de ventas: abre Ventas → IREKS y selecciona el distribuidor, por ejemplo IGSA.</p>
-            )}
           <div className="crm-filters">
             <select
               className="select crm-island-select"
@@ -1415,7 +1390,7 @@ export function CustomersPage() {
             )}
 
             {(listingAppliedRows || (!customersQuery.loading && !customersQuery.error)) && !sortedCustomerRows.length && (
-              <AppStateBox kind="empty" message={listKind === 'customers' ? 'No hay clientes para los filtros actuales.' : 'No hay distribuidores para los filtros actuales.'} />
+              <AppStateBox kind="empty" message="No hay clientes para los filtros actuales." />
             )}
                   {sortedCustomerRows.slice(start, end).map((customer) => {
                     const islandLabel = resolveAddressLabel(customer.cliente_direccion_isla_id, islandNameById)
@@ -1435,7 +1410,7 @@ export function CustomersPage() {
                         }}
                         disabled={isCreating}
                       >
-                        <span className="crm-list-cell">{customer.cliente_codigo}</span>
+                        <span className="crm-list-cell" title={distributorCode(customer)}>{distributorCode(customer) || '—'}</span>
                         <span className="crm-list-cell crm-list-cell-name">
                           <span className="crm-list-cell-icon" aria-hidden="true">
                             {customerActivityIcon(customerActivityText(customer) || customer.cliente_tipo || customer.cliente_nombre_comercial)}

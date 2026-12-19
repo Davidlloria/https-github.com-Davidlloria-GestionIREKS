@@ -655,7 +655,7 @@ describe('App shell smoke', () => {
     render(<App />)
     const getNav = () => within(screen.getByRole('navigation', { name: 'Navegacion principal' }))
 
-    expect(screen.getByText('GESTIÓN IREKS')).toBeInTheDocument()
+    expect(screen.getByText('GESTIÓN')).toBeInTheDocument()
     await screen.findByRole('heading', { name: 'Dashboard' })
 
     expect(getNav().getByRole('button', { name: 'Inicio' })).toBeInTheDocument()
