@@ -19,6 +19,11 @@ type Line = Amounts & { code: string; name: string }
 type Shipment = { key: string; number: string; day: string; lines: Line[] }
 type Snapshot = { start: string; end: string; orders: Shipment[]; missing_weights: number }
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })
+const decimals = new Intl.NumberFormat('es-ES', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: 'always',
+})
 const kg = (n: number) => number.format(n) + ' kg'
 const date = (s: string) => s.split('-').reverse().join('/')
 function sum(lines: Amounts[]) {
@@ -41,7 +46,7 @@ function rank(orders: Shipment[]) {
       articles.set(line.code, a)
     }
   return [...articles.values()]
-    .sort((a, b) => b.count - a.count || b.weight - a.weight || a.name.localeCompare(b.name, 'es'))
+    .sort((a, b) => b.weight - a.weight || b.count - a.count || a.name.localeCompare(b.name, 'es'))
     .slice(0, 10)
 }
 function Pager({
@@ -89,7 +94,7 @@ function Cards({ data }: { data: Snapshot }) {
   const start = page * size
   const linePage = Math.floor(detail / size)
   const top = rank(data.orders)
-  const percent = (n: number) => (totals.ordered ? number.format((100 * n) / totals.ordered) + ' %' : '—')
+  const percent = (n: number) => (totals.ordered ? decimals.format((100 * n) / totals.ordered) + ' %' : '—')
   const share = top.reduce((n, a) => n + a.weight, 0)
   function choose(n: number) {
     select(n)
@@ -232,7 +237,7 @@ function Cards({ data }: { data: Snapshot }) {
                 <span>
                   {a.count} / {orders.length}
                 </span>
-                <b>{number.format(a.weight)}</b>
+                <b>{decimals.format(a.weight)}</b>
               </div>
             ))}
             {!top.length && <p>Sin artículos en el periodo.</p>}

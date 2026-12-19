@@ -211,6 +211,7 @@ it('counts orders per article, uses all kg and filters receipts independently of
     pending: 0,
     received: 0,
   }))
+  lines[9].ordered = 110
   const orders = [
     { key: 'a', number: 'CENTRAL-A', day: '2026-12-01', lines },
     {
@@ -227,8 +228,14 @@ it('counts orders per article, uses all kg and filters receipts independently of
   expect(agendaGet).toHaveBeenCalledWith('/dashboard/orders', { period: '12m' })
   fireEvent.click(screen.getByText('Mercancía por recibir'))
   expect(screen.queryByText('CENTRAL-A')).toBeNull()
-  expect(screen.getByText('50 %')).toBeInTheDocument()
-  expect(screen.getAllByText('5 %', { exact: true })).toHaveLength(9)
+  const ranked = screen.getByText('Artículos más pedidos').closest('article')!
+  const products = within(ranked).getAllByText(/^Producto /)
+  expect(products).toHaveLength(10)
+  expect(products[0]).toHaveTextContent('Producto 9')
+  expect(products[1]).toHaveTextContent('Producto 4')
+  expect(within(ranked).getByText('110,00')).toBeInTheDocument()
+  expect(screen.getByText('36,67 %')).toBeInTheDocument()
+  expect(screen.getAllByText('3,33 %', { exact: true })).toHaveLength(8)
   fireEvent.change(screen.getByLabelText('Periodo de pedidos'), { target: { value: '30d' } })
   await screen.findByText('Pedidos recientes')
   expect(agendaGet).toHaveBeenCalledWith('/dashboard/orders', { period: '30d' })
