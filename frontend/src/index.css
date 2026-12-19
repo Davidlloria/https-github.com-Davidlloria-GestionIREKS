@@ -3518,11 +3518,10 @@ tbody tr:hover {
 .app-topbar-nav {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  flex: 1;
   gap: 2px;
   flex-wrap: nowrap;
   min-width: 0;
-  margin-left: auto;
 }
 
 @media (max-width: 1390px) {
@@ -3553,6 +3552,8 @@ tbody tr:hover {
 
 .app-topbar-nav-item {
   display: inline-flex;
+  flex-grow: 1;
+  justify-content: center;
   align-items: center;
   gap: 8px;
   border: 1px solid transparent;
