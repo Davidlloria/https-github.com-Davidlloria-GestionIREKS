@@ -507,3 +507,71 @@
     13px/1.5 Consolas,
     monospace;
 }
+
+.wk .wk-preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.wk .wk-preview b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.wk-preview-body {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.wk .wk-pages,
+.wk-pages form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.wk .wk-pages,
+.wk-preview select {
+  margin: 4px 0 10px;
+  flex: none;
+}
+.wk .wk-pages button {
+  padding: 3px;
+  background: #edf3fb;
+  color: #2459aa;
+}
+.wk .wk-pages input {
+  width: 52px;
+  min-height: 28px;
+  padding: 2px;
+  text-align: center;
+  appearance: textfield;
+}
+.wk-pages input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.wk-preview table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 12px;
+}
+.wk-preview td {
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  max-width: 270px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wk-preview tr:nth-child(odd) {
+  background: #f4f8fd;
+}
+.wk-preview select {
+  border: 1px solid var(--line);
+  padding: 6px;
+  border-radius: 6px;
+}

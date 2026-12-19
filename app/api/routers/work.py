@@ -7,7 +7,7 @@ from typing import Literal
 import base64
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from app.services.work_files_service import WorkFilesError, WorkFilesService
@@ -191,16 +191,20 @@ def work_action(command: Command, service: WorkFilesService = Depends(work_servi
 
 
 class Preview(BaseModel):
-    kind: Literal["image", "text", "pdf"]
+    kind: Literal["image", "text", "pdf", "word", "excel"]
     content: str
     truncated: bool = False
+    pages: int = 1
+    sheets: list[str] | None = None
+    rows: list[list[str]] | None = None
 
 
 _render_lock = Lock()
 
 
 @router.get("/preview")
-def preview(path: str, service: WorkFilesService = Depends(work_service)) -> Preview:
+def preview(path: str, page: int = Query(1, ge=1), sheet: int = Query(0, ge=0),
+            service: WorkFilesService = Depends(work_service)) -> Preview:
     try:
         target = service.checked_path(relative(path), allow_root=False)
         if not target.is_file():
@@ -211,17 +215,23 @@ def preview(path: str, service: WorkFilesService = Depends(work_service)) -> Pre
                 data = source.read(65537)
             text = data[:65536].decode("utf-8-sig", errors="replace")
             return Preview(kind="text", content=text, truncated=len(data) > 65536)
-        if suffix not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".pdf"}:
+        office = suffix in {".docx", ".docm", ".xlsx", ".xlsm", ".xls", ".doc"}
+        if not office and suffix not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".pdf"}:
             raise HTTPException(415, "Formato sin vista previa.")
         if target.stat().st_size > 25 * 1024 * 1024:
             raise HTTPException(413, "Archivo demasiado grande para la vista previa.")
+        if office:
+            from app.services.work_office_preview import office_preview
+            return Preview(**office_preview(target, sheet))
+        pages = 1
         with _render_lock:
             if suffix == ".pdf":
                 import fitz
                 with fitz.open(str(target)) as document:
-                    page = document[0]
-                    scale = min(2, 1400 / max(page.rect.width, page.rect.height))
-                    png = page.get_pixmap(matrix=fitz.Matrix(scale, scale)).tobytes("png")
+                    pages = len(document)
+                    current = document[page - 1]
+                    scale = min(2, 1400 / max(current.rect.width, current.rect.height))
+                    png = current.get_pixmap(matrix=fitz.Matrix(scale, scale)).tobytes("png")
             else:
                 from PIL import Image, ImageOps
                 with Image.open(target, formats=["PNG", "JPEG", "WEBP", "GIF", "BMP"]) as image:
@@ -231,7 +241,7 @@ def preview(path: str, service: WorkFilesService = Depends(work_service)) -> Pre
                     buffer = BytesIO()
                     ImageOps.exif_transpose(image).convert("RGBA").save(buffer, "PNG")
                     png = buffer.getvalue()
-        return Preview(kind="pdf" if suffix == ".pdf" else "image",
+        return Preview(pages=pages, kind="pdf" if suffix == ".pdf" else "image",
                        content="data:image/png;base64," + base64.b64encode(png).decode("ascii"))
     except WorkFilesError as exc:
         raise HTTPException(400, str(exc)) from exc

@@ -84,3 +84,37 @@ def test_preview(workspace):
         doc.save(str(root / "test.pdf"))
     assert get("test.pdf").json()["kind"] == "pdf"
     assert "/work/preview" in client.get("/openapi.json").json()["paths"]
+
+
+def test_office_and_pdf_pages(workspace):
+    import fitz
+    from zipfile import ZipFile
+    from openpyxl import Workbook
+
+    client, root = workspace
+
+    def get(name, **params):
+        return client.get("/work/preview", params={"path": name, **params})
+
+    with ZipFile(root / "sample.docx", "w") as doc:
+        doc.writestr("word/document.xml", '<w:document xmlns:w="urn:word"><w:body><w:p><w:r>'
+                     '<w:t>Hola</w:t></w:r></w:p></w:body></w:document>')
+    assert get("sample.docx").json()["content"] == "Hola"
+    book = Workbook()
+    book.active.append(["A", 0])
+    book.create_sheet("Ventas").append(["B", 10])
+    book.save(root / "book.xlsx")
+    original = (root / "book.xlsx").read_bytes()
+    assert get("book.xlsx").json()["rows"] == [["A", "0"]]
+    assert get("book.xlsx", sheet=1).json()["rows"] == [["B", "10"]]
+    assert get("book.xlsx", sheet=2).status_code == 422
+    assert (root / "book.xlsx").read_bytes() == original
+    with fitz.open() as doc:
+        for text in ("Uno", "Dos", "Tres"):
+            doc.new_page().insert_text((50, 50), text)
+        doc.save(str(root / "pages.pdf"))
+    pages = [get("pages.pdf", page=i).json() for i in range(1, 4)]
+    assert len({p["content"] for p in pages}) == 3
+    assert all(p["pages"] == 3 for p in pages)
+    for i in (0, 4):
+        assert get("pages.pdf", page=i).status_code == 422

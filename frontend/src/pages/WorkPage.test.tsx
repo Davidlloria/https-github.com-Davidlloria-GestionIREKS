@@ -111,3 +111,38 @@ it('despliega y contrae sin navegar y permite redimensionar la vista previa', as
   expect(bar.getAttribute('aria-valuenow')).toBe('32')
   expect(apiPost).not.toHaveBeenCalled()
 })
+
+it('navega por el PDF y permite saltar a una página', async () => {
+  mount()
+  fireEvent.click(await screen.findByRole('option', { name: /Informe/ }))
+  vi.mocked(apiGet).mockResolvedValue({ kind: 'pdf', pages: 4, content: 'data:image/png;base64,AA==' })
+  fireEvent.click(screen.getByLabelText('Vista previa'))
+  fireEvent.click(await screen.findByLabelText('Página siguiente del PDF'))
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenLastCalledWith('/work/preview', expect.objectContaining({ page: 2 })),
+  )
+  const input = screen.getByLabelText('Página del PDF')
+  fireEvent.change(input, { target: { value: '4' } })
+  fireEvent.submit(input.closest('form')!)
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenLastCalledWith('/work/preview', expect.objectContaining({ page: 4 })),
+  )
+  expect(screen.getByLabelText('Página siguiente del PDF')).toBeDisabled()
+  fireEvent.click(screen.getByLabelText('Página anterior del PDF'))
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenLastCalledWith('/work/preview', expect.objectContaining({ page: 3 })),
+  )
+})
+it('selecciona hojas del libro', async () => {
+  mount()
+  fireEvent.click(await screen.findByRole('option', { name: /Informe/ }))
+  const data = { kind: 'excel', sheets: ['Uno', 'Dos'] }
+  vi.mocked(apiGet)
+    .mockResolvedValueOnce({ ...data, rows: [['enero']] })
+    .mockResolvedValueOnce({ ...data, rows: [['febrero']] })
+  fireEvent.click(screen.getByLabelText('Vista previa'))
+  await screen.findByText('enero')
+  fireEvent.change(screen.getByLabelText('Hoja de Excel'), { target: { value: '1' } })
+  await screen.findByText('febrero')
+  expect(apiPost).not.toHaveBeenCalled()
+})

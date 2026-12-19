@@ -1,6 +1,7 @@
 import { apiGet } from '../api/http'
 import { useState, useRef, useEffect } from 'react'
 import {
+  ChevronLeft,
   ChevronDown,
   ChevronRight,
   File,
@@ -117,51 +118,132 @@ export function FolderTree(props: BranchProps) {
   )
 }
 
-type Content = { kind: 'text' | 'image' | 'pdf'; content: string; truncated: boolean }
+type Content = {
+  kind: 'text' | 'image' | 'pdf' | 'word' | 'excel'
+  content: string
+  truncated: boolean
+  pages?: number
+  sheets?: string[]
+  rows?: string[][]
+}
 export function Preview({ path, item }: { path: string; item?: Entry }) {
   const [content, setContent] = useState<Content | null>()
+  const [page, setPage] = useState(1)
+  const [sheet, setSheet] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+  function go(n: number) {
+    setLoading(true)
+    setPage(n)
+  }
   useEffect(() => {
     if (!item || item.folder) return
     let live = true
-    const timer = setTimeout(
-      () =>
-        apiGet<Content>('/work/preview', { path: join(path, item.name) })
-          .then((data) => {
-            if (live) setContent(data)
-          })
-          .catch(() => {
-            if (live) setContent(null)
-          }),
-      150,
-    )
+    const timer = setTimeout(() => {
+      apiGet<Content>('/work/preview', { path: join(path, item.name), page, sheet })
+        .then((data) => {
+          if (live) {
+            setContent(data)
+            body.current?.scrollTo?.(0, 0)
+          }
+        })
+        .catch(() => {
+          if (live) setContent(null)
+        })
+        .finally(() => {
+          if (live) setLoading(false)
+        })
+    }, 150)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [item, path])
+  }, [item, path, page, sheet])
+  const pages = content?.pages ?? 1
   return (
     <aside className="wk-preview">
       <h3>Vista previa</h3>
       {item ? (
         <>
-          <b>{item.name}</b>
-          {item.folder ? (
-            <p>Selecciona un archivo para ver su contenido.</p>
-          ) : content === undefined ? (
-            <p>Cargando…</p>
-          ) : !content ? (
-            <p>Vista previa no disponible.</p>
-          ) : content.kind === 'text' ? (
-            <>
-              <pre>{content.content}</pre>
-              {content.truncated && <small>Primeros 64 KB</small>}
-            </>
-          ) : (
-            <>
-              {content.kind === 'pdf' && <small>Primera página</small>}
-              <img src={content.content} alt={item.name} />
-            </>
+          <b title={item.name}>{item.name}</b>
+          {content?.kind === 'pdf' && (
+            <div className="wk-pages">
+              <button aria-label="Página anterior del PDF" disabled={page <= 1} onClick={() => go(page - 1)}>
+                <ChevronLeft />
+              </button>
+              <form
+                key={page}
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const n = Number(new FormData(e.currentTarget).get('page'))
+                  if (n >= 1 && n <= pages && n !== page) go(n)
+                }}
+              >
+                <input
+                  name="page"
+                  aria-label="Página del PDF"
+                  type="number"
+                  min={1}
+                  max={pages}
+                  required
+                  defaultValue={page}
+                  onBlur={(e) => {
+                    e.currentTarget.value = String(page)
+                  }}
+                />
+                <span>de {pages}</span>
+              </form>
+              <button aria-label="Página siguiente del PDF" disabled={page >= pages} onClick={() => go(page + 1)}>
+                <ChevronRight />
+              </button>
+            </div>
           )}
+          {content?.kind === 'excel' && (
+            <select
+              aria-label="Hoja de Excel"
+              value={sheet}
+              onChange={(e) => {
+                setLoading(true)
+                setSheet(Number(e.target.value))
+              }}
+            >
+              {content.sheets?.map((name, i) => (
+                <option key={name} value={i}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="wk-preview-body" ref={body}>
+            {item.folder ? (
+              <p>Selecciona un archivo para ver su contenido.</p>
+            ) : loading || content === undefined ? (
+              <p>Cargando…</p>
+            ) : !content ? (
+              <p>Vista previa no disponible.</p>
+            ) : content.kind === 'excel' ? (
+              content.rows?.length ? (
+                <table>
+                  <tbody>
+                    {content.rows.map((row, i) => (
+                      <tr key={i}>
+                        {row.map((value, j) => (
+                          <td key={j}>{value}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p>Hoja vacía.</p>
+              )
+            ) : content.kind === 'text' || content.kind === 'word' ? (
+              <pre>{content.content || 'Sin texto disponible.'}</pre>
+            ) : (
+              <img src={content.content} alt={item.name} />
+            )}
+          </div>
+          {content?.truncated && <small>Vista parcial por tamaño</small>}
         </>
       ) : (
         <p>Selecciona un archivo.</p>
@@ -169,7 +251,6 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
     </aside>
   )
 }
-
 export function Divider({
   right = false,
   value,
