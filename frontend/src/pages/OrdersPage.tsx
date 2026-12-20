@@ -37,6 +37,7 @@ import {
 } from './orderLedger'
 import { OrderDialog, type Task } from './OrderDialog'
 import { ReceiptIncident } from './ReceiptIncident'
+import { CaseStatus, IncidentPanel } from './IncidentPanel'
 import './OrdersPage.css'
 
 const tabs = ['Pedido', 'Albarán', 'Incidencias', 'Factura', 'Pendientes']
@@ -284,7 +285,10 @@ function Workspace({
   const note = p.notes.find((x) => x.albaran_id === noteId) || p.notes[0]
   const receipt = note ? p.own.filter((x) => x.albaran_id === note.albaran_id) : []
   const line = receipt.find((x) => x.item_id === lineId) || receipt[0]
-  const incident = p.incidents.find((x) => x.incidencia_id === incidentId) || p.incidents[0]
+  const [caseView, showCase] = useState({ id: '', view: 'main' })
+  const opened = p.incidents.filter((a) => a.shortage && a.shortage !== 'resuelta')
+  const incident = p.incidents.find((x) => x.incidencia_id === incidentId) || opened[0] || p.incidents[0]
+  const show = (view: string) => showCase({ id: incident.incidencia_id, view })
   const item = p.items.find((x) => x.id === lineId) || p.items[0]
   const product = (k: string) => d.products[k]?.name || 'Sin descripción'
   const weight = (r: Receipt) => d.products[r.articulo_id]?.weight || 0
@@ -522,11 +526,10 @@ function Workspace({
             </>
           ) : tab === 2 && incident ? (
             <>
-              {action(
-                'Editar incidencia',
-                { kind: incident.shortage ? 'Gestionar faltante' : 'Editar incidencia', incident },
-                edit,
-              )}
+              <button onClick={() => show('main')}>
+                {incident.shortage ? 'Seguimiento' : 'Editar incidencia'}
+              </button>
+              <button onClick={() => show('files')}>Adjuntos</button>
               <button
                 disabled={!del || !!incident.shortage}
                 onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
@@ -765,7 +768,7 @@ function Workspace({
                     <Icon />
                     {t}
                     {i > 0 && o && (
-                      <small>{[0, p.notes.length, p.incidents.length, invoices.length, pending.length][i]}</small>
+                      <small>{[0, p.notes.length, opened.length, invoices.length, pending.length][i]}</small>
                     )}
                   </button>
                 )
@@ -994,11 +997,7 @@ function Workspace({
                         { kind: 'Registrar faltante' },
                         add && p.own.some((r) => !r.recepcion_fisica_pendiente),
                       )}
-                      {!incident?.shortage &&
-                        action('Editar', { kind: 'Editar incidencia', incident }, edit && !!incident)}
-                      {action('Adjuntos', { kind: 'Imágenes', incident }, !!incident)}
-                      {incident?.shortage &&
-                        action('Gestionar faltante', { kind: 'Gestionar faltante', incident }, edit)}
+                      <span className="ic-status pendiente">{opened.length} faltantes abiertos</span>{' '}
                       <button
                         disabled={!incident || !del || !!incident.shortage}
                         onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
@@ -1006,30 +1005,57 @@ function Workspace({
                         Eliminar
                       </button>
                     </div>
-                    <Grid
-                      context={context}
-                      heads={['Fecha', 'Artículo', 'Lote', 'Albarán', 'Uds.', 'Estado']}
-                      rows={p.incidents.map((x) => {
-                        const r = p.own.find((a) => a.item_id === x.albaran_item_id)
-                        return {
-                          key: x.incidencia_id,
-                          select: () => J(x.incidencia_id),
-                          active: incident === x,
-                          cells: [
-                            date(x.fecha_incidencia),
-                            r && product(r.articulo_id),
-                            r?.articulo_lote,
-                            r?.albaran_numero,
-                            fmt(x.unidades_afectadas),
-                            (x.shortage || 'Observación') +
-                              ' · ' +
-                              d.images.filter((a) => a.incident === x.incidencia_id).length +
-                              ' adjuntos',
-                          ],
-                        }
-                      })}
-                    />
-                    {incident && <footer>{incident.observaciones}</footer>}
+                    <div className="ic-table">
+                      <Grid
+                        title="Incidencias del pedido"
+                        context={context}
+                        heads={['Fecha', 'Código', 'Artículo', 'Lote', 'Albarán', 'Uds.', 'Estado']}
+                        rows={p.incidents.map((x) => {
+                          const r = p.own.find((a) => a.item_id === x.albaran_item_id)
+                          const code = r?.articulo_codigo || '',
+                            name = r ? product(r.articulo_id) : '—',
+                            lot = r?.articulo_lote || '',
+                            note = r?.albaran_numero || ''
+                          return {
+                            key: x.incidencia_id,
+                            select: () => {
+                              J(x.incidencia_id)
+                              showCase({ id: x.incidencia_id, view: 'main' })
+                            },
+                            active: incident === x,
+                            sort: [
+                              x.fecha_incidencia,
+                              code,
+                              name,
+                              lot,
+                              note,
+                              x.unidades_afectadas,
+                              x.shortage || '',
+                            ],
+                            cells: [
+                              date(x.fecha_incidencia),
+                              code,
+                              <span title={name}>{name}</span>,
+                              lot,
+                              note,
+                              fmt(x.unidades_afectadas),
+                              <CaseStatus item={x} />,
+                            ],
+                          }
+                        })}
+                      />
+                    </div>
+                    {incident && (
+                      <IncidentPanel
+                        key={incident.incidencia_id + '-' + incident.shortage + '-' + incident.unidades_afectadas}
+                        item={incident}
+                        d={d}
+                        line={p.own.find((a) => a.item_id === incident.albaran_item_id)}
+                        view={caseView.id === incident.incidencia_id ? caseView.view : 'main'}
+                        change={show}
+                        run={run}
+                      />
+                    )}
                   </>
                 )}
                 {tab === 3 && (

@@ -40,6 +40,16 @@ export type Incident = {
   unidades_afectadas: number
   observaciones: string
   shortage?: string
+  tracking?: {
+    documented: number
+    counted: number
+    confirmed: boolean
+    resolution: string
+    reference: string
+    replacement: string
+    choices: { id: string; available: number }[]
+    history: { fecha: string; accion: string; detalle: string }[]
+  }
 }
 export type Product = {
   mapping_pending?: boolean
@@ -59,7 +69,7 @@ export type Desk = {
   receipts: Receipt[]
   notes: Note[]
   incidents: Incident[]
-  images: { incident: string; id: string }[]
+  images: { incident: string; id: string; name: string; mime: string; size: number }[]
   invoices: Invoice[]
   billed: Billed[]
   cancelled: Record<string, Record<string, number>>

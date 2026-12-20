@@ -9,7 +9,9 @@ vi.mock('./api/http', async (importOriginal) => {
       pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[],
       notes:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,albaran_fecha:'2026-01-04'})),
       receipts:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,item_id:id,articulo_codigo:'REF-'+id,articulo_id:id,articulo_cantidad:2,units:2,split:{'P-1':2},recepcion_fisica_pendiente:id==='B'})),
-      invoices:[], billed:[], incidents:[], images:[],
+      invoices:[], billed:[], incidents:[{pedido_id:'P-1',incidencia_id:'i1',albaran_item_id:'A',
+      fecha_incidencia:'2026-01-05',observaciones:'Recuento',unidades_afectadas:1,shortage:'pendiente',
+      tracking:{documented:2,counted:1,choices:[],history:[{fecha:'2026-01-05T10:30',accion:'Registrada',detalle:'Recuento inicial'}]}}], images:[],
     }) : path === '/settings/users' ? Promise.resolve([]) : path === '/dashboard/summary' ? Promise.resolve({
       today: '2026-12-19', today_count: 0, courses: 0, expired: 0, expiring: 0,
       sales: [], activities: [], islands: [], purchase_month: null,
@@ -739,6 +741,15 @@ describe('App shell smoke', () => {
     for(const name of ['Albarán','Incidencias','Factura','Pendientes']){
       fireEvent.click(screen.getByRole('tab',{name}))
       expect(screen.getByRole('tabpanel',{name})).toBeInTheDocument()
+      if(name==='Incidencias'){
+        expect(screen.getByText('Confirmar y ajustar stock')).toBeDisabled()
+        fireEvent.change(screen.getByLabelText('Acción'),{target:{value:'correct'}})
+        expect(screen.getByLabelText('Nuevo recuento')).toHaveValue(1)
+        fireEvent.click(screen.getByText('Historial'))
+        expect(screen.getByText('Recuento inicial')).toBeInTheDocument()
+        fireEvent.click(screen.getByText('Adjuntos · 0'))
+        expect(screen.getByText('Sin adjuntos.')).toBeInTheDocument()
+      }
       if(name==='Albarán'){
         const notes=within(screen.getByRole('table',{name:'Albaranes del pedido'}))
         const lines=within(screen.getByRole('table',{name:'Artículos del albarán'}))

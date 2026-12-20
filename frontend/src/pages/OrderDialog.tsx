@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { apiGet, apiPut, apiPostForm, apiDelete } from '../api/http'
+import { apiGet, apiPut, apiPostForm } from '../api/http'
 import {
   createOrder,
   updateOrder,
@@ -10,7 +10,7 @@ import {
   importOrderFacturaPdfUpload,
 } from '../api/orders'
 import { useAsyncResource } from '../features/useAsyncResource'
-import { useCan } from '../session'
+
 import {
   base,
   visibleNumber,
@@ -26,7 +26,6 @@ import {
   type Receipt,
   type Line,
   type Billed,
-  type Incident,
 } from './orderLedger'
 export type Task = {
   kind: string
@@ -35,7 +34,7 @@ export type Task = {
   note?: Note
   line?: Receipt
   item?: Line
-  incident?: Incident
+
   bill?: Billed
 }
 type Review = {
@@ -60,24 +59,9 @@ type Props = {
   msg: string
   go: (k: string) => void
 }
-function Picture({ id }: { id: string }) {
-  const q = useAsyncResource(() => apiGet<string>(base + 'image/' + id), '', [id])
-  if (q.data?.startsWith('JVBER'))
-    return (
-      <a download={'justificante-' + id + '.pdf'} href={'data:application/pdf;base64,' + q.data}>
-        Descargar justificante PDF
-      </a>
-    )
-  return q.data ? (
-    <img alt="Incidencia" src={'data:image/jpeg;base64,' + q.data} />
-  ) : (
-    <small>{q.error || 'Cargando…'}</small>
-  )
-}
 export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, busy, msg, go }: Props) {
-  const { kind: k, note, line, item, incident: x, bill: b } = task
-  const can = useCan(),
-    pid = o?.pedido_id || '',
+  const { kind: k, note, line, item, bill: b } = task
+  const pid = o?.pedido_id || '',
     p = project(d, pid)
   const fresh = k === 'Nuevo pedido',
     full = fresh || k === 'Editar pedido',
@@ -141,8 +125,6 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
   const single = p.lines.find((l) => l.item_id === selected)
   const sumkg = sum(keys, (id) => (counts[id] || 0) * (d.products[id]?.weight || 0))
   const upload = k.startsWith('Importar')
-  const inc = k === 'Editar incidencia'
-  const images = d.images.filter((i) => i.incident === x?.incidencia_id)
   function move(id: string, n: number) {
     const i = keys.indexOf(id)
     if (i + n < 0 || i + n >= keys.length) return
@@ -194,12 +176,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
       return
     }
     if (
-      (direct ||
-        k === 'Eliminar línea' ||
-        k === 'Confirmar recepción' ||
-        k === 'Repartir' ||
-        upload ||
-        k === 'Gestionar faltante') &&
+      (direct || k === 'Eliminar línea' || k === 'Confirmar recepción' || k === 'Repartir' || upload) &&
       !confirm(direct ? '¿Enviar ahora a ' + str('to_email') + '?' : '¿Confirmar la operación «' + k + '»?')
     )
       return
@@ -243,22 +220,6 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
           allocations: allocation,
           excess: extra,
         })
-      } else if (inc && x) {
-        await apiPut(base + 'incident/' + x.incidencia_id, {
-          unidades_afectadas: num('qty'),
-          observaciones: str('text'),
-          fecha_incidencia: str('date'),
-        })
-      } else if (k === 'Gestionar faltante' && x)
-        await apiPut(base + 'shortage/' + x.incidencia_id, {
-          action: str('action'),
-          reference: str('ref'),
-          replacement: str('replacement'),
-        })
-      else if (k === 'Imágenes' && x && file) {
-        const form = new FormData()
-        form.set('file', file)
-        await apiPostForm(base + 'image/' + x.incidencia_id, form)
       } else if (b) await apiPut(base + 'invoice/' + b.item_id, Object.fromEntries(data))
       else if (k === 'Enviar') return apiPut(base + 'mail/' + pid, { ...Object.fromEntries(data), direct })
       else if (upload && file) {
@@ -283,7 +244,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
     <div className="od-mask">
       <form role="dialog" aria-modal="true" aria-label={k} onSubmit={submit}>
         <h3>
-          {k === 'Imágenes' ? 'Adjuntos' : k}{' '}
+          {k}{' '}
           {task.pending
             ? ' · ' +
               (orders.find((a) => a.pedido_id === task.pending?.origin && !isCadelsa(a))?.pedido_numero ||
@@ -575,83 +536,12 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
               <b>Por repartir {fmt(line.units - assigned)} uds.</b>
             </>
           )}
-          {inc && (
-            <>
-              <label>
-                Fecha
-                <input type="date" name="date" required defaultValue={x?.fecha_incidencia || today()} />
-              </label>
-              <label>
-                Unidades afectadas
-                <input name="qty" required type="number" step={1} min="0" defaultValue={x?.unidades_afectadas} />
-              </label>
-              <label>
-                Observaciones
-                <textarea name="text" required defaultValue={x?.observaciones} />
-              </label>
-            </>
-          )}
-          {k === 'Gestionar faltante' && (
-            <>
-              <select name="action">
-                <option value="confirm">Confirmar faltante</option>
-                <option value="claim">Reclamar</option>
-                <option value="abono">Abono</option>
-                <option value="reposicion">Reposición</option>
-                <option value="error_recuento">Error de recuento</option>
-              </select>
-              <label>
-                Referencia
-                <input name="ref" />
-              </label>
-              <label>
-                Línea de reposición
-                <select name="replacement">
-                  <option value="">Sin reposición</option>
-                  {d.receipts
-                    .filter(
-                      (r) => r.articulo_id === p.own.find((a) => a.item_id === x?.albaran_item_id)?.articulo_id,
-                    )
-                    .map((r) => (
-                      <option key={r.item_id} value={r.item_id}>
-                        {r.albaran_numero} · {r.articulo_lote} · {fmt(r.units)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </>
-          )}
-          {k === 'Imágenes' && (
-            <div className="od-scroll">
-              {images.map((a) => (
-                <div key={a.id}>
-                  <Picture id={a.id} />
-                  {can('orders', 8) && (
-                    <button
-                      type="button"
-                      onClick={() => confirm('¿Eliminar adjunto?') && run(() => apiDelete(base + 'image/' + a.id))}
-                    >
-                      Eliminar adjunto
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {(upload || (k === 'Imágenes' && can('orders', 2))) && (
+          {upload && (
             <input
               type="file"
               required
               disabled={!!preview}
-              accept={
-                upload
-                  ? cad
-                    ? '.pdf,.xlsx'
-                    : '.pdf'
-                  : x?.shortage
-                    ? '.png,.jpg,.jpeg,.webp,.pdf'
-                    : '.png,.jpg,.jpeg,.webp'
-              }
+              accept={cad ? '.pdf,.xlsx' : '.pdf'}
               onChange={(e) => setFile(e.target.files?.[0])}
             />
           )}
@@ -711,7 +601,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
           <button type="button" disabled={busy} onClick={close}>
             Cerrar
           </button>
-          {k !== 'Ayuda' && (k !== 'Imágenes' || can('orders', 2)) && (
+          {k !== 'Ayuda' && (
             <button
               className="primary"
               disabled={

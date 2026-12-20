@@ -1,4 +1,6 @@
 """Read-only order ledger. Never post stock movements during a lookup."""
+import json
+
 from sqlmodel import Session, select
 
 from app.core.database import engine
@@ -52,15 +54,43 @@ def ledger():
                                         sub=subs.get((a.articulo_familia_id,a.articulo_subfamilia_id),""),
                                         weight=a.articulo_envase_peso_total or 0)
                     for a in db.exec(select(IngredienteIreks))}
-        shortages = {s.incidencia_id: s.estado for s in db.exec(select(PedidoFaltante))}
+        shortages = {s.incidencia_id: s for s in db.exec(select(PedidoFaltante))}
+        incidents = list(db.exec(select(PedidoIncidencia)))
+        linked = {}
+        for incident in incidents:
+            case = shortages.get(incident.incidencia_id)
+            if case and case.reposicion_item_id:
+                key = (incident.pedido_id, case.reposicion_item_id)
+                linked[key] = linked.get(key, 0) + case.cantidad_documentada - case.cantidad_recibida
+
+        def tracking(incident):
+            case = shortages.get(incident.incidencia_id)
+            if not case:
+                return None
+            choices = []
+            if case.confirmado and case.estado != "resuelta":
+                for line in receipts:
+                    if (line["item_id"] == case.albaran_item_id or line["recepcion_fisica_pendiente"]
+                            or line["albaran_fecha"] < incident.fecha_incidencia):
+                        continue
+                    available = line["split"].get(incident.pedido_id, 0) - linked.get(
+                        (incident.pedido_id, line["item_id"]), 0)
+                    if available + 1e-6 >= case.cantidad_documentada - case.cantidad_recibida:
+                        choices.append(dict(id=line["item_id"], available=available))
+            return dict(documented=case.cantidad_documentada, counted=case.cantidad_recibida,
+                        confirmed=case.confirmado, resolution=case.resolucion, reference=case.referencia,
+                        replacement=case.reposicion_item_id, choices=choices, history=json.loads(case.historial))
+
         return dict(pending=pending, products=products, cancelled=cancelled, receipts=receipts,
                     lines=list(db.exec(select(PedidoItem))), notes=list(db.exec(select(Albaran))),
                     invoices=list(db.exec(select(Factura))), billed=list(db.exec(select(FacturaItem))),
                     incidents=[dict(incidencia_id=i.incidencia_id, pedido_id=i.pedido_id,
                                     albaran_item_id=i.albaran_item_id, observaciones=i.observaciones,
                                     fecha_incidencia=i.fecha_incidencia, unidades_afectadas=i.unidades_afectadas,
-                                    shortage=shortages.get(i.incidencia_id))
-                               for i in db.exec(select(PedidoIncidencia))],
-                    images=[dict(id=i.imagen_id, incident=i.incidencia_id)
+                                    shortage=shortages[i.incidencia_id].estado if i.incidencia_id in shortages else None,
+                                    tracking=tracking(i))
+                               for i in incidents],
+                    images=[dict(id=i.imagen_id, incident=i.incidencia_id, name=i.nombre_original,
+                                mime=i.tipo_mime, size=i.tamano_bytes)
                             for i in db.exec(select(PedidoIncidenciaImagen))],
                     warehouses=query.warehouse_filter_options())

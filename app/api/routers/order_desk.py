@@ -130,9 +130,10 @@ def missing(pid: str, item: str, body: Missing):
 
 
 class Resolution(Input):
-    action: Literal["confirm", "claim", "abono", "reposicion", "error_recuento"]
+    action: Literal["correct", "confirm", "claim", "abono", "reposicion", "error_recuento"]
     reference: str
     replacement: str = ""
+    count: float | None = Field(default=None, ge=0)
 
 
 @router.put("/shortage/{uid}")
@@ -140,7 +141,13 @@ def resolve(uid: str, body: Resolution):
     service = OrderShortageService()
     with validated():
         if body.action == "confirm":
-            service.confirm(uid)
+            if body.count is None:
+                raise bad_request("Revisa el recuento antes de confirmar.")
+            service.confirm(uid, expected_received=body.count)
+        elif body.action == "correct":
+            if body.count is None:
+                raise bad_request("Indica el nuevo recuento.")
+            service.update_count(uid, body.count, body.reference)
         elif body.action == "claim":
             service.mark_claimed(uid, body.reference)
         else:
@@ -197,14 +204,20 @@ async def add_picture(uid: str, file: UploadFile):
     allowed = set(ALLOWED_IMAGE_SUFFIXES)
     if shortage:
         allowed.add(".pdf")
+    original = (file.filename or "").replace(chr(92), "/").split("/")[-1][:255]
     path = await upload_to_temp_file_path(file, field_name="Adjunto", allowed_suffixes=allowed)
     try:
         with validated():
             service = OrderIncidentService()
             if shortage:
-                service.add_attachment(uid, path)
+                saved = service.add_attachment(uid, path)
             else:
-                service.add_image(uid, path)
+                saved = service.add_image(uid, path)
+            with Session(engine) as db:
+                row = db.get(PedidoIncidenciaImagen, saved.imagen_id)
+                if row and original:
+                    row.nombre_original = original
+                    db.commit()
     finally:
         path.unlink(missing_ok=True)
 

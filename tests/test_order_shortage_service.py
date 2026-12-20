@@ -460,3 +460,38 @@ def test_orders_ui_shows_original_lots_actual_receipts_and_open_shortage(context
     page.close()
     page.deleteLater()
     app.processEvents()
+
+
+def test_react_shortage_tracking(context, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.api.main import create_app
+    from app.api.routers import order_desk
+    from app.services import order_desk as ledger
+    db, service, attachments, source = context
+    monkeypatch.setattr(ledger, "engine", db)
+    monkeypatch.setattr(order_desk, "OrderShortageService", lambda: service)
+    key = create(context, attach=False)
+    from app.api.routers import access
+    app = create_app()
+    app.dependency_overrides[access.principal] = lambda: {"id": -1, "rights": [15] * 8}
+    c = TestClient(app)
+    url = "/orders/desk/shortage/" + key
+
+    def apply(action, count=None):
+        return c.put(url, json=dict(action=action, count=count, reference="RC-42")).status_code
+
+    assert apply("correct", 19) == 200
+    assert apply("confirm", 19) == 400
+    attachments.add_attachment(key, source)
+    assert apply("confirm", 18) == 400
+    assert apply("confirm", 19) == 200
+    assert_quantities(db, 25, 5, 25)
+    assert apply("claim") == 200
+    assert apply("claim") == 400
+    assert apply("abono") == 200
+    assert_quantities(db, 25, 0, 25)
+    data = c.get("/orders/desk/data").json()
+    case = data["incidents"][0]["tracking"]
+    assert case["resolution"] == "abono" and case["counted"] == 19
+    assert case["history"][-1]["detalle"] == "RC-42"
+    assert data["images"][0]["name"] == "warehouse.pdf"
