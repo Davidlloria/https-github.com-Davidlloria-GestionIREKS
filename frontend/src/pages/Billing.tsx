@@ -1,8 +1,9 @@
+import { AppTableTotals } from '../components/AppTableTotals'
 import { useEffect, useRef, useState } from 'react'
 import { Pencil, Calculator, Delete } from 'lucide-react'
 import { apiGet, apiPut } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
-import { base, fmt, date } from './orderLedger'
+import { base, fmt, date, sum } from './orderLedger'
 import './Billing.css'
 
 const numbers = {
@@ -448,20 +449,40 @@ export function Billing({ id, edit, refresh }: Props) {
                 <td>{fmt(r.total_linea)}</td>
               </tr>
             ))}
+            {!rows.length && (
+              <tr>
+                <td colSpan={7}>{only ? 'Sin diferencias de precio' : 'Sin líneas'}</td>
+              </tr>
+            )}
           </tbody>
+          <AppTableTotals
+            label={only ? 'SUBTOTAL' : 'TOTAL'}
+            count={rows.length}
+            cells={[
+              only ? sum(rows, (r) => r.articulo_cantidad) : bill.totals.units,
+              only ? sum(rows, (r) => r.articulo_kilos) : bill.totals.kg,
+              null,
+              null,
+              null,
+              { value: only ? sum(rows, (r) => cents(r.total_linea)) / 100 : bill.totals.net, unit: '€' },
+            ]}
+          />
         </table>
-        {!rows.length && <p>{only ? 'Sin diferencias de precio' : 'Sin líneas'}</p>}
       </div>
       {l && (
         <div className="bi-bottom">
           <Rate l={l} />
         </div>
       )}
-      <footer>
-        <span>Referencia {h.factura_referencia || '—'}</span>
-        <b>
-          {fmt(bill.totals.units)} uds. · {fmt(bill.totals.kg)} kg · {fmt(bill.totals.net)} € netos
-        </b>
+      <footer className="od-summary">
+        <span>Ref. {h.factura_referencia || '—'}</span>
+        <span>
+          Neto <b>{fmt(bill.totals.net)} €</b>
+        </span>
+        <span>
+          IVA <b>{fmt(bill.totals.tax)} €</b>
+        </span>
+        <b>Total factura {fmt(h.total_factura)} €</b>
       </footer>
       {context && l && (
         <div className="od-mask" onClick={() => menu(false)}>

@@ -1,0 +1,64 @@
+table:has(> tfoot.app-totals) {
+  height: 100%;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+table:has(> tfoot.app-totals) > tbody::after {
+  content: '';
+  display: table-row;
+  height: 100%;
+}
+table:has(> tfoot.app-totals) > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f1f5fa;
+}
+table > tfoot.app-totals {
+  --total-ink: #3155ae;
+  --total-bg: #eaf1ff;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+table > tfoot.app-totals[data-tone='green'] {
+  --total-ink: #12684f;
+  --total-bg: #e5f5ee;
+}
+table > tfoot.app-totals > tr > :is(th, td) {
+  position: static;
+  padding: 8px 6px;
+  text-align: right;
+  background: var(--total-bg);
+  color: var(--total-ink);
+  font-weight: 700;
+  border-top: 2px solid var(--total-ink);
+  border-bottom: 0;
+  overflow-wrap: anywhere;
+}
+table > tfoot.app-totals > tr > th:first-child {
+  text-align: left;
+}
+table > tfoot.app-totals th small {
+  display: block;
+  font-weight: 500;
+  color: #4b6177;
+}
+table > tfoot.app-totals > tr > td[data-mark='negative'] {
+  color: #ae233c;
+}
+table > tfoot.app-totals > tr > td[data-mark='positive'] {
+  color: #12684f;
+}
+table > tfoot.app-totals > tr > td[data-mark='shared'] {
+  color: #7037ab;
+}
+@media (max-height: 750px), (max-width: 1100px) {
+  table > tfoot.app-totals > tr > :is(th, td) {
+    padding: 4px 3px;
+  }
+  table > tfoot.app-totals th small {
+    display: inline;
+    margin-left: 5px;
+  }
+}

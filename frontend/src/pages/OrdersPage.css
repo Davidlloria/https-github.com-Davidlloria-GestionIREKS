@@ -1023,3 +1023,35 @@
   color: #166543;
   background: #ddf6ea;
 }
+
+.od footer.od-summary {
+  background: white;
+  color: var(--ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 10px;
+}
+.od .od-summary .od-negative {
+  color: #ae233c;
+}
+.od .od-summary .od-positive {
+  color: #12684f;
+}
+.od .od-summary .od-shared {
+  color: #7037ab;
+}
+.od .od-scroll:has(.app-totals) {
+  scroll-padding-block: 36px 48px;
+}
+@media (max-height: 700px) {
+  .od .od-content:has(.app-totals) :is(.od-tools, .od-summary, .od-split, .bi-bottom) {
+    padding-block: 3px;
+  }
+  .od .od-content:has(.app-totals) .od-split {
+    margin-block: 2px;
+  }
+  .od .od-content:has(.app-totals) .od-track {
+    margin-block: 2px;
+    height: 5px;
+  }
+}

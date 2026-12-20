@@ -1,3 +1,5 @@
+import { AppTableTotals, type TableTotals } from '../components/AppTableTotals'
+import { orderTotals, receiptTotals } from './orderTotals'
 import { Billing } from './Billing'
 import { InvoiceImport } from './InvoiceImport'
 import { DeliveryImport } from './DeliveryImport'
@@ -56,11 +58,13 @@ const compare = (a: string | number, b: string | number) =>
     ? a - b
     : String(a).localeCompare(String(b), 'es', { numeric: true })
 function Grid({
+  totals,
   heads,
   rows,
   context,
   title,
 }: {
+  totals?: TableTotals
   title?: string
   context?: (e: React.MouseEvent, key: string) => void
   heads: string[]
@@ -133,6 +137,7 @@ function Grid({
             </tr>
           ))}
         </tbody>
+        {totals && <AppTableTotals {...totals} />}
       </table>
     </div>
   )
@@ -305,6 +310,8 @@ function Workspace({
   const item = p.items.find((x) => x.id === lineId) || p.items[0]
   const product = (k: string) => d.products[k]?.name || 'Sin descripción'
   const weight = (r: Receipt) => d.products[r.articulo_id]?.weight || 0
+  const ordered = orderTotals(p.items)
+  const delivered = receiptTotals(receipt, pid, weight)
   const received = (r: Receipt) => (r.recepcion_fisica_pendiente ? 0 : r.units)
   const pending = (d.pending?.[o?.almacen_id || ''] ?? []).map((a) => ({ ...a, w: d.products[a.id]?.weight || 0 }))
   async function run(fn: () => Promise<unknown>) {
@@ -787,7 +794,19 @@ function Workspace({
                     <div className="od-tools">{action('Editar pedido', { kind: 'Editar pedido' }, edit)}</div>
                     <Grid
                       context={context}
-                      heads={['Cód.', 'Artículo', 'Pedido', 'Kg', 'Recib.', 'Kg', 'Δ uds.']}
+                      title="Artículos del pedido"
+                      heads={['Cód.', 'Artículo', 'Uds. ped.', 'Kg ped.', 'Uds. recib.', 'Kg recib.', 'Δ uds.']}
+                      totals={{
+                        span: 2,
+                        count: p.items.length,
+                        cells: [
+                          ordered.units,
+                          ordered.kg,
+                          ordered.received,
+                          ordered.weight,
+                          { value: ordered.delta, kind: 'delta' },
+                        ],
+                      }}
                       rows={p.items.map((a) => ({
                         key: a.id,
                         active: item === a,
@@ -849,10 +868,14 @@ function Workspace({
                         ],
                       }))}
                     />
-                    <footer>
-                      Pedido {fmt(sum(p.items, (a) => a.qty * a.w))} kg{' '}
-                      <span>En albarán {fmt(sum(p.items, (a) => a.documented * a.w))} kg</span>
-                      <b>Recibido {fmt(sum(p.items, (a) => a.received * a.w))} kg</b>
+                    <footer className="od-summary">
+                      <span>
+                        En albarán para este pedido <b>{fmt(ordered.documented)} kg</b>
+                      </span>
+                      <b className={ordered.deltaKg <= -0.005 ? 'od-negative' : 'od-positive'}>
+                        Diferencia de peso {ordered.deltaKg >= 0.005 ? '+' : ''}
+                        {fmt(Math.abs(ordered.deltaKg) < 0.005 ? 0 : ordered.deltaKg)} kg
+                      </b>
                     </footer>
                   </>
                 )}
@@ -922,7 +945,27 @@ function Workspace({
                     <Grid
                       title="Artículos del albarán"
                       context={context}
-                      heads={['Código', 'Artículo / lote', 'Uds.', 'Kg', 'Recib.', 'Propias', 'Otros pedidos']}
+                      heads={[
+                        'Código',
+                        'Artículo / lote',
+                        'Uds.',
+                        'Kg doc.',
+                        'Recib.',
+                        'Propias',
+                        'Otros pedidos',
+                      ]}
+                      totals={{
+                        span: 2,
+                        tone: 'green',
+                        count: receipt.length,
+                        cells: [
+                          delivered.units,
+                          delivered.kg,
+                          delivered.received,
+                          delivered.own,
+                          { value: delivered.other, kind: 'shared' },
+                        ],
+                      }}
                       rows={receipt.map((r) => ({
                         key: r.item_id,
                         active: r === line,
@@ -947,13 +990,13 @@ function Workspace({
                           fmt(r.articulo_cantidad),
                           fmt(r.articulo_cantidad * weight(r)),
                           r.recepcion_fisica_pendiente ? '—' : fmt(r.units),
-                          fmt(r.split[pid] || 0),
+                          r.recepcion_fisica_pendiente ? '—' : fmt(r.split[pid] || 0),
                           <>
-                            {Object.entries(r.split)
-                              .filter(([k]) => k !== pid)
-                              .map(([k, n]) => (
-                                <div key={k}>{link(k, fmt(n) + ' →')}</div>
-                              ))}
+                            {r.recepcion_fisica_pendiente
+                              ? '—'
+                              : Object.entries(r.split)
+                                  .filter(([k]) => k !== pid)
+                                  .map(([k, n]) => <div key={k}>{link(k, fmt(n) + ' →')}</div>)}
                             {r.review && 'Revisar'}
                           </>,
                         ],
@@ -988,17 +1031,14 @@ function Workspace({
                         </div>
                       </div>
                     )}
-                    <footer>
-                      Entrada física {fmt(sum(receipt, (r) => received(r) * weight(r)))} kg{' '}
-                      <b>
-                        Este pedido{' '}
-                        {fmt(
-                          sum(receipt, (r) =>
-                            r.recepcion_fisica_pendiente ? 0 : (r.split[pid] || 0) * weight(r),
-                          ),
-                        )}{' '}
-                        kg
-                      </b>
+                    <footer className="od-summary">
+                      <span>
+                        Entrada física <b>{fmt(delivered.receivedKg)} kg</b>
+                      </span>
+                      <span>
+                        Este pedido <b>{fmt(delivered.ownKg)} kg</b>
+                      </span>
+                      <b className="od-shared">Otros pedidos {fmt(delivered.otherKg)} kg</b>
                     </footer>
                   </>
                 )}

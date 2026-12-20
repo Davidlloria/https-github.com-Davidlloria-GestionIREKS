@@ -1,3 +1,4 @@
+import { AppTableTotals, type TableTotals } from './AppTableTotals'
 import type { ReactNode } from 'react'
 
 export type AppDataTableColumn<T> = {
@@ -13,6 +14,7 @@ export type AppDataTableProps<T> = {
   rows: T[]
   getRowKey?: (row: T, rowIndex: number) => string | number
   emptyState?: ReactNode
+  totals?: TableTotals
   footer?: ReactNode
   className?: string
   wrapClassName?: string
@@ -24,6 +26,7 @@ export function AppDataTable<T>({
   rows,
   getRowKey,
   emptyState = 'Sin datos para mostrar.',
+  totals,
   footer,
   className,
   wrapClassName,
@@ -65,6 +68,7 @@ export function AppDataTable<T>({
               </tr>
             )}
           </tbody>
+          {totals && <AppTableTotals {...totals} />}
         </table>
       </div>
       {footer !== undefined && footer !== null && <div className="app-data-table__footer">{footer}</div>}

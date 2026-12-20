@@ -8,6 +8,12 @@
 * Todos los elementos de cada ventana, diálogo y pestaña deben quedar contenidos en el tamaño disponible, tanto maximizada como al redimensionar. No permitir barras de desplazamiento horizontales ni verticales en la ventana. Redistribuir contenido, adaptar densidad, paginar listados o usar pestañas. No ocultar contenido ni recortar controles para pasar la validación.
 * Verificar en ventana independiente y en varios tamaños, incluido el mínimo de escritorio de 800 × 600, con datos, estados vacíos y errores. Revisar que no se solapen elementos y que se pueda acceder a todos los controles.
 
+### Totales de tablas en toda la aplicación
+
+* Usar `AppTableTotals` de `frontend/src/components` dentro de la tabla o la propiedad `totals` de `AppDataTable`. Fijar la cabecera y la fila TOTAL al desplazar solo el listado. Alinear cada suma con su columna, en negrita, fondo azul o verde suave y borde superior de color.
+* Formatear cantidades e importes con dos decimales y formato español. Dejar vacías las columnas no acumulables como precio, tarifa y porcentajes. Mostrar las diferencias con signo, negativas en rojo y positivas en verde. Reservar el violeta para las asignaciones a otros pedidos.
+* Sumar todo el conjunto correspondiente, independientemente del orden o desplazamiento. Identificar los totales filtrados como SUBTOTAL. Separar los indicadores complementarios en un pie fijo y distinguir los valores documentados de las recepciones confirmadas.
+
 ## Objetivo del proyecto
 
 Modernizar una aplicación desktop Python PySide6/Qt sin romper funcionalidad existente.
