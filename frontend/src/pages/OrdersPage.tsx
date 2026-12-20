@@ -41,6 +41,7 @@ import {
   type Desk,
   type Receipt,
 } from './orderLedger'
+import { CadelsaImport } from './CadelsaImport'
 import { OrderDialog, type Task } from './OrderDialog'
 import { ReceiptIncident } from './ReceiptIncident'
 import { CaseStatus, IncidentPanel } from './IncidentPanel'
@@ -1208,6 +1209,17 @@ function Workspace({
             refresh()
           }}
         />
+      ) : task?.kind === 'Importar Cadelsa' ? (
+        <CadelsaImport
+          warehouses={d.warehouses}
+          close={() => open(null)}
+          done={(id, warehouse) => {
+            open(null)
+            go(id, warehouse)
+            say('Pedido de Cadelsa importado.')
+            refresh()
+          }}
+        />
       ) : task?.kind === 'Importar albarán' && o ? (
         <DeliveryImport
           key={pid}
@@ -1303,7 +1315,6 @@ function Workspace({
             run={run}
             busy={busy}
             msg={msg}
-            go={go}
           />
         )
       )}

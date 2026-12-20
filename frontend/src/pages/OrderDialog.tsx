@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { apiGet, apiPut, apiPostForm } from '../api/http'
+import { apiGet, apiPut } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
 
 import {
@@ -25,10 +25,6 @@ export type Task = {
   focusId?: string
 }
 type Mail = { to_email: string; subject: string; body: string }
-type Preview = {
-  source_ref: string
-  lines: { name: string; reference: string; issue: string; source: { units: number } }[]
-}
 type Props = {
   task: Task
   o?: Order
@@ -38,22 +34,11 @@ type Props = {
   run: (fn: () => Promise<unknown>) => Promise<void>
   busy: boolean
   msg: string
-  go: (k: string) => void
 }
-export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: Props) {
+export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props) {
   const { kind: k, note } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
-  const cad = k === 'Importar Cadelsa'
-  const [warehouse, W] = useState(
-    cad ? d.warehouses.find((a) => /cadelsa/i.test(a.label))?.value || '' : o?.almacen_id || '',
-  )
-  const [day, D] = useState(cad ? today() : o?.pedido_fecha || today())
-  const [preview, V] = useState(''),
-    [token, setToken] = useState(''),
-    [error, E] = useState('')
-  const [reading, setReading] = useState(false)
-  const [file, setFile] = useState<File>()
   const [direct, M] = useState(false)
   const mail = useAsyncResource(
     () => (k === 'Enviar' ? apiGet<Mail>(base + 'mail/' + pid) : Promise.resolve(null)),
@@ -62,32 +47,13 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   )
   const pending = p.own.filter((r) => note && note.albaran_id === r.albaran_id && r.recepcion_fisica_pendiente)
   const product = (id: string) => d.products[id]?.name || 'Sin descripción'
-  const upload = cad
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget),
       str = (key: string) => String(data.get(key) || ''),
       num = (key: string) => Number(str(key))
-    E('')
-    if (upload && !preview) {
-      if (!file || reading) return
-      setReading(true)
-      const form = new FormData()
-      form.set('file', file)
-      form.set('client', warehouse)
-      form.set('day', day)
-      if (cad)
-        apiPostForm<Preview>(base + 'import/cadelsa', form)
-          .then((res) => {
-            setToken(res.source_ref)
-            V(res.lines.map((a) => [a.reference, a.name, fmt(a.source.units), a.issue].join(' · ')).join('\n'))
-          })
-          .catch((e) => E(e.message))
-          .finally(() => setReading(false))
-      return
-    }
     if (
-      (direct || k === 'Confirmar recepción' || upload) &&
+      (direct || k === 'Confirmar recepción') &&
       !confirm(direct ? '¿Enviar ahora a ' + str('to_email') + '?' : '¿Confirmar la operación «' + k + '»?')
     )
       return
@@ -107,16 +73,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
         })
         if (!result) throw new Error('No se ha confirmado ninguna línea. Actualiza el pedido.')
       } else if (k === 'Enviar') return apiPut(base + 'mail/' + pid, { ...Object.fromEntries(data), direct })
-      else if (upload && file) {
-        if (cad) {
-          const form = new FormData()
-          form.set('file', file)
-          form.set('client', warehouse)
-          form.set('day', day)
-          form.set('confirm', token)
-          go(await apiPostForm<string>(base + 'import/cadelsa', form))
-        }
-      }
     })
   }
   return (
@@ -128,42 +84,11 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
             ? ' · ' +
               (orders.find((a) => a.pedido_id === task.pending?.origin && !isCadelsa(a))?.pedido_numero ||
                 'Pedido de origen')
-            : o && !cad && !isCadelsa(o)
+            : o && !isCadelsa(o)
               ? ' · ' + visibleNumber(o)
               : ''}
         </h3>
-        <fieldset disabled={busy || reading} className="od-dialog">
-          {cad && (
-            <div className="od-tools">
-              <label>
-                Cliente / distribuidor
-                <select
-                  required
-                  disabled={!!preview}
-                  value={warehouse}
-                  onChange={(e) => {
-                    W(e.target.value)
-                  }}
-                >
-                  <option value="">Selecciona…</option>
-                  {d.warehouses
-                    .filter((w) => w.value && /cadelsa/i.test(w.label))
-                    .map((w) => (
-                      <option key={w.value} value={w.value}>
-                        {w.label}
-                      </option>
-                    ))}
-                  {warehouse && !d.warehouses.some((w) => w.value === warehouse) && (
-                    <option value={warehouse}>{o?.almacen_nombre}</option>
-                  )}
-                </select>
-              </label>
-              <label>
-                Fecha
-                <input required type="date" value={day} onChange={(e) => D(e.target.value)} />
-              </label>
-            </div>
-          )}
+        <fieldset disabled={busy} className="od-dialog">
           {k === 'Ayuda' && (
             <p>
               Selecciona un pedido para ver sus documentos. El violeta indica mercancía asignada a otro pedido. En
@@ -215,16 +140,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
               </div>
             </>
           )}
-          {upload && (
-            <input
-              type="file"
-              required
-              disabled={!!preview}
-              accept={cad ? '.pdf,.xlsx' : '.pdf'}
-              onChange={(e) => setFile(e.target.files?.[0])}
-            />
-          )}
-          {preview && <pre className="od-scroll">{preview}</pre>}
           {k === 'Enviar' &&
             (mail.error ||
               (mail.data && (
@@ -245,9 +160,9 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
                 </>
               )))}
         </fieldset>
-        {(error || msg) && (
+        {msg && (
           <div role="alert" className="od-msg">
-            {error || msg}
+            {msg}
           </div>
         )}
         <footer>
@@ -258,15 +173,11 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
             <button className="primary" disabled={busy || (k === 'Enviar' && !mail.data)}>
               {busy
                 ? 'Procesando…'
-                : upload
-                  ? preview
-                    ? 'Confirmar importación'
-                    : 'Vista previa'
-                  : k === 'Enviar'
-                    ? direct
-                      ? 'Enviar'
-                      : 'Abrir borrador en Outlook'
-                    : 'Guardar'}
+                : k === 'Enviar'
+                  ? direct
+                    ? 'Enviar'
+                    : 'Abrir borrador en Outlook'
+                  : 'Guardar'}
             </button>
           )}
         </footer>

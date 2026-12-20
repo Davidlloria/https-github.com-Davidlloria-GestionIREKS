@@ -1,0 +1,55 @@
+.od .cad-import .di-tabs > div {
+  flex: 1;
+  color: var(--tone);
+  background: white;
+  box-shadow: 0 5px 8px -6px var(--tone);
+  border-radius: 9px;
+  padding: 6px 12px;
+}
+.od .cad-import .di-tabs b {
+  display: block;
+  font-size: 1.35em;
+}
+.od .cad-import .di-info > b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.od .cad-import .di-info button {
+  flex-shrink: 0;
+}
+.od .cad-import .di-info select {
+  max-width: 32vw;
+}
+.od .cad-import .di-file input {
+  max-width: 100%;
+}
+.od .cad-import thead th:nth-child(2) {
+  width: 13%;
+}
+.od .cad-import thead th:last-child {
+  width: 20%;
+}
+.od .cad-import :is(thead, tbody) :is(th, td):nth-child(3) {
+  width: 23%;
+  text-align: left;
+}
+.od .cad-import tbody td {
+  cursor: default;
+}
+.od .cad-import tbody td:last-child {
+  color: #12684f;
+}
+.od .cad-import .cad-issue td {
+  background: #fff0f1;
+  color: #a6203a;
+}
+@media (max-height: 700px) {
+  .od .cad-import .di-tabs > div {
+    padding: 3px 8px;
+  }
+  .od .cad-import .di-info {
+    padding-block: 2px;
+  }
+}
