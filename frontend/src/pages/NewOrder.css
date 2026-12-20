@@ -71,7 +71,7 @@
   height: 22px;
 }
 .od .np .np-filters {
-  grid-template-columns: repeat(3, 1fr) 1.6fr auto;
+  grid-template-columns: repeat(3, 1fr) 1.6fr auto auto;
   align-items: center;
 }
 .od .np .np-filters label {
@@ -180,5 +180,113 @@
   }
   .od .np footer {
     padding: 4px 8px;
+  }
+}
+
+.od .np-work {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 10px;
+  container-type: size;
+}
+.od .np-pad {
+  width: clamp(224px, 25%, 300px);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  background: #e9eff9;
+  border: 1px solid #d5e1f2;
+  border-radius: 12px;
+  padding: 9px;
+}
+.od .np-pad button {
+  font-size: clamp(17px, 4cqh, 24px);
+  border-radius: 9px;
+  background: white;
+  touch-action: manipulation;
+  padding: 0;
+  box-shadow: 0 2px 2px #2c467713;
+}
+.od .np-pad button svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+.od .np-pad .np-dir,
+.od .np footer button[aria-pressed='true'] {
+  background: #3958c3;
+  color: white;
+}
+.od .np-pad .np-clear {
+  background: #fff0f2;
+  color: #a52f42;
+  font-size: 14px;
+}
+.od .np-pad .np-accept {
+  grid-column: 1/-1;
+  background: #197351;
+  color: white;
+  font-size: 16px;
+}
+.od .np-pad button:enabled:active {
+  background: #284498;
+  color: white;
+  transform: translateY(1px);
+}
+.od .np-screen {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  color: #263e69;
+}
+.od .np-screen strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.od .np-screen div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.od .np-screen b {
+  font-size: 17px;
+  color: #294ab0;
+}
+.od .np-screen span {
+  color: #166148;
+  font-weight: 600;
+}
+@container (height < 400px) {
+  .od .np-pad {
+    gap: 4px;
+    padding: 4px;
+  }
+  .od .np-screen {
+    gap: 1px;
+    padding: 1px 4px;
+  }
+  .od .np-screen b {
+    font-size: 14px;
+  }
+}
+@container (height < 270px) {
+  .od .np-pad {
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: auto repeat(4, minmax(0, 1fr));
+    width: 32%;
+  }
+  .od .np-pad .np-accept {
+    grid-column: auto;
+    font-size: 12px;
+  }
+  .od .np-pad .np-accept svg {
+    display: none;
   }
 }

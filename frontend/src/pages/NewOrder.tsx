@@ -1,5 +1,16 @@
 import { useMemo, useState, useRef } from 'react'
-import { ClipboardPlus, ArrowUp, ArrowDown, Keyboard, ChevronDown, Check, Clock, X } from 'lucide-react'
+import {
+  Calculator,
+  Delete,
+  ClipboardPlus,
+  ArrowUp,
+  ArrowDown,
+  Keyboard,
+  ChevronDown,
+  Check,
+  Clock,
+  X,
+} from 'lucide-react'
 import { apiPost, apiPut } from '../api/http'
 import { createOrder } from '../api/orders'
 import { base, fmt, date, today, visibleNumber, sum, type Desk, type Order } from './orderLedger'
@@ -36,6 +47,8 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
   const [active, setActive] = useState('')
   const [popup, setPopup] = useState('')
   const [notice, setNotice] = useState('')
+  const [pad, setPad] = useState(false)
+  const editing = useRef('')
   const grid = useRef<HTMLDivElement>(null)
   const options = useMemo(
     () =>
@@ -86,13 +99,35 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
         dims.every((key, i) => !filters[i] || filters[i] === p[key]) &&
         [p.short_code, p.code, p.name].join(' ').toLowerCase().includes(search.toLowerCase().trim()),
   )
+  const index = matches.findIndex(([id]) => id === active)
+  const item = matches[index]?.[1]
+  const rawUnits = values[active] || ''
+  function press(key: string) {
+    if (!item) return
+    const field = grid.current?.querySelectorAll('input')[index]
+    field?.focus({ preventScroll: true })
+    field?.scrollIntoView?.({ block: 'nearest' })
+    const current = editing.current === active ? rawUnits : ''
+    const next =
+      key === 'Borrar'
+        ? ''
+        : key === 'Retroceso'
+          ? rawUnits.slice(0, -1)
+          : key === ',' && !current
+            ? '0,'
+            : current + key
+    if (!/^\d*(?:[.,]\d{0,2})?$/.test(next)) return
+    editing.current = active
+    setValues((old) => ({ ...old, [active]: next }))
+  }
   function move(step: number) {
     const fields = grid.current?.querySelectorAll('input')
     if (!fields?.length) return
-    const i = matches.findIndex(([id]) => active === id)
+    const i = index
     const input =
-      fields[i < 0 ? (step > 0 ? 0 : fields.length - 1) : Math.min(fields.length - 1, Math.max(0, i + step))]
+      fields[i < 0 ? (step >= 0 ? 0 : fields.length - 1) : Math.min(fields.length - 1, Math.max(0, i + step))]
     input.focus({ preventScroll: true })
+    editing.current = ''
     input.select()
     input.scrollIntoView?.({ block: 'nearest' })
   }
@@ -263,6 +298,23 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+              <button
+                type="button"
+                aria-label="Teclado de Windows"
+                disabled={busy}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={async () => {
+                  setNotice('')
+                  grid.current?.closest('form')?.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+                  try {
+                    await apiPost(base + 'keyboard')
+                  } catch {
+                    setNotice('No se pudo abrir el teclado. Usa Win + Ctrl + O.')
+                  }
+                }}
+              >
+                <Keyboard /> Windows
+              </button>
               <label>
                 <input
                   type="checkbox"
@@ -276,78 +328,142 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
               </label>
             </div>
           )}
-          <div className="od-scroll" ref={grid}>
-            <table>
-              <thead>
-                <tr>
-                  {['Ref.', 'Nombre', 'Peso', 'Uds.', 'Total kg', 'Ped. Ant', 'Pendiente'].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {matches.map(([id, p], i) => {
-                  const raw = values[id] || ''
-                  const qty = number(raw)
-                  return (
-                    <tr
-                      key={id}
-                      className={active === id ? 'picked' : ''}
-                      onContextMenu={(e) => {
-                        e.preventDefault()
-                        setPopup(id)
-                      }}
-                      onClick={(e) => {
-                        if (!review && e.target instanceof HTMLTableCellElement)
-                          grid.current?.querySelectorAll('input')[i]?.focus()
-                      }}
-                    >
-                      <td>{p.short_code || p.code}</td>
-                      <td>{p.name}</td>
-                      <td>{fmt(p.weight)}</td>
-                      <td>
-                        {review ? (
-                          fmt(qty)
-                        ) : (
-                          <input
-                            aria-label={'Uds. ' + p.name}
-                            inputMode="decimal"
-                            autoComplete="off"
-                            value={raw}
-                            onFocus={(e) => {
-                              setActive(id)
-                              e.target.select()
-                            }}
-                            onKeyDown={(e) => {
-                              if (['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
-                                e.preventDefault()
-                                move(e.key === 'ArrowUp' ? -1 : 1)
-                              }
-                            }}
-                            onChange={(e) => {
-                              const v = e.target.value
-                              if (/^\d*(?:[.,]\d{0,2})?$/.test(v)) setValues({ ...values, [id]: v })
-                            }}
-                            onBlur={() => {
-                              if (Number.isFinite(qty))
-                                setValues((old) => ({ ...old, [id]: qty ? qty.toFixed(2).replace('.', ',') : '' }))
-                            }}
-                          />
-                        )}
-                      </td>
-                      <td>{fmt((qty || 0) * p.weight)}</td>
-                      <td>{prev[id] ? fmt(prev[id]) : ''}</td>
-                      <td>{pending[id] ? fmt(pending[id]) : ''}</td>
-                    </tr>
-                  )
-                })}
-                {!matches.length && (
+          <div className="np-work">
+            <div className="od-scroll" ref={grid}>
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={7}>Sin artículos para estos filtros</td>
+                    {['Ref.', 'Nombre', 'Peso', 'Uds.', 'Total kg', 'Ped. Ant', 'Pendiente'].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {matches.map(([id, p], i) => {
+                    const raw = values[id] || ''
+                    const qty = number(raw)
+                    return (
+                      <tr
+                        key={id}
+                        className={active === id ? 'picked' : ''}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          setPopup(id)
+                        }}
+                        onClick={(e) => {
+                          if (!review && e.target instanceof HTMLTableCellElement)
+                            grid.current?.querySelectorAll('input')[i]?.focus()
+                        }}
+                      >
+                        <td>{p.short_code || p.code}</td>
+                        <td>{p.name}</td>
+                        <td>{fmt(p.weight)}</td>
+                        <td>
+                          {review ? (
+                            fmt(qty)
+                          ) : (
+                            <input
+                              aria-label={'Uds. ' + p.name}
+                              inputMode={pad ? 'none' : 'decimal'}
+                              autoComplete="off"
+                              value={raw}
+                              onFocus={(e) => {
+                                editing.current = ''
+                                setActive(id)
+                                e.target.select()
+                              }}
+                              onKeyDown={(e) => {
+                                if (['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+                                  e.preventDefault()
+                                  move(e.key === 'ArrowUp' ? -1 : 1)
+                                }
+                              }}
+                              onChange={(e) => {
+                                editing.current = id
+                                const v = e.target.value
+                                if (/^\d*(?:[.,]\d{0,2})?$/.test(v)) setValues({ ...values, [id]: v })
+                              }}
+                              onBlur={() => {
+                                if (Number.isFinite(qty))
+                                  setValues((old) => ({
+                                    ...old,
+                                    [id]: qty ? qty.toFixed(2).replace('.', ',') : '',
+                                  }))
+                              }}
+                            />
+                          )}
+                        </td>
+                        <td>{fmt((qty || 0) * p.weight)}</td>
+                        <td>{prev[id] ? fmt(prev[id]) : ''}</td>
+                        <td>{pending[id] ? fmt(pending[id]) : ''}</td>
+                      </tr>
+                    )
+                  })}
+                  {!matches.length && (
+                    <tr>
+                      <td colSpan={7}>Sin artículos para estos filtros</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {pad && !review && (
+              <div
+                className="np-pad"
+                role="group"
+                aria-label="Introducir unidades"
+                onPointerDown={(e) => e.preventDefault()}
+              >
+                <div className="np-screen" aria-live="polite">
+                  <strong title={item?.name}>{item?.name || 'Selecciona un artículo'}</strong>
+                  {item && (
+                    <div>
+                      <b>{rawUnits.replace('.', ',') || '0,00'} uds.</b>
+                      <span>{fmt((number(rawUnits) || 0) * item.weight)} kg</span>
+                    </div>
+                  )}
+                </div>
+                {['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', 'Retroceso'].map((key) => (
+                  <button type="button" key={key} aria-label={key} disabled={!item} onClick={() => press(key)}>
+                    {key === 'Retroceso' ? <Delete /> : key}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="np-dir"
+                  aria-label="Subir artículo"
+                  disabled={!matches.length || index === 0}
+                  onClick={() => move(-1)}
+                >
+                  <ArrowUp />
+                </button>
+                <button type="button" className="np-clear" disabled={!item} onClick={() => press('Borrar')}>
+                  Borrar
+                </button>
+                <button
+                  type="button"
+                  className="np-dir"
+                  aria-label="Bajar artículo"
+                  disabled={!matches.length || index === matches.length - 1}
+                  onClick={() => move(1)}
+                >
+                  <ArrowDown />
+                </button>
+                <button
+                  type="button"
+                  className="np-accept"
+                  disabled={!item}
+                  onClick={() => {
+                    if (index === matches.length - 1) {
+                      grid.current?.querySelectorAll('input')[index]?.blur()
+                      editing.current = ''
+                    } else move(1)
+                  }}
+                >
+                  <Check /> Aceptar
+                </button>
+              </div>
+            )}
           </div>
           <div className="np-total">
             <b>
@@ -384,18 +500,17 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
               ))}
               <button
                 type="button"
+                aria-label="Teclado numérico"
+                aria-pressed={pad}
                 disabled={busy}
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={async () => {
-                  setNotice('')
-                  try {
-                    await apiPost(base + 'keyboard')
-                  } catch {
-                    setNotice('No se pudo abrir el teclado. Usa Win + Ctrl + O.')
-                  }
+                onClick={() => {
+                  if (!pad) move(0)
+                  setPad(!pad)
                 }}
               >
-                <Keyboard /> Teclado
+                <Calculator />
+                {pad ? 'Ocultar teclado' : 'Teclado numérico'}
               </button>
             </>
           )}
