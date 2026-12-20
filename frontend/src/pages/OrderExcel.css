@@ -1,0 +1,74 @@
+.od .od-mask form.di.order-xl {
+  width: min(710px, 96%);
+  gap: 8px;
+}
+.od .od-mask form.di.order-xl:has(.od-scroll) {
+  width: min(920px, 97%);
+  height: 94%;
+}
+.od .order-xl .di-tabs > div {
+  flex: 1;
+  background: white;
+  color: var(--tone);
+  padding: 8px 12px;
+  border-radius: 9px;
+  box-shadow: 0 5px 8px -6px var(--tone);
+}
+.od .order-xl .di-tabs b {
+  display: block;
+  font-size: 1.3em;
+}
+.od .order-xl .di-info button {
+  margin: 0;
+}
+.od .order-xl .xl-dest {
+  display: grid;
+  gap: 12px;
+  background: white;
+  margin: 0 14px;
+  padding: 14px;
+  border: 1px solid #dce3ef;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.od .order-xl .xl-dest :is(div, label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.od .order-xl .xl-dest button {
+  flex: none;
+  margin-left: auto;
+}
+.od .order-xl .xl-dest b {
+  display: block;
+  color: #1b3558;
+}
+.od .order-xl .xl-dest input {
+  flex: 1;
+  min-width: 0;
+}
+.od .order-xl .xl-history {
+  color: #16694d;
+}
+.od .order-xl td {
+  cursor: default;
+}
+@media (max-height: 720px) {
+  .od .od-mask form.di.order-xl:has(.od-scroll) {
+    gap: 3px;
+  }
+  .od .order-xl .xl-dest {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  .od .order-xl .di-tabs > div {
+    padding: 3px 8px;
+  }
+  .od .order-xl .di-info {
+    padding-block: 1px;
+  }
+  .od .order-xl footer button {
+    padding: 6px 10px;
+  }
+}

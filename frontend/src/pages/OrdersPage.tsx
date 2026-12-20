@@ -41,6 +41,7 @@ import {
   type Desk,
   type Receipt,
 } from './orderLedger'
+import { OrderExcel } from './OrderExcel'
 import { CadelsaImport } from './CadelsaImport'
 import { OrderDialog, type Task } from './OrderDialog'
 import { ReceiptIncident } from './ReceiptIncident'
@@ -241,6 +242,7 @@ function Workspace({
     [incidentId, J] = useState(''),
     [history, H] = useState(false)
   const [imported, markImported] = useState<{ before: Desk; pid: string; number: string } | null>(null)
+  const [excel, setExcel] = useState('')
   const [task, open] = useState<Task | null>(null),
     [msg, say] = useState(''),
     [busy, lock] = useState(false)
@@ -421,9 +423,10 @@ function Workspace({
       )}
       <button
         disabled={!edit || !o}
-        onClick={() =>
-          ask('¿Exportar a Excel y marcar como exportado?', () => apiPut(base + 'output/' + pid + '/excel'))
-        }
+        onClick={() => {
+          showMenu(null)
+          setExcel(pid)
+        }}
       >
         <Sheet />
         Exportar
@@ -1196,6 +1199,7 @@ function Workspace({
           </article>
         </div>
       </div>
+      {excel && !task && <OrderExcel pid={excel} close={() => setExcel('')} refresh={refresh} />}
       {task?.kind === 'Importar factura' && o ? (
         <InvoiceImport
           key={pid}
@@ -1254,6 +1258,7 @@ function Workspace({
           busy={busy}
           msg={msg}
           canExport={edit}
+          onExport={setExcel}
         />
       ) : task?.line && o ? (
         <ReceiptSplit

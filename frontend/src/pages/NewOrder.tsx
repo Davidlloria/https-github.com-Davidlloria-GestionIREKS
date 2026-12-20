@@ -28,6 +28,7 @@ type Props = {
   busy: boolean
   msg: string
   canExport: boolean
+  onExport?: (id: string) => void
 }
 const dims = ['maker', 'family', 'sub'] as const
 const labels = ['Fabricante', 'Familia', 'Subfamilia']
@@ -37,7 +38,20 @@ function caption(o: Order) {
 function number(s: string) {
   return Number(s.replace(',', '.'))
 }
-export function NewOrder({ d, focusId, order, orders, initial, close, run, go, busy, msg, canExport }: Props) {
+export function NewOrder({
+  d,
+  focusId,
+  order,
+  orders,
+  initial,
+  close,
+  run,
+  go,
+  busy,
+  msg,
+  canExport,
+  onExport,
+}: Props) {
   const title = order ? 'Editar pedido' : 'Nuevo pedido'
   const sent = order?.pedido_estado?.trim().toUpperCase() === 'E'
   const [orderNumber, setOrderNumber] = useState(order?.pedido_numero || '')
@@ -201,13 +215,8 @@ export function NewOrder({ d, focusId, order, orders, initial, close, run, go, b
         is_pending,
       })
       go(saved.pedido_id, warehouse)
-      if (canExport && !is_pending && window.confirm('Pedido consignado. ¿Deseas exportarlo a Excel?')) {
-        try {
-          return await apiPut(base + 'output/' + saved.pedido_id + '/excel')
-        } catch {
-          return 'Pedido consignado. No se pudo exportar a Excel. Usa Exportar para reintentarlo.'
-        }
-      }
+      if (canExport && onExport && !is_pending && window.confirm('Pedido consignado. ¿Deseas exportarlo a Excel?'))
+        onExport(saved.pedido_id)
     })
   }
   const nothing = busy || invalid || !warehouse || !day || !lines.length

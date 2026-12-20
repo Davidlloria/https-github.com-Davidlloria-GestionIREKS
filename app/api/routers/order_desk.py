@@ -11,6 +11,7 @@ from fastapi import APIRouter, UploadFile, Form
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session, select
 
+from app.api.routers import order_excel
 from app.api.errors import bad_request, not_found
 from app.api.uploads import upload_to_temp_file_path
 from app.core.database import engine
@@ -33,6 +34,7 @@ from app.services.order_shortage_service import OrderShortageService
 from app.services.orders_mail_settings_service import OrdersMailSettingsService
 
 router = APIRouter(prefix="/desk")
+router.include_router(order_excel.router)
 
 
 @router.post("/keyboard")
