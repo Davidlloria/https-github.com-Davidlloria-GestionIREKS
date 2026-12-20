@@ -268,7 +268,7 @@ it('separates expired, undated and soon-to-expire lots including today and the w
 })
 
 it('opens IREKS year to date, compares a selected month and resets on IGSA', async () => {
-  const data = { year: 2026, current: [10, 25], previous: [8, 20], articles: [], islands: [] }
+  const data = { year: 2026, current: [10, 25], previous: [8, 20], articles: [], products: [] }
   agendaGet.mockResolvedValue(data)
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Ventas'))
@@ -281,4 +281,16 @@ it('opens IREKS year to date, compares a selected month and resets on IGSA', asy
   fireEvent.click(screen.getByRole('button', { name: 'IGSA' }))
   expect(await screen.findByText('Sin periodo comparable')).toBeInTheDocument()
   expect(agendaGet).toHaveBeenCalledWith('/dashboard/sales', { source: 'igsa', month: 0 })
+})
+
+it('uses all positive products for Pareto and shows product and cumulative percentages', async () => {
+  const products = [50, 30, 12, 6, 2, 0].map((kg, i) => ({ name: 'Producto ' + i, kg, previous: null }))
+  agendaGet.mockResolvedValue({ year: 2026, current: [100], previous: [null], articles: [], products })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(within(screen.getByRole('complementary')).getByText('Ventas'))
+  expect(await screen.findByText('1 de 5 · 20,00 %')).toBeInTheDocument()
+  expect(screen.getByText('2 de 5 · 40,00 %')).toBeInTheDocument()
+  fireEvent.mouseEnter(screen.getByLabelText('Producto 1 · 30,00 %'))
+  expect(screen.getByRole('tooltip')).toHaveTextContent('30,00 kg · 30,00 %')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Acumulado · 80,00 %')
 })

@@ -27,6 +27,7 @@ class SalesComparison:
     previous: list[float | None]
     articles: list[Breakdown]
     islands: list[Breakdown]
+    products: list[Breakdown]
 
 
 def sales_comparison(source: Source, month: int, today: date) -> SalesComparison:
@@ -40,7 +41,7 @@ def sales_comparison(source: Source, month: int, today: date) -> SalesComparison
         last = next((p for p in periods if len(p) == 7 and p[:4].isdigit()
                      and p[4] == "-" and p[5:].isdigit() and 1 <= int(p[5:]) <= 12), None)
         if not last:
-            return SalesComparison(today.year, [], [], [], [])
+            return SalesComparison(today.year, [], [], [], [], [])
         year, end = map(int, last.split("-"))
         keys = {f"{year - offset}-{m:02d}": (offset, m - 1)
                 for offset in range(2) for m in range(1, end + 1)}
@@ -75,4 +76,5 @@ def sales_comparison(source: Source, month: int, today: date) -> SalesComparison
                   for key, (current, prior) in groups.items() if current or (comparable and prior)]
         return sorted(result, key=lambda row: (-row.kg, row.name.casefold()))
 
-    return SalesComparison(year, *series, ranked(articles, labels)[:8], ranked(islands, {}))
+    products = ranked(articles, labels)
+    return SalesComparison(year, *series, products[:8], ranked(islands, {}), products)

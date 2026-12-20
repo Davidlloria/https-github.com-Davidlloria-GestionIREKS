@@ -123,3 +123,14 @@ def test_sales_comparison_by_source(monkeypatch):
     data = client.get(path + "igsa&month=2").json()
     assert data["islands"] == [{"name": "Sin isla asignada", "kg": 101, "previous": 52}]
     assert client.get(path + "ireks&month=13").status_code == 422
+
+    with Session(db) as session:
+        for i in range(9):
+            session.add(VentaMensualRaw(fuente="ireks", periodo="2020-01",
+                                        articulo_id=f"extra{i}", venta_kilos=1))
+        session.commit()
+    result = client.get(path + "ireks&month=1").json()
+    assert len(result["products"]) == 10
+    assert result["articles"] == result["products"][:8]
+    assert sum(row["kg"] for row in result["products"]) == 20
+    assert len(client.get(path + "igsa&month=2").json()["products"]) == 1

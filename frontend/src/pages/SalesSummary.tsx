@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, ChartColumn, TrendingUp, TrendingDown, RefreshCw, MapPin, Package } from 'lucide-react'
+import { CalendarDays, ChartColumn, TrendingUp, TrendingDown, RefreshCw, ChartPie, Package } from 'lucide-react'
 import { apiGet } from '../api/http'
 import './OrdersSummary.css'
 import './SalesSummary.css'
 
 type Series = (number | null)[]
 type Row = { name: string; kg: number; previous: number | null }
-type Comparison = { year: number; current: Series; previous: Series; articles: Row[]; islands: Row[] }
+type Comparison = { year: number; current: Series; previous: Series; articles: Row[]; products: Row[] }
 const months = 'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic'.split(' ')
 const fmt = new Intl.NumberFormat('es-ES', {
   minimumFractionDigits: 2,
@@ -20,17 +20,121 @@ function total(values: Series, month: number) {
   return values.includes(null) ? null : values.reduce<number>((a, b) => a + (b ?? 0), 0)
 }
 
-function Breakdown({ rows, islands = false }: { rows: Row[]; islands?: boolean }) {
+function Pareto({ products }: { products: Row[] }) {
+  const rows = products.filter((r) => r.kg > 0)
+  const total = rows.reduce((s, r) => s + r.kg, 0)
+  const [hover, setHover] = useState<{ ring: number; index: number } | null>(null)
+  let sum = 0
+  const ranked: (Row & { end: number })[] = []
+  for (const row of rows) {
+    sum += row.kg
+    ranked.push({ ...row, end: sum / total })
+  }
+  const counts = [Math.ceil(rows.length / 5), ranked.findIndex((r) => r.end >= 0.8 - 1e-12) + 1]
+  const pct = (v: number) => fmt.format(100 * v) + ' %'
+  return (
+    <article className="pareto">
+      <header>
+        <ChartPie />
+        <h3>Pareto de productos</h3>
+        <small>{products.some((r) => r.kg < 0) ? 'Solo kg positivos' : 'Por kg vendidos'}</small>
+      </header>
+      {!rows.length ? (
+        <p>Sin productos con ventas positivas</p>
+      ) : (
+        <div className="rings">
+          {counts.map((count, k) => {
+            const share = ranked[count - 1].end
+            const slices = ranked.slice(0, count)
+            if (count < rows.length)
+              slices.push({
+                name: 'Resto · ' + (rows.length - count) + ' productos',
+                kg: total * (1 - share),
+                end: 1,
+                previous: null,
+              })
+            const selected = hover?.ring === k ? slices[hover.index] : null
+            return (
+              <div className="ring" key={k} onMouseLeave={() => setHover(null)}>
+                <b>{k ? 'Hasta el 80 % de kg' : 'Top 20 % de productos'}</b>
+                <div className="wheel">
+                  <svg
+                    viewBox="0 0 100 100"
+                    aria-label={k ? 'Productos que alcanzan el 80 %' : 'Ventas del top 20 %'}
+                  >
+                    {slices.map((r, i) => {
+                      const start = i ? slices[i - 1].end : 0
+                      const angle = (t: number) =>
+                        [50 + 36 * Math.sin(t * 2 * Math.PI), 50 - 36 * Math.cos(t * 2 * Math.PI)].join(' ')
+                      const path =
+                        'M' +
+                        angle(start) +
+                        ' A36 36 0 0 1 ' +
+                        angle((start + r.end) / 2) +
+                        ' A36 36 0 0 1 ' +
+                        angle(r.end)
+                      const color =
+                        i === count
+                          ? '#d6e0ef'
+                          : 'hsl(' + (k ? 168 : 218) + ' 72% ' + ((k ? 30 : 44) + ((i * 17) % 32)) + '%)'
+                      const show = () => setHover({ ring: k, index: i })
+                      return (
+                        <path
+                          key={i}
+                          d={path}
+                          fill="none"
+                          stroke={color}
+                          strokeWidth={selected === r ? 27 : 22}
+                          aria-label={r.name + ' · ' + pct(r.kg / total)}
+                          role="img"
+                          tabIndex={0}
+                          onMouseEnter={show}
+                          onFocus={show}
+                          onBlur={() => setHover(null)}
+                          onClick={show}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') setHover(null)
+                          }}
+                        />
+                      )
+                    })}
+                  </svg>
+                  <div>
+                    <b>{pct(share)}</b>de los kg
+                  </div>
+                </div>
+                <span>
+                  {count} de {rows.length} · {pct(count / rows.length)}
+                </span>
+                {selected && (
+                  <div role="tooltip">
+                    <b>{selected.name}</b>
+                    <div>
+                      {kg(selected.kg)} · {pct(selected.kg / total)}
+                    </div>
+                    <div>Acumulado · {pct(selected.end)}</div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function Breakdown({ rows }: { rows: Row[] }) {
   const max = Math.max(1, ...rows.map((r) => r.kg))
   return (
     <article>
       <header>
-        {islands ? <MapPin /> : <Package />}
-        <h3>{islands ? 'Ventas por isla' : 'Artículos más vendidos'}</h3>
-        {!islands && 'Top 8'}
+        <Package />
+        <h3>Artículos más vendidos</h3>
+        Top 8
       </header>
       <div className="sv-row os-cap">
-        <span>{islands ? 'Isla' : 'Artículo'}</span>
+        <span>Artículo</span>
         <span>Kg vendidos</span>
         <span>Δ kg</span>
       </div>
@@ -209,7 +313,7 @@ function Results({
       <div className="os-grid">
         <Trend data={data} month={month} source={source} choose={choose} />
         <Breakdown rows={data.articles} />
-        <Breakdown rows={data.islands} islands />
+        <Pareto products={data.products} />
       </div>
     </>
   )

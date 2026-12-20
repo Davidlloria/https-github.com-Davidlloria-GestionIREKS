@@ -117,9 +117,6 @@
   height: clamp(5px, 0.9vh, 10px);
   margin-top: 2px;
 }
-.sv article:last-child .sv-row i {
-  background: #18ad91;
-}
 .sv-up {
   color: #087659;
 }
@@ -151,4 +148,76 @@
     height: 4px;
     margin: 0;
   }
+}
+
+.sv .pareto {
+  position: relative;
+}
+.rings {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0.4vh 0;
+}
+.pareto .ring {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  gap: 0.45vh;
+  font-size: clamp(10px, 1vw, 14px);
+}
+.pareto .ring + .ring {
+  border-left: 1px solid #dfe7f1;
+  color: #136c61;
+}
+.pareto .wheel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+.pareto .wheel svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pareto .wheel div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  pointer-events: none;
+  font-size: clamp(8px, 6cqmin, 14px);
+}
+.pareto .wheel b {
+  font-size: clamp(10px, 10cqmin, 24px);
+  color: #265ec3;
+}
+.pareto .ring + .ring .wheel b {
+  color: #087864;
+}
+.pareto .ring [role='tooltip'] {
+  position: absolute;
+  right: 2%;
+  top: 50%;
+  transform: translateY(-40%);
+  width: 46%;
+  padding: 9px;
+  background: #142b49;
+  color: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px #142b4933;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  z-index: 2;
+}
+.pareto .ring + .ring [role='tooltip'] {
+  right: auto;
+  left: 2%;
+}
+.pareto .ring [role='tooltip'] b {
+  white-space: normal;
 }
