@@ -14,6 +14,10 @@ it('counts one arrival once across two orders, separating transit and stock', ()
   } as unknown as Desk
   expect(project(d, 'a').items[0]).toMatchObject({ received: 6, documented: 10, pending: 0 })
   expect(project(d, 'b').links[0]).toMatchObject({ qty: 4, out: true, other: 'a' })
+  d.incidents.push({ pedido_id: 'b', albaran_item_id: 'note' } as Desk['incidents'][number])
+  d.receipts[1].item_id = 'note'
+  expect(project(d, 'b').items[0]).toMatchObject({ shared: true, incident: true, outstanding: 10 })
+  expect(project(d, 'a').items[0]).toMatchObject({ shared: true, incident: false, outstanding: 4 })
   d.receipts[1].recepcion_fisica_pendiente = false
   expect(project(d, 'a').links[0]).toMatchObject({ qty: 4, out: false, other: 'b' })
   for (const id of ['a', 'b']) expect(project(d, id).items[0].received).toBe(10)

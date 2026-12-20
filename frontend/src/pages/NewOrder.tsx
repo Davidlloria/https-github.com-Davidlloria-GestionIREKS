@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Calculator,
   Delete,
@@ -20,6 +20,7 @@ type Props = {
   d: Desk
   orders: Order[]
   order?: Order
+  focusId?: string
   initial: string
   close: () => void
   run: (fn: () => Promise<unknown>) => Promise<void>
@@ -36,7 +37,7 @@ function caption(o: Order) {
 function number(s: string) {
   return Number(s.replace(',', '.'))
 }
-export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg, canExport }: Props) {
+export function NewOrder({ d, focusId, order, orders, initial, close, run, go, busy, msg, canExport }: Props) {
   const title = order ? 'Editar pedido' : 'Nuevo pedido'
   const sent = order?.pedido_estado?.trim().toUpperCase() === 'E'
   const [orderNumber, setOrderNumber] = useState(order?.pedido_numero || '')
@@ -45,7 +46,7 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
   const [selected, setSelected] = useState<string[] | null>(null)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(['', '', ''])
-  const [only, setOnly] = useState(false)
+  const [only, setOnly] = useState(!!order)
   const [review, setReview] = useState(false)
   const [original] = useState(() => {
     const quantities = new Map<string, number>()
@@ -107,10 +108,34 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
     .map((articulo_id) => ({ articulo_id, uds: number(values[articulo_id] || '') }))
     .filter((l) => l.uds > 0)
   const invalid = missing || Object.values(values).some((s) => s !== '' && !/^\d+(?:[.,]\d{0,2})?$/.test(s))
+  const originalKg = sum([...original], ([id, qty]) => qty * (d.products[id]?.weight ?? 0))
+  const currentKg = sum(lines, (l) => l.uds * (d.products[l.articulo_id]?.weight ?? 0))
+  const delta = Number((currentKg - originalKg).toFixed(2))
+  const changed = (id: string) => number(values[id] || '') !== Number((original.get(id) ?? 0).toFixed(2))
+  const dirty =
+    order &&
+    (day !== order.pedido_fecha ||
+      orderNumber !== (order.pedido_numero || '') ||
+      Object.keys(values).some(changed))
+  function cancel() {
+    if (!dirty || window.confirm('Hay cambios sin guardar. ¿Descartarlos y cerrar el pedido?')) close()
+  }
+  useEffect(() => {
+    if (!focusId) return
+    const input = Array.from(grid.current?.querySelectorAll('input') ?? []).find(
+      (el) => el.dataset.article === focusId,
+    )
+    input?.focus({ preventScroll: true })
+    input?.select()
+    input?.scrollIntoView?.({ block: 'center' })
+  }, [focusId])
   const matches = products.filter(([id, p]) =>
     review
       ? number(values[id] || '') > 0
-      : (!only || number(values[id] || '') > 0 || (active === id && Object.hasOwn(values, id))) &&
+      : (!only ||
+          (!!order && !!search.trim()) ||
+          number(values[id] || '') > 0 ||
+          (active === id && Object.hasOwn(values, id))) &&
         dims.every((key, i) => !filters[i] || filters[i] === p[key]) &&
         [p.short_code, p.code, p.name].join(' ').toLowerCase().includes(search.toLowerCase().trim()),
   )
@@ -253,6 +278,7 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
               Número
               <input
                 readOnly={!order || review || isCadelsa(order)}
+                maxLength={100}
                 value={isCadelsa(order) ? '' : orderNumber}
                 onChange={(e) => setOrderNumber(e.target.value)}
                 placeholder={isCadelsa(order) ? '—' : 'Al importar albarán'}
@@ -357,7 +383,8 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
               <label>
                 <input
                   type="checkbox"
-                  checked={only}
+                  checked={only && !(order && search.trim())}
+                  disabled={!!order && !!search.trim()}
                   onChange={(e) => {
                     setActive('')
                     setOnly(e.target.checked)
@@ -381,6 +408,7 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
                   {matches.map(([id, p], i) => {
                     const raw = values[id] || ''
                     const qty = number(raw)
+                    const modified = !!order && changed(id)
                     return (
                       <tr
                         key={id}
@@ -395,13 +423,27 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
                         }}
                       >
                         <td>{p.short_code || p.code}</td>
-                        <td>{p.name}</td>
-                        <td>{fmt(p.weight)}</td>
                         <td>
+                          {p.name}
+                          {modified && (
+                            <small className="np-change">
+                              {!Number.isFinite(qty)
+                                ? 'Revisar'
+                                : !qty
+                                  ? 'Se eliminará'
+                                  : original.has(id)
+                                    ? 'Antes: ' + fmt(original.get(id)!) + ' uds.'
+                                    : 'Añadido'}
+                            </small>
+                          )}
+                        </td>
+                        <td>{fmt(p.weight)}</td>
+                        <td data-modified={modified}>
                           {review ? (
                             fmt(qty)
                           ) : (
                             <input
+                              data-article={id}
                               aria-label={'Uds. ' + p.name}
                               inputMode={pad ? 'none' : 'decimal'}
                               autoComplete="off"
@@ -511,9 +553,27 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
             <span>
               Total uds. <b>{fmt(sum(lines, (l) => l.uds))}</b>
             </span>
+            {order && (
+              <span>
+                Original <b>{fmt(originalKg)} kg</b>
+              </span>
+            )}
             <span>
-              Total kg <b>{fmt(sum(lines, (l) => l.uds * (d.products[l.articulo_id]?.weight ?? 0)))}</b>
+              {order ? 'Actual' : 'Total kg'}{' '}
+              <b>
+                {fmt(currentKg)}
+                {order ? ' kg' : ''}
+              </b>
             </span>
+            {order && (
+              <span>
+                Diferencia{' '}
+                <b className={delta < 0 ? 'loss' : ''}>
+                  {delta > 0 ? '+' : ''}
+                  {fmt(delta)} kg
+                </b>
+              </span>
+            )}
           </div>
         </fieldset>
         {(msg || notice || invalid) && (
@@ -557,7 +617,7 @@ export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg,
               </button>
             </>
           )}
-          <button type="button" disabled={busy} className="np-cancel" onClick={close}>
+          <button type="button" disabled={busy} className="np-cancel" onClick={cancel}>
             <X /> Cancelar
           </button>
           <button type="button" disabled={(nothing && !review) || busy} onClick={() => setReview(!review)}>

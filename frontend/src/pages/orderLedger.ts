@@ -119,6 +119,11 @@ export function project(d: Desk, pid: string) {
       documented,
       credit,
       pending,
+      outstanding: Math.max(0, qty - credit - received),
+      shared: links.some((link) => link.r.articulo_id === id && link.qty > 0),
+      incident: incidents.some((incident) =>
+        own.some((r) => r.articulo_id === id && r.item_id === incident.albaran_item_id),
+      ),
       splits,
       lines: linesFor,
       w: d.products[id]?.weight || 0,

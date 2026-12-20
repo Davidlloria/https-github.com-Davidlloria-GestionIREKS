@@ -290,3 +290,18 @@
     display: none;
   }
 }
+
+.od .np td[data-modified='true'],
+.od .np td[data-modified='true'] input {
+  background: #fff3ce;
+  color: #854403;
+  border-color: #d49a35;
+}
+.od .np td small.np-change {
+  color: #8c4a09;
+  font-weight: 600;
+}
+.od .np .np-total {
+  flex-wrap: wrap;
+  gap: 4px clamp(10px, 1.6vw, 25px);
+}

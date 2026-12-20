@@ -998,3 +998,28 @@
 .od .ic-table td {
   padding-block: 2px;
 }
+
+.od .od-flag {
+  display: inline-block;
+  padding: 2px 5px;
+  margin-left: 4px;
+  border-radius: 5px;
+  font-size: 0.93em;
+  font-weight: 600;
+}
+.od .od-flag.incident {
+  color: #914400;
+  background: #ffedd5;
+}
+.od .od-flag.shared {
+  color: #6735a2;
+  background: #f0e6ff;
+}
+.od .od-flag.waiting {
+  color: #ac2541;
+  background: #ffeaef;
+}
+.od .od-flag.done {
+  color: #166543;
+  background: #ddf6ea;
+}

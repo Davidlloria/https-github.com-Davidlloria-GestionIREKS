@@ -61,7 +61,14 @@ function Grid({
   title?: string
   context?: (e: React.MouseEvent, key: string) => void
   heads: string[]
-  rows: { cells: ReactNode[]; sort?: (string | number)[]; key: string; select?: () => void; active?: boolean }[]
+  rows: {
+    cells: ReactNode[]
+    sort?: (string | number)[]
+    key: string
+    select?: () => void
+    editRow?: () => void
+    active?: boolean
+  }[]
 }) {
   const [by, set] = useState({ i: -1, d: 1 })
 
@@ -109,6 +116,13 @@ function Grid({
               }
               className={row.active ? 'picked' : ''}
               onClick={row.select}
+              onDoubleClick={
+                row.editRow
+                  ? (e) => {
+                      if (!(e.target as Element).closest('a,button:not(td:first-child button)')) row.editRow?.()
+                    }
+                  : undefined
+              }
             >
               {row.cells.map((cell, i) => (
                 <td key={i}>{i === 0 && row.select ? <button onClick={row.select}>{cell}</button> : cell}</td>
@@ -120,45 +134,25 @@ function Grid({
     </div>
   )
 }
-function Header({
-  o,
-  save,
-  disabled,
-}: {
-  o: Order
-  save: (fn: () => Promise<unknown>) => Promise<void>
-  disabled: boolean
-}) {
-  const [day, setDay] = useState(o.pedido_fecha),
-    [num, setNum] = useState(o.pedido_numero)
-  const changed = day !== o.pedido_fecha || num !== o.pedido_numero
-  const eta = new Date(day || o.pedido_fecha)
+function Header({ o }: { o: Order }) {
+  const eta = new Date(o.pedido_fecha)
   eta.setUTCDate(eta.getUTCDate() + 14)
   return (
-    <div
-      className="od-fields"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget) && changed && day && !disabled)
-          void save(() => apiPut(base + 'header/' + o.pedido_id, { day, number: num }))
-      }}
-    >
+    <div className="od-fields">
       <label>
         Semana<b>{o.semana}</b>
       </label>
       <label>
-        Fecha
-        <input type="date" disabled={disabled} value={day} onChange={(e) => setDay(e.target.value)} />
+        Fecha<b>{date(o.pedido_fecha)}</b>
       </label>
       {!isCadelsa(o) && (
         <label>
-          N.º pedido
-          <input disabled={disabled} maxLength={100} value={num} onChange={(e) => setNum(e.target.value)} />
+          N.º pedido<b>{visibleNumber(o) || '—'}</b>
         </label>
       )}
       <label>
         Llegada estimada<b>{isNaN(+eta) ? '—' : date(eta.toISOString().slice(0, 10))}</b>
       </label>
-      <small>{changed ? 'Sin guardar' : '✓ Guardado'}</small>
     </div>
   )
 }
@@ -472,17 +466,7 @@ function Workspace({
             actions(true)
           ) : tab === 0 ? (
             <>
-              {action('Añadir', { kind: 'Añadir línea' }, add)}
-              {action(
-                'Editar',
-                { kind: 'Editar línea', item: item?.lines[0] },
-                edit && !!menu.row && !!item?.lines[0],
-              )}
-              {action(
-                'Eliminar',
-                { kind: 'Eliminar línea', item: item?.lines[0] },
-                del && !!menu.row && !!item?.lines[0],
-              )}
+              {action('Editar pedido', { kind: 'Editar pedido', focusId: menu.row }, edit)}
               {menu.row && (
                 <div className="od-history">
                   <b>Últimos pedidos del artículo</b>
@@ -751,7 +735,7 @@ function Workspace({
                 {wide ? 'Restaurar' : 'Ampliar'}
               </button>
             </h3>
-            {o && <Header key={pid + o.pedido_fecha + o.pedido_numero} o={o} save={run} disabled={!edit} />}
+            {o && <Header o={o} />}
           </article>
           <article>
             <div role="tablist">
@@ -783,18 +767,7 @@ function Workspace({
               <div role="tabpanel" aria-label={tabs[tab]} className="od-content" key={pid + tab}>
                 {tab === 0 && (
                   <>
-                    <div className="od-tools">
-                      {action('Añadir', { kind: 'Añadir línea' }, add)}
-                      {action('Editar', { kind: 'Editar línea', item: item?.lines[0] }, edit && !!item)}
-                      <button
-                        className="danger"
-                        disabled={!del || !item}
-                        onClick={() => open({ kind: 'Eliminar línea', item: item.lines[0] })}
-                      >
-                        Eliminar
-                      </button>
-                      {action('Editar pedido', { kind: 'Editar pedido' }, edit)}
-                    </div>
+                    <div className="od-tools">{action('Editar pedido', { kind: 'Editar pedido' }, edit)}</div>
                     <Grid
                       context={context}
                       heads={['Cód.', 'Artículo', 'Pedido', 'Kg', 'Recib.', 'Kg', 'Δ uds.']}
@@ -802,6 +775,10 @@ function Workspace({
                         key: a.id,
                         active: item === a,
                         select: () => L(a.id),
+                        editRow:
+                          edit && !busy && !loading
+                            ? () => open({ kind: 'Editar pedido', focusId: a.id })
+                            : undefined,
                         sort: [
                           d.products[a.id]?.code || '',
                           product(a.id),
@@ -815,6 +792,8 @@ function Workspace({
                           d.products[a.id]?.code,
                           <>
                             {product(a.id)}
+                            {a.incident && <span className="od-flag incident">Incidencia</span>}
+                            {a.shared && <span className="od-flag shared">Reparto</span>}
                             {a.splits
                               .filter((r) => r.pedido_id !== pid)
                               .map((r) => (
@@ -834,7 +813,22 @@ function Workspace({
                           fmt(a.qty * a.w),
                           fmt(a.received),
                           fmt(a.received * a.w),
-                          <b className={a.received < a.qty ? 'loss' : ''}>{fmt(a.received - a.qty)}</b>,
+                          <b
+                            className={
+                              'od-flag ' +
+                              (a.outstanding > 0 ? 'waiting' : a.received >= a.qty && a.qty > 0 ? 'done' : '')
+                            }
+                            title={
+                              a.outstanding > 0
+                                ? 'Pendiente de recibir: ' + fmt(a.outstanding) + ' uds.'
+                                : a.credit > 0
+                                  ? 'Con abono'
+                                  : 'Recibido'
+                            }
+                          >
+                            {a.outstanding > 0 ? '↓ ' : a.received >= a.qty && a.qty > 0 ? '✓ ' : ''}
+                            {fmt(a.received - a.qty)}
+                          </b>,
                         ],
                       }))}
                     />
@@ -1163,6 +1157,7 @@ function Workspace({
       {task?.kind === 'Nuevo pedido' || (task?.kind === 'Editar pedido' && o) ? (
         <NewOrder
           key={task.kind === 'Editar pedido' ? pid : 'new'}
+          focusId={task.focusId}
           order={task.kind === 'Editar pedido' ? o : undefined}
           d={d}
           orders={orders}

@@ -1,12 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { apiGet, apiPut, apiPostForm } from '../api/http'
-import {
-  createOrderItem,
-  updateOrderItem,
-  deleteOrderItem,
-  importOrderAlbaranPdfUpload,
-  importOrderFacturaPdfUpload,
-} from '../api/orders'
+import { importOrderAlbaranPdfUpload, importOrderFacturaPdfUpload } from '../api/orders'
 import { useAsyncResource } from '../features/useAsyncResource'
 
 import {
@@ -21,7 +15,6 @@ import {
   type Order,
   type Note,
   type Receipt,
-  type Line,
   type Billed,
 } from './orderLedger'
 export type Task = {
@@ -31,7 +24,7 @@ export type Task = {
   note?: Note
   line?: Receipt
   all?: boolean
-  item?: Line
+  focusId?: string
 
   bill?: Billed
 }
@@ -52,7 +45,7 @@ type Props = {
   go: (k: string) => void
 }
 export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: Props) {
-  const { kind: k, note, item, bill: b } = task
+  const { kind: k, note, bill: b } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
   const cad = k === 'Importar Cadelsa'
@@ -60,7 +53,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
     cad ? d.warehouses.find((a) => /cadelsa/i.test(a.label))?.value || '' : o?.almacen_id || '',
   )
   const [day, D] = useState(cad ? today() : o?.pedido_fecha || today())
-  const [selected, L] = useState(item?.item_id || '')
   const [preview, V] = useState(''),
     [token, setToken] = useState(''),
     [error, E] = useState('')
@@ -74,7 +66,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   )
   const pending = p.own.filter((r) => note && note.albaran_id === r.albaran_id && r.recepcion_fisica_pendiente)
   const product = (id: string) => d.products[id]?.name || 'Sin descripción'
-  const single = p.lines.find((l) => l.item_id === selected)
   const upload = k.startsWith('Importar')
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -119,7 +110,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
       return
     }
     if (
-      (direct || k === 'Eliminar línea' || k === 'Confirmar recepción' || upload) &&
+      (direct || k === 'Confirmar recepción' || upload) &&
       !confirm(direct ? '¿Enviar ahora a ' + str('to_email') + '?' : '¿Confirmar la operación «' + k + '»?')
     )
       return
@@ -130,12 +121,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           expected: a.pending,
           quantity: num('qty'),
         })
-      } else if (k === 'Añadir línea' || k === 'Editar línea') {
-        const body = { articulo_id: str('product'), articulo_cantidad: num('qty') }
-        if (single) await updateOrderItem(single.item_id, body)
-        else await createOrderItem(pid, body)
-      } else if (k === 'Eliminar línea' && single) await deleteOrderItem(single.item_id)
-      else if (note) {
+      } else if (note) {
         const result = await apiPut(base + 'delivery/' + pid + '/' + note.albaran_id, {
           received_on: str('date'),
           corrections: Object.fromEntries(
@@ -233,44 +219,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
               </label>
               <small>Para dejar el pendiente a cero, usa Eliminar en el menú del pedido de origen.</small>
             </>
-          )}
-          {item && (
-            <label>
-              Línea
-              <select value={selected} onChange={(e) => L(e.target.value)}>
-                {p.lines.map((l) => (
-                  <option key={l.item_id} value={l.item_id}>
-                    {product(l.articulo_id)} · {fmt(l.articulo_cantidad)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {['Añadir línea', 'Editar línea'].includes(k) && (
-            <div key={selected}>
-              <label>
-                Producto
-                <select name="product" required defaultValue={single?.articulo_id}>
-                  <option value="">Selecciona…</option>
-                  {Object.entries(d.products).map(([id, a]) => (
-                    <option value={id} key={id}>
-                      {a.code} · {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Unidades
-                <input
-                  type="number"
-                  name="qty"
-                  min=".01"
-                  step=".01"
-                  required
-                  defaultValue={single?.articulo_cantidad}
-                />
-              </label>
-            </div>
           )}
           {note && (
             <>
@@ -374,9 +322,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
                     ? direct
                       ? 'Enviar'
                       : 'Abrir borrador en Outlook'
-                    : k === 'Eliminar línea'
-                      ? 'Eliminar'
-                      : 'Guardar'}
+                    : 'Guardar'}
             </button>
           )}
         </footer>

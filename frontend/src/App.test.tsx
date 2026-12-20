@@ -734,7 +734,7 @@ describe('App shell smoke', () => {
     expect(screen.getByLabelText('Mes final')).toBeInTheDocument()
     expect(screen.getByLabelText('Cliente/Distribuidor')).toHaveValue('ALM-1')
     fireEvent.change(screen.getByLabelText('Año'), {target:{value:''}})
-    fireEvent.contextMenu(screen.getByText('PED-1'))
+    fireEvent.contextMenu(screen.getByTitle('PED-1'))
     expect(screen.getByText('Asignar recepciones')).toBeEnabled()
     fireEvent.keyDown(window, {key:'Escape'})
     expect(screen.queryByText('Asignar recepciones')).toBeNull()

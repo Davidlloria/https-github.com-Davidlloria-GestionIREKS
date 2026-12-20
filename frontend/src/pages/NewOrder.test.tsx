@@ -9,7 +9,7 @@ vi.mock('../api/orders', () => ({
   createOrder: vi.fn(async () => ({ pedido_id: 'saved' })),
 }))
 vi.mock('../api/http', () => ({ apiPost: vi.fn() }))
-function openForm(state = '') {
+function openForm(state = '', focusId?: string) {
   vi.clearAllMocks()
   const orders = ['a', 'b', 'c', 'd'].map((pedido_id, i) => ({
     pedido_id,
@@ -22,7 +22,7 @@ function openForm(state = '') {
   const p = { code: 'long', short_code: '123', name: 'A', weight: 10, active: true }
   const d = {
     warehouses: [{ value: 'x', label: 'IGSA' }],
-    products: { a: p, b: { ...p, name: 'B' } },
+    products: { a: p, b: { ...p, name: 'B' }, c: { ...p, name: 'Extra' } },
     lines: state
       ? [
           { pedido_id: 'a', articulo_id: 'a', articulo_cantidad: 3 },
@@ -35,6 +35,7 @@ function openForm(state = '') {
   return render(
     <NewOrder
       order={state ? { ...orders[0], pedido_estado: state } : undefined}
+      focusId={focusId}
       initial="x"
       orders={orders}
       d={d}
@@ -144,4 +145,37 @@ it('permite mantener un pedido pendiente', () => {
   openForm('P')
   fireEvent.click(screen.getByRole('button', { name: 'Pendiente' }))
   expect(updateOrder).toHaveBeenCalledWith('a', expect.objectContaining({ submit_mode: 'pendiente' }))
+})
+
+it('enfoca la línea, compara kilos y advierte al cancelar una baja', () => {
+  const dialog = openForm('P', 'b')
+  expect(document.activeElement).toBe(screen.getByLabelText('Uds. B'))
+  expect((screen.getByLabelText('Solo con uds.') as HTMLInputElement).checked).toBe(true)
+  fireEvent.change(screen.getByLabelText('Uds. B'), { target: { value: '0' } })
+  expect(screen.getByText('Se eliminará')).toBeTruthy()
+  expect(screen.getByText('-40,00 kg')).toBeTruthy()
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  fireEvent.click(screen.getByText('Cancelar'))
+  expect(confirm).toHaveBeenCalledOnce()
+  confirm.mockRestore()
+  expect(updateOrder).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Consignar'))
+  expect(updateOrder).toHaveBeenCalledWith('a', expect.objectContaining({ lines: [{ articulo_id: 'a', uds: 3 }] }))
+  dialog.unmount()
+})
+
+it('encuentra y añade un artículo fuera del filtro de unidades', () => {
+  openForm('P')
+  expect(screen.queryByLabelText('Uds. Extra')).toBeNull()
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'Extra' } })
+  fireEvent.change(screen.getByLabelText('Uds. Extra'), { target: { value: '1,25' } })
+  fireEvent.change(search, { target: { value: '' } })
+  expect(screen.getByText('Añadido')).toBeTruthy()
+  expect(screen.getByText('+12,50 kg')).toBeTruthy()
+  fireEvent.click(screen.getByText('Consignar'))
+  expect(updateOrder).toHaveBeenCalledWith(
+    'a',
+    expect.objectContaining({ lines: expect.arrayContaining([{ articulo_id: 'c', uds: 1.25 }]) }),
+  )
 })
