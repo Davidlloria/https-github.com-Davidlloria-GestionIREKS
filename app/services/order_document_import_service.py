@@ -179,22 +179,26 @@ class OrderDocumentImportService:
             return self._facturas_plan_message(*self._facturas_plan(session, pedido_id, header, rows))
 
     def import_facturas_with_albaranes(self, pedido_id, header, rows) -> OrderDocumentImportResult:
-        result = OrderDocumentImportResult()
         with Session(engine) as session:
             # Serialize duplicate checks and writes, including simultaneous local imports.
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
             groups, deliveries = self._facturas_plan(session, pedido_id, header, rows)
-            for group in deliveries.values():
-                if not group["exists"]:
-                    self.import_albaran(pedido_id, group["header"], group["rows"], _session=session)
-            for group in groups.values():
-                if not group["exists"]:
-                    imported = self.import_factura(pedido_id, group["header"], group["rows"], _session=session)
-                    result.imported += imported.imported
-            result.already_imported = all(group["exists"] for group in (*groups.values(), *deliveries.values()))
-            result.message = self._facturas_plan_message(groups, deliveries).replace("se importará", "importada").replace(
-                "se creará", "creado")
+            result = self.apply_invoice_plan(session, pedido_id, groups, deliveries)
             session.commit()
+        return result
+
+    def apply_invoice_plan(self, session, pedido_id, groups, deliveries):
+        result = OrderDocumentImportResult()
+        for group in deliveries.values():
+            if not group["exists"]:
+                self.import_albaran(pedido_id, group["header"], group["rows"], _session=session)
+        for group in groups.values():
+            if not group["exists"]:
+                imported = self.import_factura(pedido_id, group["header"], group["rows"], _session=session)
+                result.imported += imported.imported
+        result.already_imported = all(group["exists"] for group in (*groups.values(), *deliveries.values()))
+        result.message = self._facturas_plan_message(groups, deliveries).replace("se importará", "importada").replace(
+            "se creará", "creado")
         return result
 
     def list_facturas(self, pedido_id: str) -> list[Factura]:

@@ -18,6 +18,7 @@ from app.models import PedidoRecepcionCambio
 from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncidenciaImagen, PedidoFaltante
 from app.services.order_desk import ledger
 from app.services.order_delivery_preview import delivery_preview
+from app.services.order_invoice_preview import invoice_import
 from starlette.concurrency import run_in_threadpool
 from app.services.order_document_import_service import OrderDocumentImportService
 from app.services.order_export_service import OrderExportService
@@ -401,5 +402,16 @@ async def import_delivery(pid: str, file: UploadFile, confirm: str = Form(""), a
                                           allowed_suffixes={".pdf", ".csv", ".json", ".xlsx", ".xlsm"})
     try:
         return await run_in_threadpool(_delivery, pid, path, confirm, accept)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@router.post("/import/invoice/{pid}")
+async def import_invoice(pid: str, file: UploadFile, confirm: str = Form(""), accept: bool = Form(False)):
+    path = await upload_to_temp_file_path(file, field_name="Factura",
+                                          allowed_suffixes={".pdf", ".csv", ".json", ".xlsx", ".xlsm"})
+    try:
+        with validated():
+            return await run_in_threadpool(invoice_import, engine, pid, path, confirm, accept)
     finally:
         path.unlink(missing_ok=True)

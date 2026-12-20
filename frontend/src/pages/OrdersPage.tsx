@@ -1,3 +1,4 @@
+import { InvoiceImport } from './InvoiceImport'
 import { DeliveryImport } from './DeliveryImport'
 import { NewOrder } from './NewOrder'
 import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react'
@@ -1170,7 +1171,20 @@ function Workspace({
           </article>
         </div>
       </div>
-      {task?.kind === 'Importar albarán' && o ? (
+      {task?.kind === 'Importar factura' && o ? (
+        <InvoiceImport
+          key={pid}
+          order={o}
+          close={() => open(null)}
+          done={(result) => {
+            open(null)
+            go(pid, o.almacen_id)
+            I('')
+            say(result.imported + ' líneas de factura importadas.')
+            refresh()
+          }}
+        />
+      ) : task?.kind === 'Importar albarán' && o ? (
         <DeliveryImport
           key={pid}
           order={o}

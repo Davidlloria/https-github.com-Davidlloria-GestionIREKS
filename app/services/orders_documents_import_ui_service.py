@@ -70,6 +70,7 @@ class OrdersDocumentsImportUiService:
         source: Path,
         *,
         parse_pdf: Callable[[Path], tuple[dict[str, str], list[dict[str, Any]]]],
+        preserve_totals: bool = False,
     ) -> OrdersDocumentPreviewData:
         clean_source = self._validate_source(source)
         if clean_source.suffix.lower() == ".pdf":
@@ -93,6 +94,10 @@ class OrdersDocumentsImportUiService:
         if not rows:
             raise ValueError("El archivo no contiene lineas para importar.")
         enriched_rows = self.order_document_import_service.enrich_factura_rows_from_tarifa(rows)
+        if preserve_totals:
+            for raw, line in zip(rows, enriched_rows, strict=True):
+                if str(raw.get("total_linea", "")).strip():
+                    line["total_linea"] = str(raw["total_linea"])
         return OrdersDocumentPreviewData(header=header, rows=enriched_rows)
 
     def import_albaran(

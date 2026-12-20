@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { apiGet, apiPut, apiPostForm } from '../api/http'
-import { importOrderFacturaPdfUpload } from '../api/orders'
 import { useAsyncResource } from '../features/useAsyncResource'
 
 import {
@@ -66,7 +65,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   )
   const pending = p.own.filter((r) => note && note.albaran_id === r.albaran_id && r.recepcion_fisica_pendiente)
   const product = (id: string) => d.products[id]?.name || 'Sin descripción'
-  const upload = k.startsWith('Importar')
+  const upload = cad
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget),
@@ -86,22 +85,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
             setToken(res.source_ref)
             V(res.lines.map((a) => [a.reference, a.name, fmt(a.source.units), a.issue].join(' · ')).join('\n'))
           })
-          .catch((e) => E(e.message))
-          .finally(() => setReading(false))
-      else
-        apiPostForm<[Record<string, unknown>, Record<string, unknown>[]]>(base + 'import/preview/invoice', form)
-          .then(([h, rows]) =>
-            V(
-              [h, ...rows]
-                .map((row) =>
-                  Object.entries(row)
-                    .filter(([key]) => !key.startsWith('_'))
-                    .map(([key, v]) => key + ': ' + v)
-                    .join(' · '),
-                )
-                .join('\n'),
-            ),
-          )
           .catch((e) => E(e.message))
           .finally(() => setReading(false))
       return
@@ -136,9 +119,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           form.set('day', day)
           form.set('confirm', token)
           go(await apiPostForm<string>(base + 'import/cadelsa', form))
-        } else {
-          const res = await importOrderFacturaPdfUpload(pid, { file })
-          return [res.message, ...res.errors].join(' · ') || res.imported + ' líneas importadas'
         }
       }
     })

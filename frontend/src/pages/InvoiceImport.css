@@ -1,0 +1,41 @@
+.od .di.fi .od-scroll {
+  flex: 1 1 0;
+}
+.od .di.fi table :is(td, th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  padding: 8px 5px;
+  cursor: default;
+}
+.od .di.fi table :is(td, th):nth-child(-n + 3) {
+  text-align: left;
+}
+.od .di.fi table th:nth-child(2) {
+  width: 21%;
+}
+.od .di.fi table th:last-child {
+  width: 12%;
+}
+.od .di.fi td[data-kind] {
+  color: var(--tone);
+  font-weight: 600;
+}
+.od .di.fi td small {
+  display: block;
+  color: #944508;
+}
+.od .di.fi .di-info select {
+  max-width: 45%;
+  width: auto;
+}
+.od .di.fi .fi-hint {
+  padding: 0 14px;
+}
+.od .di.fi .di-tabs button[aria-pressed='true'] {
+  border-bottom: 3px solid var(--tone);
+}
+.od .di.fi .di-error {
+  max-height: 7em;
+  overflow: auto;
+}
