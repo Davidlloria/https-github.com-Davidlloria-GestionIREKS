@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 import json
 from openpyxl import Workbook
 from app.services import order_document_import_service as imports
-from app.models import Factura
+from app.models import Factura, FacturaItem
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
 
@@ -49,7 +49,7 @@ def row(**values):
 @pytest.mark.parametrize("suffix", ["json", "csv", "xlsx", "xlsm"])
 def test_formats(desk, suffix):
     engine, post = desk
-    r = row()
+    r = row(total_factura="51,36", total_kilos="24", importe_neto="48", iva_pct="7", factura_referencia="REF")
     if suffix == "json":
         data = json.dumps([r]).encode()
     elif suffix == "csv":
@@ -64,6 +64,10 @@ def test_formats(desk, suffix):
     response = post(data, "factura." + suffix)
     assert response.status_code == 200, response.text
     assert response.json()["checks"] == {"777": None}
+    preview = response.json()["invoices"][0]
+    assert preview["reference"] == "REF"
+    assert preview["totals"]["total"]["status"] == "ok"
+    assert preview["totals"]["tax"] == 3.36
     with Session(engine) as db:
         assert not db.exec(select(Factura)).all()
 
@@ -109,3 +113,44 @@ def test_lot_mismatch_and_stale_preview(desk):
     assert post(other, confirm=plan["token"], accept=True).status_code == 400
     with Session(engine) as db:
         assert len(db.exec(select(Factura)).all()) == 1
+
+
+def test_reviewed_totals_and_tax(desk):
+    engine, post = desk
+    data = json.dumps([row(factura_referencia="IG-1", iva_pct="7,50", total_kilos="24",
+                           importe_neto="48", articulo_envase="1")]).encode()
+    plan = post(data).json()
+    i = plan["invoices"][0]
+    assert i["reference"] == "IG-1"
+    assert i["lines"][0]["pack"] == 1
+    assert i["totals"]["total"] == dict(declared=None, calculated=51.6, status="missing")
+    assert i["totals"]["tax"] == 3.6
+    assert post(data, confirm=plan["token"], accept=True).status_code == 200
+    with Session(engine) as db:
+        assert db.exec(select(FacturaItem)).one().iva_pct == 7.5
+        bill = db.exec(select(Factura)).one()
+        assert (bill.total_kilos, bill.importe_neto, bill.total_factura) == (24, 48, 51.6)
+
+
+@pytest.mark.parametrize("field,key", [("total_kilos","kg"), ("importe_neto","net"), ("total_factura","total")])
+def test_declared_zero_blocks_whole_bundle(desk, field, key):
+    engine, post = desk
+    data = json.dumps([row(iva_pct=0), row(factura_numero="1123", **{field: 0})]).encode()
+    plan = post(data).json()
+    assert plan["invoices"][0]["lines"][0]["vat"] == 0
+    assert plan["invoices"][0]["totals"][key]["status"] == "missing"
+    check = plan["invoices"][1]["totals"][key]
+    assert check["status"] == "error" and check["declared"] == 0
+    assert post(data, confirm=plan["token"], accept=True).status_code == 400
+    with Session(engine) as db:
+        assert not db.exec(select(Factura)).all()
+        assert not db.exec(select(Albaran)).all()
+
+
+def test_tax_validation_and_missing_rate(desk):
+    _, post = desk
+    assert post(json.dumps([row(iva_pct="120")]).encode()).status_code == 400
+    data = json.dumps([row(), row(factura_numero="1123", iva_pct="0", total_factura="48")]).encode()
+    first, second = post(data).json()["invoices"]
+    assert first["lines"][0]["vat"] is None
+    assert second["totals"]["total"]["status"] == "ok"

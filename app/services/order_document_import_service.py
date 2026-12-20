@@ -80,7 +80,7 @@ class OrderDocumentImportService:
         enriched_rows = self.enrich_factura_rows_from_tarifa(rows)
         return self.import_facturas_with_albaranes(pedido_id, header, enriched_rows)
 
-    def _facturas_plan(self, session: Session, pedido_id: str, header, rows):
+    def _facturas_plan(self, session: Session, pedido_id: str, header, rows, *, defer_net=False):
         pedido = session.get(Pedido, pedido_id)
         if pedido is None:
             raise OrderNotFoundError("Pedido no encontrado.")
@@ -155,7 +155,7 @@ class OrderDocumentImportService:
                             or self.parse_optional_date(row.get("articulo_caducidad")) is None):
                         raise ValueError(f"Falta lote o caducidad para crear el albarán: {code}.")
                 delivery["rows"].append(dict(row, **delivery["header"]))
-            if not group["exists"] and str(metadata.get("importe_neto") or "").strip():
+            if not defer_net and not group["exists"] and str(metadata.get("importe_neto") or "").strip():
                 net = OrderDocumentParser.parse_decimal_es(metadata["importe_neto"], -1)
                 total = sum(OrderDocumentParser.parse_decimal_es(row.get("total_linea"), 0) for row in group["rows"])
                 if not isfinite(net) or net < 0 or abs(net - total) > 0.02:
@@ -187,14 +187,14 @@ class OrderDocumentImportService:
             session.commit()
         return result
 
-    def apply_invoice_plan(self, session, pedido_id, groups, deliveries):
+    def apply_invoice_plan(self, session, pedido_id, groups, deliveries, *, reviewed=False):
         result = OrderDocumentImportResult()
         for group in deliveries.values():
             if not group["exists"]:
                 self.import_albaran(pedido_id, group["header"], group["rows"], _session=session)
         for group in groups.values():
             if not group["exists"]:
-                imported = self.import_factura(pedido_id, group["header"], group["rows"], _session=session)
+                imported = self.import_factura(pedido_id, group["header"], group["rows"], _session=session, reviewed=reviewed)
                 result.imported += imported.imported
         result.already_imported = all(group["exists"] for group in (*groups.values(), *deliveries.values()))
         result.message = self._facturas_plan_message(groups, deliveries).replace("se importará", "importada").replace(
@@ -708,7 +708,7 @@ class OrderDocumentImportService:
         pedido_id: str,
         preview_header: dict[str, str],
         mapped_rows: list[dict[str, Any]],
-        *, _session: Session | None = None,
+        *, _session: Session | None = None, reviewed=False,
     ) -> OrderDocumentImportResult:
         result = OrderDocumentImportResult()
         imported_rows = 0
@@ -785,9 +785,11 @@ class OrderDocumentImportService:
                 if pdf_price <= 0:
                     pdf_price = self.infer_factura_price_from_total(payload, kilos, dto)
                 precio = 0.0 if payload.get("_precio_cero_explicito") else self.resolve_factura_price(session, article, factura_fecha, pdf_price)
-                iva = 0.0
+                iva = OrderDocumentParser.parse_decimal_es(payload.get("iva_pct")) if reviewed else 0.0
                 total_linea = (kilos * precio) * (1.0 - (dto / 100.0)) if kilos > 0 and precio > 0 else 0.0
 
+                if reviewed:
+                    total_linea = OrderDocumentParser.parse_decimal_es(payload["total_linea"])
                 session.add(
                     FacturaItem(
                         pedido_id=str(pedido.pedido_id or "").strip(),

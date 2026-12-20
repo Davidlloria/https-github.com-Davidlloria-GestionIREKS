@@ -68,3 +68,13 @@ def test_split_lot_is_preserved_and_explicit_zero_is_not_a_missing_price(tmp_pat
     _, rows = Parser.parse_facturas_pdf(source)
     assert rows[0]["articulo_lote"] == "111.260827"
     assert rows[0]["_precio_cero_explicito"] is True
+
+
+def test_react_preserves_missing_total_without_changing_desktop(tmp_path):
+    source = tmp_path / "net_only.pdf"
+    with fitz.open() as document:
+        invoice_page(document, "60062", continued=True)
+        document[0].insert_text((40, 620), "IMPORTE NETO: 20,00", fontsize=8)
+        document.save(source)
+    assert Parser.parse_facturas_pdf(source)[0]["total_factura"] == "20,00"
+    assert not Parser.parse_facturas_pdf(source, preserve_missing=True)[1][0]["_factura_header"]["total_factura"]

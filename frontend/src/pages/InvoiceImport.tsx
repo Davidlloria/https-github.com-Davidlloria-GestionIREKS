@@ -12,6 +12,10 @@ type Line = {
   expiry: string | null
   units: number
   kg: number
+  pack: number | null
+  vat: number | null
+  rate: number | null
+  year: number | null
   price: number
   discount: number
   net: number
@@ -24,14 +28,52 @@ type Comparison = Pick<Line, 'code' | 'name' | 'lot' | 'units' | 'kg'> & {
   dates: string[]
   issue: string
 }
-type Invoice = { number: string; day: string; note: string; existing: boolean; lines: Line[] }
+const metrics = { kg: 'Peso', net: 'Neto', total: 'Total factura' }
+const keys = Object.keys(metrics) as (keyof typeof metrics)[]
+type Amount = { declared: number | null; calculated: number; status: 'ok' | 'missing' | 'error' }
+type Invoice = {
+  reference: string
+  totals: Record<keyof typeof metrics, Amount> & { tax: number }
+  number: string
+  day: string
+  note: string
+  existing: boolean
+  lines: Line[]
+}
 type Plan = { token: string; invoices: Invoice[]; checks: Record<string, Comparison[] | null> }
 type Result = { message: string; imported: number }
 type Props = { order: Order; close: () => void; done: (r: Result) => void }
 
+function Totals({ invoice }: { invoice: Invoice }) {
+  return (
+    <div className="fi-stats">
+      {keys.map((k) => {
+        const a = invoice.totals[k],
+          unit = k === 'kg' ? ' kg' : ' €'
+        return (
+          <div key={k} data-status={a.status}>
+            <span>{metrics[k]} · documento</span>
+            <strong>{a.declared === null ? 'Sin dato' : fmt(a.declared) + unit}</strong>
+            <small>
+              {a.status === 'ok' ? '✓ ' : a.status === 'error' ? 'No cuadra · ' : ''}Calculado {fmt(a.calculated)}
+              {unit}
+            </small>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+function alerts(i: Invoice, state: Amount['status']) {
+  return keys
+    .filter((k) => i.totals[k].status === state)
+    .map((k) => metrics[k])
+    .join(', ')
+}
 export function InvoiceImport({ order, close, done }: Props) {
   const [file, setFile] = useState<File>()
   const [plan, setPlan] = useState<Plan>()
+  const [selected, select] = useState(0)
   const [view, setView] = useState(0)
   const [index, pick] = useState(0)
   const [confirm, setConfirm] = useState(false)
@@ -47,8 +89,11 @@ export function InvoiceImport({ order, close, done }: Props) {
   const differences = Object.values(checks)
     .flatMap((rows) => rows ?? [])
     .filter((row) => row.issue).length
-  const review = invoices.flatMap((i) => i.lines).filter((l) => l.tariff || l.recovered).length
-  const warning = !!(differences || changes || review)
+  const review = invoices.flatMap((i) => i.lines).filter((l) => l.tariff || l.recovered || l.vat === null).length
+  const active = lines[selected]
+  const invalid = invoices.filter((i) => !i.existing && alerts(i, 'error'))
+  const incomplete = invoices.filter((i) => !i.existing && alerts(i, 'missing'))
+  const warning = !!(differences || changes || review || incomplete.length)
   const fresh = invoices.filter((i) => !i.existing)
   const url = base + 'import/invoice/' + encodeURIComponent(order.pedido_id)
   function reset() {
@@ -56,11 +101,12 @@ export function InvoiceImport({ order, close, done }: Props) {
     setAccept(false)
     setError('')
     setPlan(undefined)
+    select(0)
     setView(0)
     pick(0)
   }
   async function submit() {
-    if (!file || busy) return
+    if (!file || busy || invalid.length) return
     if (plan && !confirm) {
       setConfirm(true)
       return
@@ -155,16 +201,20 @@ export function InvoiceImport({ order, close, done }: Props) {
                     value={index}
                     onChange={(e) => {
                       pick(Number(e.target.value))
+                      select(0)
                       setView(0)
                     }}
                   >
                     {invoices.map((i, k) => (
                       <option key={i.number} value={k}>
-                        {k + 1}/{invoices.length} · Factura {i.number} · {date(i.day)}{' '}
-                        {i.existing ? '· Ya importada' : ''}
+                        {k + 1}/{invoices.length} · Factura {i.number} · {date(i.day)}
+                        {alerts(i, 'error') ? ' · No cuadra' : ''} {i.existing ? '· Ya importada' : ''}
                       </option>
                     ))}
                   </select>
+                  <span className="fi-ref">
+                    Referencia<b title={invoice.reference}>{invoice.reference || '—'}</b>
+                  </span>
                   <span>
                     Albarán{' '}
                     <b>
@@ -189,7 +239,12 @@ export function InvoiceImport({ order, close, done }: Props) {
                       <b>
                         {i.existing ? 'Omitir duplicado' : 'Importar'} · Factura {i.number}
                       </b>{' '}
-                      · {date(i.day)} · {fmt(sum(i.lines, (l) => l.net))} € · Albarán {i.note}
+                      · {date(i.day)} · Ref. {i.reference || '—'} · Albarán {i.note} · Neto{' '}
+                      {fmt(i.totals.net.calculated)} € · IVA {fmt(i.totals.tax)} € · Total calculado{' '}
+                      {fmt(i.totals.total.calculated)} €
+                      {!i.existing && alerts(i, 'missing') && (
+                        <small>Se completará por cálculo · {alerts(i, 'missing')}</small>
+                      )}
                     </p>
                   ))}
                   {Object.entries(checks).map(([n, rows]) => (
@@ -202,18 +257,20 @@ export function InvoiceImport({ order, close, done }: Props) {
                   ))}
                   {invoices.map((i) =>
                     i.lines
-                      .filter((l) => l.recovered || l.tariff)
+                      .filter((l) => l.recovered || l.tariff || l.vat === null)
                       .map((l, k) => (
                         <p key={i.number + '-' + k}>
                           {i.number} · {l.code} · {l.tariff ? 'Precio distinto de tarifa ' : ''}
-                          {l.recovered ? 'Cifras recuperadas' : ''}
+                          {l.recovered ? 'Cifras recuperadas ' : ''}
+                          {l.vat === null ? 'IVA ausente · se aplicará 0,00 %' : ''}
                         </p>
                       )),
                   )}
                 </div>
                 <div className="di-total">
                   <b>Neto a importar</b>
-                  {fmt(sum(fresh, (i) => sum(i.lines, (l) => l.net)))} €
+                  {fmt(sum(fresh, (i) => i.totals.net.declared ?? i.totals.net.calculated))} € · Total a importar{' '}
+                  {fmt(sum(fresh, (i) => i.totals.total.declared ?? i.totals.total.calculated))} €
                 </div>
                 {warning && (
                   <label className="di-accept">
@@ -229,6 +286,7 @@ export function InvoiceImport({ order, close, done }: Props) {
               </>
             ) : (
               <>
+                <Totals invoice={invoice} />
                 <div className="di-tabs">
                   {[
                     'Factura · ' + lines.length,
@@ -255,17 +313,16 @@ export function InvoiceImport({ order, close, done }: Props) {
                 )}
                 <div className="od-scroll" key={index + '-' + view}>
                   {view === 0 || !check ? (
-                    <table>
+                    <table className="fi-lines">
                       <thead>
                         <tr>
                           {[
                             'Código',
                             'Artículo',
-                            'Lote',
-                            'Cons. pref.',
                             'Uds.',
+                            'Env. kg',
                             'Kg',
-                            ...(view ? [] : ['€/kg', 'Dto. %', 'Neto €']),
+                            ...(view ? ['Lote', 'Caducidad'] : ['€/kg', 'Dto. %', 'IVA %', 'Neto €']),
                           ].map((t) => (
                             <th key={t}>{t}</th>
                           ))}
@@ -273,21 +330,34 @@ export function InvoiceImport({ order, close, done }: Props) {
                       </thead>
                       <tbody>
                         {lines.map((l, k) => (
-                          <tr key={k}>
+                          <tr
+                            key={k}
+                            className={(l.recovered ? 'fi-ocr ' : '') + (selected === k ? 'picked' : '')}
+                            onClick={() => select(k)}
+                          >
                             <td>{l.code}</td>
                             <td>
-                              {l.name}
-                              {l.tariff && <small>Precio distinto de tarifa</small>}
+                              <button type="button" aria-pressed={selected === k} onClick={() => select(k)}>
+                                {l.name || l.code}
+                              </button>
                               {l.recovered && <small>Cifras recuperadas</small>}
                             </td>
-                            <td>{l.lot || '—'}</td>
-                            <td>{l.expiry ? date(l.expiry) : '—'}</td>
                             <td>{fmt(l.units)}</td>
+                            <td>{l.pack === null ? '—' : fmt(l.pack)}</td>
                             <td>{fmt(l.kg)}</td>
-                            {!view && (
+                            {view ? (
                               <>
-                                <td>{fmt(l.price)}</td>
+                                <td>{l.lot || '—'}</td>
+                                <td>{l.expiry ? date(l.expiry) : '—'}</td>
+                              </>
+                            ) : (
+                              <>
+                                <td className={l.tariff ? 'fi-price' : ''}>
+                                  {l.tariff ? '! ' : ''}
+                                  {fmt(l.price)}
+                                </td>
                                 <td>{fmt(l.discount)}</td>
+                                <td>{l.vat === null ? 'Sin dato' : fmt(l.vat)}</td>
                                 <td>{fmt(l.net)}</td>
                               </>
                             )}
@@ -340,18 +410,47 @@ export function InvoiceImport({ order, close, done }: Props) {
                     <p>Sin diferencias en el albarán {invoice.note}.</p>
                   )}
                 </div>
+                {!view && active && (
+                  <div className="fi-selection">
+                    <b>
+                      Línea {selected + 1} · {active.code}
+                    </b>
+                    <span>Lote {active.lot || '—'}</span>
+                    <span>Caducidad {active.expiry ? date(active.expiry) : '—'}</span>
+                    <span className={active.tariff ? 'fi-price' : ''}>
+                      {active.rate
+                        ? (active.tariff ? 'Precio distinto · ' : '') +
+                          'Tarifa ' +
+                          active.year +
+                          ' · ' +
+                          fmt(active.rate) +
+                          ' €/kg · Impacto neto ' +
+                          fmt(active.net - active.kg * active.rate * (1 - active.discount / 100)) +
+                          ' €'
+                        : 'Sin tarifa'}
+                    </span>
+                  </div>
+                )}
                 <div className="di-total">
                   <b>Factura {invoice.number}</b>
-                  {fmt(sum(lines, (l) => l.units))} uds. · {fmt(sum(lines, (l) => l.kg))} kg · Neto{' '}
-                  {fmt(sum(lines, (l) => l.net))} €
+                  {fmt(sum(lines, (l) => l.units))} uds. · {fmt(invoice.totals.kg.calculated)} kg · IVA{' '}
+                  {fmt(invoice.totals.tax)} € · Total calculado {fmt(invoice.totals.total.calculated)} €
                 </div>
               </>
             )}
-            {warning && (
-              <div className="di-warning">
-                Archivo completo · {differences} diferencias · {review} líneas a revisar · {changes} albaranes por
-                crear
+            {invalid.length ? (
+              <div role="alert" className="di-error">
+                Importación bloqueada · Factura {invalid[0].number} · No cuadra {alerts(invalid[0], 'error')}
+                {invalid.length > 1 ? ' y otras ' + (invalid.length - 1) + ' facturas' : ''}
               </div>
+            ) : (
+              warning && (
+                <div className="di-warning">
+                  {!!incomplete.length && <b>Totales incompletos en {incomplete.length} · </b>}
+                  Archivo completo · {differences} diferencias · {review} líneas a revisar · {changes} albaranes
+                  por crear
+                </div>
+              )
             )}
           </>
         )}
@@ -384,6 +483,7 @@ export function InvoiceImport({ order, close, done }: Props) {
             className="primary"
             type="submit"
             disabled={
+              invalid.length > 0 ||
               (!!plan && !fresh.length && !changes) ||
               busy ||
               !file ||

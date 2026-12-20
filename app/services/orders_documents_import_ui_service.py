@@ -78,9 +78,25 @@ class OrdersDocumentsImportUiService:
         else:
             rows = self.import_service.map_rows(
                 file_path=clean_source,
-                schema=self._factura_items_schema(),
+                schema=self._factura_items_schema() + ([
+                    {"name": "total_kilos", "label": "Total kilos"},
+                    {"name": "importe_neto", "label": "Importe neto"},
+                    {"name": "total_factura", "label": "Total factura"},
+                ] if preserve_totals else []),
                 aliases=self._factura_aliases(),
             )
+            if preserve_totals:
+                headers = {}
+                for row in rows:
+                    number = str(row["factura_numero"]).strip()
+                    metadata = headers.setdefault(number, {})
+                    for key in ("total_kilos", "importe_neto", "total_factura", "factura_referencia"):
+                        value = str(row.get(key, "")).strip()
+                        if value and metadata.setdefault(key, value) != value:
+                            raise ValueError(f"Factura {number}: valores contradictorios de {key}.")
+                    row["_factura_header"] = metadata
+                for row in rows:
+                    row["factura_referencia"] = row["_factura_header"].get("factura_referencia", "")
             first = rows[0] if rows else {}
             header = {
                 "factura_numero": str(first.get("factura_numero") or "").strip(),
@@ -96,6 +112,10 @@ class OrdersDocumentsImportUiService:
         enriched_rows = self.order_document_import_service.enrich_factura_rows_from_tarifa(rows)
         if preserve_totals:
             for raw, line in zip(rows, enriched_rows, strict=True):
+                for key in ("iva_pct", "dto_pct"):
+                    if raw.get(key) is not None and str(raw[key]).strip():
+                        line[key] = str(raw[key]).strip().removesuffix("%").strip()
+                line["_missing_iva"] = not str(raw.get("iva_pct", "")).strip()
                 if str(raw.get("total_linea", "")).strip():
                     line["total_linea"] = str(raw["total_linea"])
         return OrdersDocumentPreviewData(header=header, rows=enriched_rows)

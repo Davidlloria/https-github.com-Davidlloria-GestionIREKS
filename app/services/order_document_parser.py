@@ -235,7 +235,7 @@ class OrderDocumentParser:
         return OrderDocumentParser._parse_factura_pdf(None, file_path)
 
     @staticmethod
-    def parse_facturas_pdf(file_path: Path) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    def parse_facturas_pdf(file_path: Path, *, preserve_missing=False) -> tuple[dict[str, str], list[dict[str, Any]]]:
         """Read each invoice independently, excluding attached delivery instructions."""
         groups: dict[str, list[int]] = {}
         with fitz.open(str(file_path)) as source:
@@ -256,7 +256,7 @@ class OrderDocumentParser:
                 with fitz.open() as document:
                     for position in positions:
                         document.insert_pdf(source, from_page=position, to_page=position)
-                    header, items = OrderDocumentParser._parse_factura_pdf(None, file_path, document)
+                    header, items = OrderDocumentParser._parse_factura_pdf(None, file_path, document, preserve_missing=preserve_missing)
                     OrderDocumentParser._repair_factura_geometry(document, header, items)
                     header["factura_numero"] = number
                     headers.append(header)
@@ -765,7 +765,7 @@ class OrderDocumentParser:
                 inserted_lotes.add(lote)
         return merged
 
-    def _parse_factura_pdf(self, file_path: Path, document=None) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    def _parse_factura_pdf(self, file_path: Path, document=None, *, preserve_missing=False) -> tuple[dict[str, str], list[dict[str, Any]]]:
         try:
             doc = document if document is not None else fitz.open(str(file_path))
         except Exception as exc:
@@ -794,7 +794,7 @@ class OrderDocumentParser:
             header["albaran_numero"] = OrderDocumentParser._extract_factura_albaran_from_header_words(doc)
         if not header["factura_referencia"] or "albar" in header["factura_referencia"].lower():
             header["factura_referencia"] = OrderDocumentParser._extract_factura_referencia_from_header_words(doc)
-        if not header["total_factura"]:
+        if not preserve_missing and not header["total_factura"]:
             header["total_factura"] = header["importe_neto"]
         if not header["factura_numero"]:
             raise ValueError("No se encontró el número de factura en el PDF.")
