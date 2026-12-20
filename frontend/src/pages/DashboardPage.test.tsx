@@ -221,7 +221,10 @@ it('counts orders per article, uses all kg and filters receipts independently of
       lines: [{ ...lines[4], ordered: 90, documented: 90, received: 60, pending: 30 }],
     },
   ]
-  orders.push({key:'c', number:'EXCLUIDO', day:'2026-11-12', lines:[]})
+  orders.push({
+    key: 'c', number: 'EXCLUIDO', day: '2026-11-12',
+    lines: [{ ...lines[4], ordered: 900, documented: 900, received: 600, pending: 300 }],
+  })
   agendaGet.mockImplementation(async path => path === '/orders' ? {
     items: orders.map(o => ({
       pedido_id: o.key,
@@ -234,7 +237,10 @@ it('counts orders per article, uses all kg and filters receipts independently of
   } : { orders, start: '2025-12-20', end: '2026-12-19' })
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Pedidos'))
-  expect(await screen.findByText('2 / 3')).toBeInTheDocument()
+  expect(await screen.findByText('2 / 2')).toBeInTheDocument()
+  expect(screen.getByText('Pedidos enviados').closest('button')?.querySelector('small')).toHaveTextContent(/^300 kg/)
+  expect(screen.getByText('Mercancía por recibir').closest('button')?.querySelector('strong')).toHaveTextContent(/^30 kg/)
+  expect(screen.getByText('Mercancía recibida').closest('button')?.querySelector('strong')).toHaveTextContent(/^60 kg/)
   expect(screen.queryByText('EXCLUIDO')).toBeNull()
   expect(screen.getAllByText('AL-a')).toHaveLength(2)
   expect(screen.getAllByText('49')).toHaveLength(2)

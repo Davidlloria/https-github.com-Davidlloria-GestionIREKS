@@ -58,22 +58,21 @@ async function loadMetadata(data: Snapshot) {
 function Cards({ data }: { data: Snapshot & { metadata: Map<string, OrderListItem> } }) {
   const [filter, setFilter] = useState<'ordered' | 'pending' | 'received'>('ordered')
   const [index, select] = useState(0)
-  const orders = data.orders.map((o) => ({ ...o, ...sum(o.lines) }))
-  const totals = sum(orders)
-  const visible = orders.flatMap((o) => {
+  const orders = data.orders.flatMap((o) => {
     const item = data.metadata.get(o.key)
     if (
       !item ||
       /^CADELSA-(PDF|XLSX):/i.test(item.pedido_ref) ||
       /^CAD-[0-9A-F]{32}$/i.test(o.number) ||
-      /cadelsa/i.test(item.almacen_nombre + ' ' + item.almacen_id) ||
-      (filter !== 'ordered' && o[filter] <= 0)
+      /cadelsa/i.test(item.almacen_nombre + ' ' + item.almacen_id)
     )
       return []
-    return [{ ...o, week: item.semana, note: item.pedido_albaran_numero?.trim() || '—' }]
+    return [{ ...o, ...sum(o.lines), week: item.semana, note: item.pedido_albaran_numero?.trim() || '—' }]
   })
+  const totals = sum(orders)
+  const visible = orders.filter((o) => filter === 'ordered' || o[filter] > 0)
   const current = visible[index]
-  const top = rank(data.orders)
+  const top = rank(orders)
   const percent = (n: number) => (totals.ordered ? decimals.format((100 * n) / totals.ordered) + ' %' : '—')
   const share = top.reduce((n, a) => n + a.weight, 0)
   const metrics = [
