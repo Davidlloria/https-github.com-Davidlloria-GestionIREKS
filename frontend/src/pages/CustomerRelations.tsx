@@ -14,7 +14,7 @@ type Purchase = {
   euros_prev: number
 }
 
-const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+const number = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
 
 function Rows({
@@ -112,7 +112,7 @@ function Trend({ id, year, open }: { id: string; year: number; open: (m: number)
       <div className="purchase-plot">
         {[max, (max + min) / 2, min].map((k) => (
           <span key={k} style={{ top: y(k) + '%' }}>
-            {number.format(Math.round(k))}
+            {number.format(k)}
           </span>
         ))}
         <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

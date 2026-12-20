@@ -110,6 +110,8 @@ describe('CustomersPage CRUD', () => {
     const { unmount } = render(<CustomersPage />)
     try {
       expect(await screen.findByText('Malta', {}, { timeout: 3000 })).toBeInTheDocument()
+      expect(screen.getByText('1,00 uds.')).toBeInTheDocument()
+      expect(screen.getByText('15,00 kg')).toBeInTheDocument()
       expect(screen.getByText('00-A7')).toBeInTheDocument()
       expect(screen.getByLabelText('Código del distribuidor')).toHaveValue('00-A7')
       expect(screen.queryByText('Prospección')).not.toBeInTheDocument()
@@ -121,7 +123,7 @@ describe('CustomersPage CRUD', () => {
       fireEvent.click(screen.getByText('Diferencia'))
       expect(screen.getByText('Diferencia').closest('th')).toHaveAttribute('aria-sort','descending')
       fireEvent.click(screen.getByRole('button', {name:'kg'}))
-      expect(screen.getByText('-5 kg')).toHaveClass('purchase-loss')
+      expect(screen.getByText('-5,00 kg')).toHaveClass('purchase-loss')
       expect(screen.queryByText('Siguiente')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Gráfico' }))
       fireEvent.click(await screen.findByLabelText('Detalle de Feb 2026'))
