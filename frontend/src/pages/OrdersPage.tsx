@@ -38,6 +38,7 @@ import {
 import { OrderDialog, type Task } from './OrderDialog'
 import { ReceiptIncident } from './ReceiptIncident'
 import { CaseStatus, IncidentPanel } from './IncidentPanel'
+import { ReceiptSplit } from './ReceiptSplit'
 import './OrdersPage.css'
 
 const tabs = ['Pedido', 'Albarán', 'Incidencias', 'Factura', 'Pendientes']
@@ -435,6 +436,7 @@ function Workspace({
           className="violet"
           disabled={!edit || !p.own.length}
           onClick={() => {
+            say('')
             const r = p.own.find((r) => r.review) ?? p.own[0]
             choose(1)
             N(r.albaran_id)
@@ -1157,7 +1159,30 @@ function Workspace({
           </article>
         </div>
       </div>
-      {task && (task.kind === 'Registrar faltante' || task.kind === 'Nueva incidencia') ? (
+      {task?.line && o ? (
+        <ReceiptSplit
+          key={task.line.item_id}
+          initialAll={task.all}
+          line={task.line}
+          lines={p.own}
+          order={o}
+          orders={orders}
+          products={d.products}
+          select={(r, all) => {
+            N(r.albaran_id)
+            L(r.item_id)
+            say('')
+            open({ kind: 'Repartir', line: r, all })
+          }}
+          close={() => {
+            open(null)
+            say('')
+          }}
+          run={run}
+          busy={busy}
+          msg={msg}
+        />
+      ) : task && (task.kind === 'Registrar faltante' || task.kind === 'Nueva incidencia') ? (
         <ReceiptIncident
           shortage={task.kind === 'Registrar faltante'}
           initial={task.receiptId}
@@ -1183,13 +1208,6 @@ function Workspace({
       ) : (
         task && (
           <OrderDialog
-            key={task.line?.item_id}
-            selectReceipt={(r) => {
-              N(r.albaran_id)
-              L(r.item_id)
-              say('')
-              open({ kind: 'Repartir', line: r })
-            }}
             task={task}
             o={o}
             d={d}

@@ -33,14 +33,10 @@ export type Task = {
   pending?: Desk['pending'][string][number]
   note?: Note
   line?: Receipt
+  all?: boolean
   item?: Line
 
   bill?: Billed
-}
-type Review = {
-  version: number
-  fingerprint: string
-  candidates: { pedido_id: string; numero: string; fecha: string; pendiente: number }[]
 }
 type Mail = { to_email: string; subject: string; body: string }
 type Preview = {
@@ -48,7 +44,6 @@ type Preview = {
   lines: { name: string; reference: string; issue: string; source: { units: number } }[]
 }
 type Props = {
-  selectReceipt: (r: Receipt) => void
   task: Task
   o?: Order
   d: Desk
@@ -59,8 +54,8 @@ type Props = {
   msg: string
   go: (k: string) => void
 }
-export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, busy, msg, go }: Props) {
-  const { kind: k, note, line, item, bill: b } = task
+export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: Props) {
+  const { kind: k, note, item, bill: b } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
   const fresh = k === 'Nuevo pedido',
@@ -92,17 +87,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
     [error, E] = useState('')
   const [reading, setReading] = useState(false)
   const [file, setFile] = useState<File>()
-  const [allocation, A] = useState(line?.split || {})
-  const [extra, X] = useState(
-    line && !line.review ? Math.max(0, line.units - sum(Object.values(line.split), (n) => n)) : 0,
-  )
-  const assigned = sum(Object.values(allocation), (n) => n) + extra
   const [direct, M] = useState(false)
-  const review = useAsyncResource(
-    () => (line ? apiGet<Review>(base + 'review/' + line.item_id) : Promise.resolve(null)),
-    null,
-    [line],
-  )
   const mail = useAsyncResource(
     () => (k === 'Enviar' ? apiGet<Mail>(base + 'mail/' + pid) : Promise.resolve(null)),
     null,
@@ -176,7 +161,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
       return
     }
     if (
-      (direct || k === 'Eliminar línea' || k === 'Confirmar recepción' || k === 'Repartir' || upload) &&
+      (direct || k === 'Eliminar línea' || k === 'Confirmar recepción' || upload) &&
       !confirm(direct ? '¿Enviar ahora a ' + str('to_email') + '?' : '¿Confirmar la operación «' + k + '»?')
     )
       return
@@ -212,14 +197,6 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
           ),
         })
         if (!result) throw new Error('No se ha confirmado ninguna línea. Actualiza el pedido.')
-      } else if (line && review.data) {
-        const { version, fingerprint } = review.data
-        await apiPut(base + 'review/' + line.item_id, {
-          version,
-          fingerprint,
-          allocations: allocation,
-          excess: extra,
-        })
       } else if (b) await apiPut(base + 'invoice/' + b.item_id, Object.fromEntries(data))
       else if (k === 'Enviar') return apiPut(base + 'mail/' + pid, { ...Object.fromEntries(data), direct })
       else if (upload && file) {
@@ -481,61 +458,6 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
               </div>
             </>
           )}
-          {line && (
-            <>
-              <label>
-                Albarán · artículo · lote
-                <select
-                  disabled={busy}
-                  value={line.item_id}
-                  onChange={(e) => {
-                    const r = p.own.find((a) => a.item_id === e.target.value)
-                    if (!r) return
-                    const dirty =
-                      Object.keys({ ...line.split, ...allocation }).some(
-                        (id) => (allocation[id] || 0) !== (line.split[id] || 0),
-                      ) ||
-                      extra !==
-                        (line.review ? 0 : Math.max(0, line.units - sum(Object.values(line.split), (n) => n)))
-                    if (!dirty || window.confirm('¿Descartar el reparto sin guardar y cambiar de línea?'))
-                      selectReceipt(r)
-                  }}
-                >
-                  {p.own.map((r) => (
-                    <option key={r.item_id} value={r.item_id}>
-                      {r.review ? 'Revisar · ' : ''}
-                      {r.albaran_numero} · {product(r.articulo_id)} · {r.articulo_lote || 'Sin lote'} ·{' '}
-                      {fmt(r.units)} uds.
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <b>
-                {product(line.articulo_id)} · Lote {line.articulo_lote} · {fmt(line.units)} uds.
-              </b>
-              <div className="od-scroll">
-                {review.error ||
-                  review.data?.candidates.map((a) => (
-                    <label key={a.pedido_id}>
-                      Pedido {!hideNumber && a.numero} · {date(a.fecha)} · Disponible {fmt(a.pendiente)}
-                      <input
-                        type="number"
-                        min="0"
-                        max={a.pendiente}
-                        step=".01"
-                        value={allocation[a.pedido_id] ?? ''}
-                        onChange={(e) => A({ ...allocation, [a.pedido_id]: +e.target.value })}
-                      />
-                    </label>
-                  ))}
-              </div>
-              <label>
-                Excedente sin asignar
-                <input type="number" min="0" step=".01" value={extra} onChange={(e) => X(+e.target.value)} />
-              </label>
-              <b>Por repartir {fmt(line.units - assigned)} uds.</b>
-            </>
-          )}
           {upload && (
             <input
               type="file"
@@ -602,14 +524,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
             Cerrar
           </button>
           {k !== 'Ayuda' && (
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                (!!line && (!review.data || Math.abs(line.units - assigned) > 0.000001)) ||
-                (k === 'Enviar' && !mail.data)
-              }
-            >
+            <button className="primary" disabled={busy || (k === 'Enviar' && !mail.data)}>
               {busy
                 ? 'Procesando…'
                 : upload

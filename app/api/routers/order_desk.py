@@ -1,5 +1,6 @@
 """Operations for the desktop order workspace, protected by the orders router."""
 import base64
+import json
 import os
 import tempfile
 from contextlib import contextmanager
@@ -8,11 +9,12 @@ from typing import Literal
 
 from fastapi import APIRouter, UploadFile, Form
 from pydantic import BaseModel, ConfigDict, Field
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.errors import bad_request, not_found
 from app.api.uploads import upload_to_temp_file_path
 from app.core.database import engine
+from app.models import PedidoRecepcionCambio
 from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncidenciaImagen, PedidoFaltante
 from app.services.order_desk import ledger
 from app.services.order_document_import_service import OrderDocumentImportService
@@ -20,7 +22,7 @@ from app.services.order_export_service import OrderExportService
 from app.services.order_incident_service import OrderIncidentService, MAX_IMAGE_BYTES, ALLOWED_IMAGE_SUFFIXES
 from app.services.order_mail_flow_service import OrderMailFlowService
 from app.services.order_receipt_assignment_service import (
-    receipt_candidates, receipt_fingerprint, save_receipt_split, sync_receipt_pending)
+    ReceiptAssignmentService, reserved_units, receipt_candidates, receipt_fingerprint, save_receipt_split, sync_receipt_pending)
 from app.services.order_query_service import OrderQueryService
 from app.services.order_service import OrderService
 from app.services.order_shortage_service import OrderShortageService
@@ -60,8 +62,25 @@ def review(item_id: str):
         if not item:
             raise not_found("Línea no encontrada")
         rev = db.get(PedidoRecepcionRevision, item_id)
-        return dict(candidates=receipt_candidates(db, item), fingerprint=receipt_fingerprint(item),
-                    version=rev.version if rev else 0)
+        current = {}
+        candidates = receipt_candidates(db, item, current=current)
+        history = []
+        for change in db.exec(select(PedidoRecepcionCambio).where(
+                PedidoRecepcionCambio.albaran_item_id == item_id).order_by(PedidoRecepcionCambio.fecha.desc())):
+            detail = json.loads(change.detalle)
+            history.append(dict(day=change.fecha, kind=detail["tipo"], destinations=detail["despues"],
+                                excess=detail["excedente"]))
+        fingerprint = receipt_fingerprint(item)
+        valid = rev and rev.huella == fingerprint and rev.estado not in {"pendiente", "parcial"}
+        return dict(candidates=candidates, fingerprint=fingerprint, version=rev.version if rev else 0,
+                    units=item.cantidad_operativa, allocations=current, excess=rev.excedente if valid else 0,
+                    reserved=reserved_units(db, item), history=history)
+
+
+@router.put("/reevaluate/{pid}")
+def reevaluate(pid: str):
+    with validated():
+        return ReceiptAssignmentService().reevaluate(pid)
 
 
 @router.put("/review/{item_id}")

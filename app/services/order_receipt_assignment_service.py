@@ -45,7 +45,8 @@ class ReceiptReview:
     history: list[str]
 
 
-def receipt_candidates(session: Session, item: AlbaranItem) -> list[ReceiptCandidate]:
+def receipt_candidates(session: Session, item: AlbaranItem, *,
+                       current: dict[str, float] | None = None) -> list[ReceiptCandidate]:
     from app.services.order_query_service import OrderQueryService
     applied = {}
     _, stats, orders = OrderQueryService()._build_operational_assignment(
@@ -63,6 +64,8 @@ def receipt_candidates(session: Session, item: AlbaranItem) -> list[ReceiptCandi
             # A historical line may already contribute to the automatic allocation.
             # Return its own capacity when reviewing that same line.
             own = applied.get(item.item_id, {})
+    if current is not None:
+        current.update(own)
     delivered = set(session.exec(select(Albaran.pedido_id)))
     result = []
     for (pid, article_id), values in stats.items():
@@ -81,6 +84,16 @@ def track_receipt(session: Session, item: AlbaranItem) -> None:
         session.flush()
 
 
+def reserved_units(session: Session, item: AlbaranItem) -> dict[str, float]:
+    from app.models import PedidoFaltante, PedidoIncidencia
+    reserved: dict[str, float] = {}
+    for shortage, incident in session.exec(select(PedidoFaltante, PedidoIncidencia)
+            .join(PedidoIncidencia, PedidoIncidencia.incidencia_id == PedidoFaltante.incidencia_id)
+            .where(PedidoFaltante.reposicion_item_id == item.item_id)):
+        reserved[incident.pedido_id] = reserved.get(incident.pedido_id, 0) + shortage.cantidad_documentada - shortage.cantidad_recibida
+    return reserved
+
+
 def save_receipt_split(session: Session, item: AlbaranItem, allocations: dict[str, float], excess: float,
                        *, fingerprint: str, version: int, automatic: bool = False) -> None:
     review = session.get(PedidoRecepcionRevision, item.item_id)
@@ -91,12 +104,7 @@ def save_receipt_split(session: Session, item: AlbaranItem, allocations: dict[st
         raise ValueError("Las cantidades deben ser positivas o cero.")
     if abs(sum(values) - item.cantidad_operativa) > 1e-6:
         raise ValueError("Reparte todas las unidades recibidas o indica el excedente.")
-    from app.models import PedidoFaltante, PedidoIncidencia
-    reserved: dict[str, float] = {}
-    for shortage, incident in session.exec(select(PedidoFaltante, PedidoIncidencia)
-            .join(PedidoIncidencia, PedidoIncidencia.incidencia_id == PedidoFaltante.incidencia_id)
-            .where(PedidoFaltante.reposicion_item_id == item.item_id)):
-        reserved[incident.pedido_id] = reserved.get(incident.pedido_id, 0) + shortage.cantidad_documentada - shortage.cantidad_recibida
+    reserved = reserved_units(session, item)
     if any(allocations.get(pid, 0) < amount - 1e-6 for pid, amount in reserved.items()):
         raise ValueError("Conserva las unidades vinculadas a la reposición de un faltante.")
     capacities = {row.pedido_id: row.pendiente for row in receipt_candidates(session, item)}

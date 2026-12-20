@@ -39,11 +39,11 @@ def test_central_orders(monkeypatch):
 
 def test_order_desk_split(monkeypatch):
     from app.api.routers import order_desk
-    from app.services import order_desk as ledger, order_query_service
+    from app.services import order_desk as ledger, order_query_service, order_receipt_assignment_service
     from app.models import Albaran
     db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(db)
-    for module in (order_desk, ledger, order_query_service):
+    for module in (order_desk, ledger, order_query_service, order_receipt_assignment_service):
         monkeypatch.setattr(module, "engine", db)
     with Session(db) as session:
         for pid in ["a", "b"]:
@@ -61,6 +61,13 @@ def test_order_desk_split(monkeypatch):
     assert c.put(url, json=body | {"allocations":{"a":14}}).status_code == 400
     assert c.put(url, json=body).status_code == 200
     assert c.put(url, json=body).status_code == 400
+    saved = c.get(url).json()
+    assert saved["allocations"] == {"a": 4, "b": 10}
+    assert saved["units"] == 14 and saved["reserved"] == {}
+    assert saved["history"][0]["kind"] == "confirmado"
+    assert saved["history"][0]["excess"] == 0
+    assert c.put("/orders/desk/reevaluate/b").status_code == 200
+    assert c.get(url).json() == saved
     data = c.get("/orders/desk/data").json()
     assert isinstance(data["pending"], dict) and data["pending"]
     assert next(x for x in data["receipts"] if x["item_id"] == "b")["split"] == {"a":4,"b":10}
