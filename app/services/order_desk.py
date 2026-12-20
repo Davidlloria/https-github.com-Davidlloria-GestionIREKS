@@ -47,6 +47,7 @@ def ledger():
         subs = {(f.articulo_familia_id, f.articulo_subfamilia_id): f.articulo_subfamilia_nombre
                 for f in db.exec(select(Subfamilia))}
         products = {a.articulo_id: dict(name=a.articulo_descripcion, code=a.articulo_referencia,
+                                        short_code=(a.articulo_referencia_corta or "").strip(),
                                         active=a.articulo_status_en_lista,
                                         mapping_pending=OrderDocumentImportService.article_mapping_pending(a),
                                         maker=makers.get(a.fabricante_id, ""),

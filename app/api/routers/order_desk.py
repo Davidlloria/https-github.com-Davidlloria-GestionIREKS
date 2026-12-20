@@ -31,6 +31,16 @@ from app.services.orders_mail_settings_service import OrdersMailSettingsService
 router = APIRouter(prefix="/desk")
 
 
+@router.post("/keyboard")
+def open_keyboard():
+    """Launch only the installed Windows accessibility keyboard."""
+    try:
+        os.startfile(os.path.join(os.environ["SystemRoot"], "System32", "osk.exe"))
+    except (AttributeError, KeyError, OSError) as exc:
+        raise bad_request(ValueError("No se pudo abrir el teclado de Windows. Usa Win + Ctrl + O.")) from exc
+    return {"opened": True}
+
+
 @router.get("/data")
 def data():
     return ledger()

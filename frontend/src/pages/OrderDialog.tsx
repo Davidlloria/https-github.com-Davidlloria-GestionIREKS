@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { apiGet, apiPut, apiPostForm } from '../api/http'
 import {
-  createOrder,
   updateOrder,
   createOrderItem,
   updateOrderItem,
@@ -58,24 +57,20 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   const { kind: k, note, item, bill: b } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
-  const fresh = k === 'Nuevo pedido',
-    full = fresh || k === 'Editar pedido',
+  const full = k === 'Editar pedido',
     cad = k === 'Importar Cadelsa'
   const [warehouse, W] = useState(
     cad ? d.warehouses.find((a) => /cadelsa/i.test(a.label))?.value || '' : o?.almacen_id || '',
   )
-  const hideNumber =
-    isCadelsa(fresh ? undefined : o) || d.warehouses.some((w) => w.value === warehouse && /cadelsa/i.test(w.label))
-  const [day, D] = useState(fresh || cad ? today() : o?.pedido_fecha || today())
+  const hideNumber = isCadelsa(o) || d.warehouses.some((w) => w.value === warehouse && /cadelsa/i.test(w.label))
+  const [day, D] = useState(cad ? today() : o?.pedido_fecha || today())
   const [search, S] = useState(''),
     [filters, F] = useState(['', '', ''])
-  const [counts, C] = useState<Record<string, number>>(() =>
-    fresh ? {} : Object.fromEntries(p.items.map((a) => [a.id, a.qty])),
-  )
+  const [counts, C] = useState<Record<string, number>>(() => Object.fromEntries(p.items.map((a) => [a.id, a.qty])))
   const [keys, K] = useState(() =>
     Array.from(
       new Set([
-        ...(fresh ? [] : p.lines.map((l) => l.articulo_id)),
+        ...p.lines.map((l) => l.articulo_id),
         ...Object.keys(d.products).filter((id) => d.products[id].active),
       ]),
     ),
@@ -96,7 +91,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   const pending = p.own.filter((r) => note && note.albaran_id === r.albaran_id && r.recepcion_fisica_pendiente)
   const product = (id: string) => d.products[id]?.name || 'Sin descripción'
   const previous = orders
-    .filter((a) => a.almacen_id === warehouse && a.pedido_fecha <= day && (fresh || a.pedido_id !== pid))
+    .filter((a) => a.almacen_id === warehouse && a.pedido_fecha <= day && a.pedido_id !== pid)
     .sort((a, b) => b.pedido_fecha.localeCompare(a.pedido_fecha))
   const last = project(d, prev || previous[0]?.pedido_id || '')
   const dims = ['maker', 'family', 'sub'] as const
@@ -178,12 +173,9 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
         const payload = {
           lines,
           pedido_fecha: day,
-          pedido_numero: hideNumber && !fresh ? o!.pedido_numero : str('number'),
+          pedido_numero: hideNumber ? o!.pedido_numero : str('number'),
         }
-        const saved = fresh
-          ? await createOrder({ ...payload, almacen_id: warehouse, is_pending: data.has('pending') })
-          : await updateOrder(pid, { ...payload, submit_mode: data.has('pending') ? 'pendiente' : 'consignar' })
-        if (fresh) go(saved.pedido_id)
+        await updateOrder(pid, { ...payload, submit_mode: data.has('pending') ? 'pendiente' : 'consignar' })
       } else if (k === 'Añadir línea' || k === 'Editar línea') {
         const body = { articulo_id: str('product'), articulo_cantidad: num('qty') }
         if (single) await updateOrderItem(single.item_id, body)
@@ -226,7 +218,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
             ? ' · ' +
               (orders.find((a) => a.pedido_id === task.pending?.origin && !isCadelsa(a))?.pedido_numero ||
                 'Pedido de origen')
-            : o && !fresh && !cad && !isCadelsa(o)
+            : o && !cad && !isCadelsa(o)
               ? ' · ' + visibleNumber(o)
               : ''}
         </h3>
@@ -237,7 +229,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
                 Cliente / distribuidor
                 <select
                   required
-                  disabled={(!fresh && !cad) || !!preview}
+                  disabled={!cad || !!preview}
                   value={warehouse}
                   onChange={(e) => {
                     W(e.target.value)
@@ -266,7 +258,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
                   {!hideNumber && (
                     <label>
                       Número
-                      <input name="number" defaultValue={fresh ? '' : o?.pedido_numero} />
+                      <input name="number" defaultValue={o?.pedido_numero} />
                     </label>
                   )}
                   <label>
@@ -363,8 +355,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
               <footer>
                 {fmt(sum(keys, (id) => counts[id] || 0))} uds. · {fmt(sumkg)} kg
                 <label>
-                  <input type="checkbox" name="pending" defaultChecked={!fresh && o?.pedido_estado === 'P'} />{' '}
-                  Pendiente
+                  <input type="checkbox" name="pending" defaultChecked={o?.pedido_estado === 'P'} /> Pendiente
                 </label>
               </footer>
             </>

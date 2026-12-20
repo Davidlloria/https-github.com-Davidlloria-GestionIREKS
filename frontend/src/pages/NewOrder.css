@@ -1,0 +1,184 @@
+.od .od-mask form.np:has(.od-scroll) {
+  width: min(1220px, 97%);
+  height: 96%;
+  background: #f5f8fc;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.od .np h3 {
+  color: #254a98;
+  background: #e9f0ff;
+  padding: 12px 18px;
+}
+.od .np h3 small {
+  margin-left: auto;
+}
+.od .np .np-head,
+.od .np .np-filters {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1.65fr;
+  align-items: end;
+  gap: 10px;
+}
+.od .np .np-head label,
+.od .np .np-picker {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  color: #445b7a;
+  position: relative;
+}
+.od .np .np-head :is(select, input, button) {
+  height: 36px;
+  font-weight: 400;
+}
+.od .np .np-picker > button {
+  justify-content: space-between;
+  font-weight: 600;
+  background: #e9edff;
+  color: #374eb5;
+}
+.od .np .np-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: max(100%, 310px);
+  background: white;
+  box-shadow: 0 8px 26px #11274933;
+  border: 1px solid #ccd7ea;
+  padding: 10px;
+  border-radius: 10px;
+  z-index: 4;
+  display: grid;
+  gap: 6px;
+}
+.od .np .np-menu > div {
+  max-height: 32vh;
+  overflow: auto;
+}
+.od .np .np-menu label {
+  display: flex;
+  cursor: pointer;
+  gap: 10px;
+  padding: 4px;
+  font-weight: 400;
+}
+.od .np .np-menu label:hover {
+  background: #edf3ff;
+}
+.od .np .np-menu input {
+  width: 18px;
+  height: 22px;
+}
+.od .np .np-filters {
+  grid-template-columns: repeat(3, 1fr) 1.6fr auto;
+  align-items: center;
+}
+.od .np .np-filters label {
+  display: flex;
+  flex-direction: row;
+}
+.od .np .od-scroll {
+  background: white;
+  border: 1px solid #dce4ef;
+  border-radius: 9px;
+  scroll-padding-top: 42px;
+}
+.od .np table {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.od .np th {
+  height: 37px;
+  background: #e7eef8;
+  color: #354c69;
+}
+.od .np th:nth-child(2) {
+  width: 32%;
+}
+.od .np :is(td, th):nth-child(4) {
+  background: #eaf1ff;
+  color: #2554b4;
+  font-weight: 600;
+}
+.od .np :is(td, th):last-child {
+  color: #7541aa;
+  font-weight: 600;
+}
+.od .np td {
+  padding-block: 4px;
+}
+.od .np td input {
+  width: 100%;
+  height: 33px;
+  text-align: right;
+  scroll-margin-top: 6px;
+}
+.od .np td input:focus {
+  outline: 2px solid #4963da;
+}
+.od .np-total {
+  display: flex;
+  gap: 28px;
+  justify-content: end;
+  color: #35528e;
+  padding-inline: 10px;
+}
+.od .np-total > b {
+  margin-right: auto;
+}
+.od .np footer {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+}
+.od .np footer button {
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.od .np footer .np-arrow {
+  width: 64px;
+  background: #3859c5;
+  color: white;
+}
+.od .np footer .np-arrow svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+}
+.od .np .np-cancel {
+  margin-left: auto;
+  color: #a43344;
+  background: #fff2f4;
+}
+.od .np .np-save {
+  background: #187151;
+  color: white;
+}
+.od .np .np-later {
+  background: #fff2d9;
+  color: #8a5005;
+}
+@media (max-width: 1050px) {
+  .od .np footer button {
+    padding-inline: 8px;
+  }
+  .od .np .np-head {
+    grid-template-columns: 1fr 135px 135px 1.6fr;
+  }
+  .od .np {
+    font-size: 12px;
+  }
+}
+@media (max-height: 550px) {
+  .od .np .od-dialog {
+    padding: 4px;
+    gap: 4px;
+  }
+  .od .np h3 {
+    padding: 3px 10px;
+  }
+  .od .np footer {
+    padding: 4px 8px;
+  }
+}

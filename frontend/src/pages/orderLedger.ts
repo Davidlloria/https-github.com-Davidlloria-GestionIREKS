@@ -52,6 +52,7 @@ export type Incident = {
   }
 }
 export type Product = {
+  short_code?: string
   mapping_pending?: boolean
   name: string
   code: string

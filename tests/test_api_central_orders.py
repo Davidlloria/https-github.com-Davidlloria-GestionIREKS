@@ -46,6 +46,7 @@ def test_order_desk_split(monkeypatch):
     for module in (order_desk, ledger, order_query_service, order_receipt_assignment_service):
         monkeypatch.setattr(module, "engine", db)
     with Session(db) as session:
+        session.add(IngredienteIreks(articulo_id="x", articulo_referencia_corta="123"))
         for pid in ["a", "b"]:
             session.add(Pedido(pedido_id=pid, almacen_id="central", pedido_numero=pid))
             session.add(PedidoItem(pedido_id=pid, articulo_id="x", articulo_cantidad=10))
@@ -54,6 +55,7 @@ def test_order_desk_split(monkeypatch):
                                     articulo_cantidad=6 if pid == "a" else 14))
         session.commit()
     c = TestClient(create_app())
+    assert c.get("/orders/desk/data").json()["products"]["x"]["short_code"] == "123"
     url = "/orders/desk/review/b"
     info = c.get(url).json()
     body = dict(version=info["version"], fingerprint=info["fingerprint"],
@@ -151,3 +153,21 @@ def test_incident_attachments(monkeypatch, tmp_path):
     assert c.post(url + other, files={"file": ("foto.png", b"x" * (incidents.MAX_IMAGE_BYTES + 1))}).status_code == 400
     assert len(service.list_images(other)) == len(service.list_images(missing)) == 1
     assert c.get(url + service.list_images(missing)[0].imagen_id).json().startswith("JVBER")
+
+
+def test_order_keyboard_fixed_target(monkeypatch):
+    import os
+
+    calls = []
+    monkeypatch.setenv("SystemRoot", "Windows")
+    monkeypatch.setattr(os, "startfile", calls.append, raising=False)
+    client = TestClient(create_app())
+    path = "/orders/desk/keyboard"
+    assert client.post(path).json() == {"opened": True}
+    assert calls == [os.path.join("Windows", "System32", "osk.exe")]
+
+    def unavailable(_path):
+        raise OSError()
+
+    monkeypatch.setattr(os, "startfile", unavailable)
+    assert client.post(path).status_code == 400

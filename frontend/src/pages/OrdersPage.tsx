@@ -1,3 +1,4 @@
+import { NewOrder } from './NewOrder'
 import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react'
 import {
   Plus,
@@ -267,8 +268,8 @@ function Workspace({
     const a = orders.find((x) => x.pedido_id === k)
     return a && isCadelsa(a) ? date(a.pedido_fecha) : a?.pedido_numero || 'S/N'
   }
-  function go(k: string) {
-    setClient(orders.find((a) => a.pedido_id === k)?.almacen_id ?? '')
+  function go(k: string, warehouse?: string) {
+    setClient(warehouse ?? orders.find((a) => a.pedido_id === k)?.almacen_id ?? '')
     Y('')
     F(1)
     T(12)
@@ -1159,7 +1160,22 @@ function Workspace({
           </article>
         </div>
       </div>
-      {task?.line && o ? (
+      {task?.kind === 'Nuevo pedido' ? (
+        <NewOrder
+          d={d}
+          orders={orders}
+          initial={client}
+          close={() => {
+            open(null)
+            say('')
+          }}
+          run={run}
+          go={go}
+          busy={busy}
+          msg={msg}
+          canExport={edit}
+        />
+      ) : task?.line && o ? (
         <ReceiptSplit
           key={task.line.item_id}
           initialAll={task.all}
