@@ -331,6 +331,7 @@ function Workspace({
   const incident = p.incidents.find((x) => x.incidencia_id === incidentId) || opened[0] || p.incidents[0]
   const show = (view: string) => showCase({ id: incident.incidencia_id, view })
   const item = p.items.find((x) => x.id === lineId) || p.items[0]
+  const reference = (id: string) => d.products[id]?.short_code?.trim() || d.products[id]?.code || ''
   const product = (k: string) => d.products[k]?.name || 'Sin descripción'
   const weight = (r: Receipt) => d.products[r.articulo_id]?.weight || 0
   const ordered = orderTotals(p.items)
@@ -843,7 +844,7 @@ function Workspace({
                             ? () => open({ kind: 'Editar pedido', focusId: a.id })
                             : undefined,
                         sort: [
-                          d.products[a.id]?.code || '',
+                          reference(a.id),
                           product(a.id),
                           a.qty,
                           a.qty * a.w,
@@ -852,7 +853,7 @@ function Workspace({
                           a.received - a.qty,
                         ],
                         cells: [
-                          d.products[a.id]?.code,
+                          reference(a.id),
                           <>
                             {product(a.id)}
                             {a.incident && <span className="od-flag incident">Incidencia</span>}
@@ -1215,6 +1216,14 @@ function Workspace({
                         heads={['Albarán', 'Artículo', 'Pedido relacionado', 'Uds.', 'Kg', 'Estado']}
                         rows={p.links.map((l) => ({
                           key: l.r.item_id + l.other,
+                          sort: [
+                            l.r.albaran_numero,
+                            product(l.r.articulo_id),
+                            number(l.other),
+                            l.qty,
+                            l.qty * weight(l.r),
+                            l.r.recepcion_fisica_pendiente ? 'En tránsito' : 'Recibido',
+                          ],
                           cells: [
                             l.r.albaran_numero,
                             product(l.r.articulo_id),
@@ -1233,8 +1242,17 @@ function Workspace({
                           key: a.origin + ':' + a.id,
                           active: lineId === a.origin + ':' + a.id,
                           select: () => L(a.origin + ':' + a.id),
+                          sort: [
+                            reference(a.id),
+                            product(a.id),
+                            number(a.origin),
+                            a.qty,
+                            a.documented,
+                            a.pending,
+                            a.pending * a.w,
+                          ],
                           cells: [
-                            d.products[a.id]?.code,
+                            reference(a.id),
                             product(a.id),
                             link(a.origin, 'N.º'),
                             fmt(a.qty),

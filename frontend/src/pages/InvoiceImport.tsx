@@ -161,9 +161,16 @@ export function InvoiceImport({ order, close, done }: Props) {
         <h3>
           <FileCheck2 />
           Importar facturas{' '}
-          <small>
-            {order.almacen_nombre} · Semana {order.semana}
-          </small>
+          {busy ? (
+            <small role="status">
+              {plan ? 'Importando facturas…' : 'Leyendo y validando…'}{' '}
+              <progress aria-label={plan ? 'Importación de facturas' : 'Validación de facturas'} style={{ width: 'min(16vw, 140px)', accentColor: 'var(--blue)' }} />
+            </small>
+          ) : (
+            <small>
+              {order.almacen_nombre} · Semana {order.semana}
+            </small>
+          )}
         </h3>
         {!plan ? (
           <div className="di-file">

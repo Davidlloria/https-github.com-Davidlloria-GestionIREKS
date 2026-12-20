@@ -112,3 +112,10 @@ it('distingue el cero del dato ausente y bloquea todo el archivo', async () => {
   expect((screen.getByText('Revisar importación') as HTMLButtonElement).disabled).toBe(true)
   expect(done).not.toHaveBeenCalled()
 })
+
+it('muestra progreso indeterminado durante la lectura y lo retira tras un error', async () => {
+  vi.mocked(apiPostForm).mockRejectedValueOnce(new Error('Archivo inválido'))
+  setup()
+  expect(screen.getByRole('progressbar').hasAttribute('value')).toBe(false)
+  await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
+})

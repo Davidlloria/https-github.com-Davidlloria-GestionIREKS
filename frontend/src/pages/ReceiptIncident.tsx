@@ -1,7 +1,36 @@
-import { useState, type FormEvent } from 'react'
-import { Paperclip, PackageMinus, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Eye, Paperclip, PackageMinus, TriangleAlert, X } from 'lucide-react'
 import { apiPost, apiPostForm } from '../api/http'
 import { base, fmt, today, type Desk, type Receipt } from './orderLedger'
+
+function AttachmentPreview({ file, close }: { file: File; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const viewer = useRef<HTMLImageElement | HTMLIFrameElement>(null)
+  const pdf = /\.pdf$/i.test(file.name)
+  useEffect(() => {
+    const modal = dialog.current!
+    const url = URL.createObjectURL(pdf ? file.slice(0, file.size, 'application/pdf') : file)
+    viewer.current!.src = url
+    modal.showModal()
+    return () => {
+      modal.close()
+      URL.revokeObjectURL(url)
+    }
+  }, [file, pdf])
+  return (
+    <dialog ref={dialog} className="od-attachment-preview" aria-label="Vista previa del adjunto" onCancel={close}>
+      <header>
+        <strong title={file.name}>{file.name}</strong>
+        <button type="button" onClick={close}>Cerrar <X /></button>
+      </header>
+      {pdf ? (
+        <iframe ref={(node) => { viewer.current = node }} title={file.name} />
+      ) : (
+        <img ref={(node) => { viewer.current = node }} alt={file.name} />
+      )}
+    </dialog>
+  )
+}
 
 type Props = {
   shortage: boolean
@@ -22,6 +51,7 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
   const [qty, setQty] = useState(shortage ? (first?.articulo_cantidad ?? 0).toFixed(2) : '1.00')
   const [day, setDay] = useState(today)
   const [text, setText] = useState('')
+  const [preview, setPreview] = useState<File>()
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
@@ -186,10 +216,14 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
         {!!files.length && (
           <div className="od-reg-files">
             {files.map((f, i) => (
-              <button key={i} type="button" disabled={busy} onClick={() => setFiles(files.filter((a) => a !== f))}>
-                {f.name}
-                <X />
-              </button>
+              <span key={i}>
+                <button type="button" disabled={busy} title={f.name} onClick={() => setPreview(f)}>
+                  <Eye /> <span>{f.name}</span>
+                </button>
+                <button type="button" aria-label={'Quitar ' + f.name} disabled={busy} onClick={() => setFiles(files.filter((a) => a !== f))}>
+                  <X />
+                </button>
+              </span>
             ))}
           </div>
         )}
@@ -227,6 +261,7 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
           </button>
         </footer>
       </form>
+      {preview && <AttachmentPreview file={preview} close={() => setPreview(undefined)} />}
     </div>
   )
 }
