@@ -615,11 +615,35 @@ class OrderDocumentImportService:
         from app.services.order_receipt_assignment_service import track_receipt
         import json
 
+        header, changes = self.plan_albaran_update(session, albaran_id, mapped_rows)
+        for item, values in changes:
+            track_receipt(session, item)
+            review = session.get(PedidoRecepcionRevision, item.item_id)
+            review.version += 1
+            review.estado = "pendiente"
+            session.add(review)
+            for key, value in values.items():
+                setattr(item, key, value)
+            session.add(item)
+            session.add(PedidoRecepcionCambio(albaran_item_id=item.item_id, detalle=json.dumps({
+                "tipo": "Datos actualizados: requiere revisión", "despues": [], "excedente": 0,
+            })))
+        if changes:
+            header.albaran_fecha = changes[0][1]["albaran_fecha"]
+            session.add(header)
+            from app.services.order_receipt_assignment_service import sync_receipt_pending
+            sync_receipt_pending(session, pedido_id)
+            session.commit()
+        self.repair_albaran_item_mappings(session, pedido_id, albaran_id)
+
+    def plan_albaran_update(self, session: Session, albaran_id: str, mapped_rows: list[dict[str, Any]]):
+        """Match delivery lines and check protected receipts without changing them."""
         header = session.get(Albaran, albaran_id)
         existing = list(session.exec(select(AlbaranItem).where(AlbaranItem.albaran_id == albaran_id)
                                      .order_by(AlbaranItem.item_id)))
         if header is None or len(existing) != len(mapped_rows):
             raise ValueError("El albarán ya existe y ha cambiado su número de líneas. Revisa el documento antes de sustituirlo.")
+        pedido_id = header.pedido_id
         remaining = list(existing)
         pairs = []
         unmatched = []
@@ -673,24 +697,7 @@ class OrderDocumentImportService:
                 AlmacenMovimiento.pedido_albaran_numero.startswith(REVERSAL_PREFIX),
             )).first() is not None:
                 raise ValueError("Conserva la línea original de la recepción revertida.")
-            track_receipt(session, item)
-            review = session.get(PedidoRecepcionRevision, item.item_id)
-            review.version += 1
-            review.estado = "pendiente"
-            session.add(review)
-            for key, value in values.items():
-                setattr(item, key, value)
-            session.add(item)
-            session.add(PedidoRecepcionCambio(albaran_item_id=item.item_id, detalle=json.dumps({
-                "tipo": "Datos actualizados: requiere revisión", "despues": [], "excedente": 0,
-            })))
-        if changes:
-            header.albaran_fecha = changes[0][1]["albaran_fecha"]
-            session.add(header)
-            from app.services.order_receipt_assignment_service import sync_receipt_pending
-            sync_receipt_pending(session, pedido_id)
-            session.commit()
-        self.repair_albaran_item_mappings(session, pedido_id, albaran_id)
+        return header, changes
 
     def import_factura(
         self,

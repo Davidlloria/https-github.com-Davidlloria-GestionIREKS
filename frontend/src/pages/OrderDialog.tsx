@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { apiGet, apiPut, apiPostForm } from '../api/http'
-import { importOrderAlbaranPdfUpload, importOrderFacturaPdfUpload } from '../api/orders'
+import { importOrderFacturaPdfUpload } from '../api/orders'
 import { useAsyncResource } from '../features/useAsyncResource'
 
 import {
@@ -89,10 +89,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           .catch((e) => E(e.message))
           .finally(() => setReading(false))
       else
-        apiPostForm<[Record<string, unknown>, Record<string, unknown>[]]>(
-          base + 'import/preview/' + (k === 'Importar factura' ? 'invoice' : 'note'),
-          form,
-        )
+        apiPostForm<[Record<string, unknown>, Record<string, unknown>[]]>(base + 'import/preview/invoice', form)
           .then(([h, rows]) =>
             V(
               [h, ...rows]
@@ -140,10 +137,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           form.set('confirm', token)
           go(await apiPostForm<string>(base + 'import/cadelsa', form))
         } else {
-          const res = await (k === 'Importar factura' ? importOrderFacturaPdfUpload : importOrderAlbaranPdfUpload)(
-            pid,
-            { file },
-          )
+          const res = await importOrderFacturaPdfUpload(pid, { file })
           return [res.message, ...res.errors].join(' · ') || res.imported + ' líneas importadas'
         }
       }

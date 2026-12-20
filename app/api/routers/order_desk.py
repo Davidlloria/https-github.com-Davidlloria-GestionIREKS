@@ -17,6 +17,8 @@ from app.core.database import engine
 from app.models import PedidoRecepcionCambio
 from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncidenciaImagen, PedidoFaltante
 from app.services.order_desk import ledger
+from app.services.order_delivery_preview import delivery_preview
+from starlette.concurrency import run_in_threadpool
 from app.services.order_document_import_service import OrderDocumentImportService
 from app.services.order_export_service import OrderExportService
 from app.services.order_incident_service import OrderIncidentService, MAX_IMAGE_BYTES, ALLOWED_IMAGE_SUFFIXES
@@ -366,3 +368,38 @@ def update_pending(pid: str, article: str, body: PendingChange):
 @router.delete("/pending/{pid}/{article}")
 def delete_pending(pid: str, article: str, expected: float):
     _change_pending(pid, article, expected, 0)
+
+
+def _delivery(pid, path, confirm, accept):
+    service = OrderDocumentImportService()
+    # Own the transaction even when the legacy reimport service commits internally.
+    with validated(), engine.begin() as connection, Session(bind=connection) as db:
+        if confirm and connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        try:
+            plan, doc = delivery_preview(db, pid, path, service)
+        except (ValueError, RuntimeError):
+            raise
+        except Exception as exc:
+            raise ValueError("No se pudo leer el albarán. Revisa el formato del archivo.") from exc
+        if not confirm:
+            return plan
+        if confirm != plan["token"]:
+            raise ValueError("El documento o el pedido ha cambiado. Vuelve a cargar la vista previa.")
+        if not accept and (plan["warnings"] or any(r["state"] != "ok" for r in plan["lines"])):
+            raise ValueError("Confirma los avisos antes de importar.")
+        result = service.import_albaran(pid, doc.header, doc.rows, _session=db)
+        if result.errors:
+            raise ValueError(" · ".join(result.errors))
+        db.flush()
+        return dict(number=plan["number"], already=result.already_imported, imported=result.imported)
+
+
+@router.post("/import/delivery/{pid}")
+async def import_delivery(pid: str, file: UploadFile, confirm: str = Form(""), accept: bool = Form(False)):
+    path = await upload_to_temp_file_path(file, field_name="Albarán",
+                                          allowed_suffixes={".pdf", ".csv", ".json", ".xlsx", ".xlsm"})
+    try:
+        return await run_in_threadpool(_delivery, pid, path, confirm, accept)
+    finally:
+        path.unlink(missing_ok=True)

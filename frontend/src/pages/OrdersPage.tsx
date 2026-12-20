@@ -1,3 +1,4 @@
+import { DeliveryImport } from './DeliveryImport'
 import { NewOrder } from './NewOrder'
 import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react'
 import {
@@ -231,6 +232,7 @@ function Workspace({
     [lineId, L] = useState(''),
     [incidentId, J] = useState(''),
     [history, H] = useState(false)
+  const [imported, markImported] = useState<{ before: Desk; pid: string; number: string } | null>(null)
   const [task, open] = useState<Task | null>(null),
     [msg, say] = useState(''),
     [busy, lock] = useState(false)
@@ -258,6 +260,20 @@ function Workspace({
   const o = filtered.find((x) => x.pedido_id === id) || filtered[0]
   const pid = o?.pedido_id || '',
     p = map.get(pid) ?? project(d, '')
+  // Wait for the refreshed ledger so a review can never target a stale receipt.
+  if (imported && imported.before !== d) {
+    markImported(null)
+    if (imported.pid === pid) {
+      const note = p.notes.find((n) => n.albaran_numero === imported.number)
+      const next = p.own.find((r) => r.review && r.albaran_id === note?.albaran_id) ?? p.own.find((r) => r.review)
+      N(next?.albaran_id ?? note?.albaran_id ?? '')
+      if (next) {
+        L(next.item_id)
+        say('')
+        open({ kind: 'Repartir', line: next })
+      }
+    }
+  }
   const number = (k: string) => {
     const a = orders.find((x) => x.pedido_id === k)
     return a && isCadelsa(a) ? date(a.pedido_fecha) : a?.pedido_numero || 'S/N'
@@ -1154,7 +1170,24 @@ function Workspace({
           </article>
         </div>
       </div>
-      {task?.kind === 'Nuevo pedido' || (task?.kind === 'Editar pedido' && o) ? (
+      {task?.kind === 'Importar albarán' && o ? (
+        <DeliveryImport
+          key={pid}
+          order={o}
+          close={() => open(null)}
+          done={(result) => {
+            open(null)
+            go(pid, o.almacen_id)
+            markImported({ before: d, pid, number: result.number })
+            say(
+              'Albarán ' +
+                result.number +
+                (result.already ? ' revisado.' : ' importado · ' + result.imported + ' líneas.'),
+            )
+            refresh()
+          }}
+        />
+      ) : task?.kind === 'Nuevo pedido' || (task?.kind === 'Editar pedido' && o) ? (
         <NewOrder
           key={task.kind === 'Editar pedido' ? pid : 'new'}
           focusId={task.focusId}
