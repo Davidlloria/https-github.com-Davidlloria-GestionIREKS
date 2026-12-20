@@ -69,8 +69,8 @@
   border: 0;
   border-radius: 0;
 }
-.sv .sv-data button:is(:hover, [aria-pressed='true']) {
-  background: #2573ee0e;
+.sv .sv-chart .sv-data button:is(:hover, [aria-pressed='true']) {
+  background: rgb(37 115 238 / 8%);
 }
 .sv-data button span {
   position: absolute;
