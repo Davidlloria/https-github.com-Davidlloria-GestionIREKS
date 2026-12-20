@@ -296,3 +296,25 @@ it('uses all positive products for Pareto and shows product and cumulative perce
   expect(screen.getByRole('tooltip')).toHaveTextContent('30,00 kg · 30,00 %')
   expect(screen.getByRole('tooltip')).toHaveTextContent('Acumulado · 80,00 %')
 })
+
+it('creates a local profile and deactivates it without deleting it', async () => {
+  agendaGet.mockResolvedValue([])
+  const user = { id: 1, name: 'Ana Díaz', username: 'ana', profile: 'Gestión', active: true }
+  vi.mocked(apiPost).mockResolvedValue(user)
+  vi.mocked(apiPut).mockResolvedValue({ ...user, active: false })
+  render(<DashboardPage onChangeView={vi.fn()} />)
+  fireEvent.click(screen.getByText('Configuración'))
+  fireEvent.change(await screen.findByLabelText('Nombre completo'), { target: { value: user.name } })
+  fireEvent.change(screen.getByLabelText('Nombre de usuario'), { target: { value: 'ana' } })
+  fireEvent.change(screen.getByLabelText('Perfil'), { target: { value: 'Gestión' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
+  await screen.findByText('Usuario creado.')
+  expect(apiPost).toHaveBeenCalledWith(
+    '/settings/users',
+    expect.objectContaining({ profile: 'Gestión', username: 'ana' }),
+  )
+  fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'Inactivo' } })
+  fireEvent.click(screen.getByText('Guardar cambios'))
+  await screen.findByText('Usuario desactivado.')
+  expect(apiPut).toHaveBeenCalledWith('/settings/users/1', expect.objectContaining({ active: false }))
+})

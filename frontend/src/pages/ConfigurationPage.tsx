@@ -1,5 +1,20 @@
-import { useState } from 'react'
-
+import { useState, useEffect, type FormEvent, type CSSProperties } from 'react'
+import {
+  Users,
+  UserRound,
+  UserPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  DatabaseBackup,
+  Database,
+  Wrench,
+  Plug,
+  Mail,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { apiGet, apiPost, apiPut } from '../api/http'
+import './ConfigurationPage.css'
 interface ConfigurationPageProps {
   onBack: () => void
 }
@@ -26,8 +41,23 @@ const CONFIG_TAB_CONTENT: Record<
 > = {
   export: {
     title: 'Exportación BD',
-    description: 'Maqueta visual de la consola de exportación. Las exportaciones reales quedan bloqueadas en este corte.',
-    badges: ['Clientes', 'Contactos', 'Técnicos', 'Distribuidores', 'Colaboradores', 'Cursos', 'Fórmulas', 'Almacén', 'Productos IREKS', 'Materias primas', 'Pedidos', 'Ventas', 'Configuración'],
+    description:
+      'Maqueta visual de la consola de exportación. Las exportaciones reales quedan bloqueadas en este corte.',
+    badges: [
+      'Clientes',
+      'Contactos',
+      'Técnicos',
+      'Distribuidores',
+      'Colaboradores',
+      'Cursos',
+      'Fórmulas',
+      'Almacén',
+      'Productos IREKS',
+      'Materias primas',
+      'Pedidos',
+      'Ventas',
+      'Configuración',
+    ],
     notes: [
       'No se ejecuta ninguna exportación.',
       'La selección de módulos se muestra solo como referencia visual.',
@@ -86,150 +116,275 @@ const CONFIG_TAB_CONTENT: Record<
   },
 }
 
-const blockedActions = [
-  'Exportar BD',
-  'Importar BD',
-  'Mantenimiento BD',
-  'Backup',
-  'Integridad',
-  'Guardar API',
-  'Guardar correo',
-  'Importar pedidos',
-]
-
-function ConfigGearIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M19 12a7 7 0 0 0-.08-1l1.76-1.36-1.9-3.29-2.12.72a7 7 0 0 0-1.73-1l-.32-2.19h-3.8l-.32 2.2a7 7 0 0 0-1.73 1l-2.12-.73-1.9 3.29L5.08 11A7 7 0 0 0 5 12c0 .34.03.67.08 1l-1.76 1.36 1.9 3.29 2.12-.72a7 7 0 0 0 1.73 1l.32 2.19h3.8l.32-2.2a7 7 0 0 0 1.73-1l2.12.73 1.9-3.29L18.92 13c.05-.33.08-.66.08-1Z" />
-    </svg>
-  )
+const profiles = ['Administrador', 'Gestión', 'Consulta'] as const
+type Draft = { name: string; username: string; profile: (typeof profiles)[number]; active: boolean }
+type User = Draft & { id: number }
+const blank: Draft = { name: '', username: '', profile: 'Consulta', active: true }
+const descriptions = {
+  Administrador: 'Administración de usuarios, configuración y acceso completo.',
+  Gestión: 'Consulta y edición de datos operativos.',
+  Consulta: 'Lectura de datos sin modificaciones.',
 }
+const icons = [Users, DatabaseBackup, Database, Wrench, Plug, Mail, SlidersHorizontal]
+const colors = ['#245dd9', '#087c61', '#af640a', '#7751bf', '#087e9b', '#b23e63', '#476285']
+const url = '/settings/users'
 
 export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
-  const [activeTab, setActiveTab] = useState<ConfigTabKey>('export')
-
-  const currentTab = CONFIG_TAB_CONTENT[activeTab]
-
+  const [tab, setTab] = useState<ConfigTabKey | 'users'>('users')
+  const [users, setUsers] = useState<User[]>([])
+  const [draft, setDraft] = useState(blank)
+  const [id, setId] = useState<number>()
+  const [page, setPage] = useState(0)
+  const [status, setStatus] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    let live = true
+    apiGet<User[]>(url)
+      .then((list) => {
+        if (live) {
+          setUsers(list)
+          setError(false)
+        }
+      })
+      .catch(() => {
+        if (live) setError(true)
+      })
+      .finally(() => {
+        if (live) setLoading(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [attempt])
+  function edit(user?: User) {
+    setId(user?.id)
+    setDraft(
+      user ? { name: user.name, username: user.username, profile: user.profile, active: user.active } : blank,
+    )
+    setStatus('')
+    setTab('users')
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const body = { ...draft, name: draft.name.trim(), username: draft.username.trim() }
+    if (!body.name || !body.username) {
+      setStatus('Completa los dos nombres.')
+      return
+    }
+    setSaving(true)
+    setStatus('')
+    try {
+      const saved = id === undefined ? await apiPost<User>(url, body) : await apiPut<User>(url + '/' + id, body)
+      const list = [...users.filter((u) => u.id !== saved.id), saved].sort((a, b) =>
+        a.name.localeCompare(b.name, 'es'),
+      )
+      setUsers(list)
+      setPage(Math.floor(list.indexOf(saved) / 5))
+      edit(saved)
+      setStatus(
+        id === undefined ? 'Usuario creado.' : saved.active ? 'Cambios guardados.' : 'Usuario desactivado.',
+      )
+    } catch (err) {
+      setStatus(
+        err instanceof Error && err.message.includes('en uso')
+          ? 'Nombre de usuario en uso.'
+          : 'No se pudo guardar. Revisa los datos.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+  const active = users.filter((u) => u.active).length
+  const other = tab === 'users' ? null : CONFIG_TAB_CONTENT[tab]
   return (
-    <section className="configuration-page">
-      <header className="configuration-header">
-        <div className="configuration-header-copy">
-          <p className="configuration-kicker">CONFIGURACIÓN</p>
-          <h2>Configuración</h2>
-          <p className="configuration-subtitle">
-            Acceso controlado desde Dashboard. Esta pantalla es read-only y no ejecuta exportaciones,
-            importaciones ni mantenimiento.
-          </p>
+    <section className="db-main cfg">
+      <header className="db-title">
+        <div>
+          <h1>Configuración</h1>
+          <span>Administración y preferencias de la aplicación</span>
         </div>
-
-        <button type="button" className="surface-chip configuration-back-button" onClick={onBack}>
+        <button disabled={saving} onClick={onBack}>
           Volver al inicio
         </button>
-      </header>
-
-      <div className="configuration-summary">
-        <article className="configuration-summary-card">
-          <span className="configuration-summary-icon" aria-hidden="true">
-            <ConfigGearIcon />
-          </span>
-          <div>
-            <strong>Vista controlada</strong>
-            <p>No hay mutaciones ni accesos a escritura activos en este corte.</p>
-          </div>
-        </article>
-
-        <article className="configuration-summary-card">
-          <span className="configuration-summary-icon configuration-summary-icon-muted" aria-hidden="true">
-            <ConfigGearIcon />
-          </span>
-          <div>
-            <strong>Acceso desde Dashboard</strong>
-            <p>La entrada aparece solo en Accesos rápidos, no en la barra superior.</p>
-          </div>
-        </article>
-      </div>
-
-      <div className="configuration-tabs" role="tablist" aria-label="Secciones de configuración">
-        {CONFIG_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.key}
-            className={`configuration-tab ${activeTab === tab.key ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
+        {!other && (
+          <button className="db-primary" disabled={saving || loading || error} onClick={() => edit()}>
+            <UserPlus />
+            Nuevo usuario
           </button>
-        ))}
+        )}
+      </header>
+      <div className="cfg-tabs">
+        {[{ key: 'users' as const, label: 'Usuarios' }, ...CONFIG_TABS].map(({ key, label }, i) => {
+          const Icon = icons[i]
+          return (
+            <button
+              key={key}
+              disabled={saving}
+              style={{ '--metric-color': colors[i] } as CSSProperties}
+              aria-pressed={tab === key}
+              onClick={() => setTab(key)}
+            >
+              <Icon />
+              {label}
+            </button>
+          )
+        })}
       </div>
-
-      <div className="configuration-workspace">
-        <article className="configuration-panel configuration-main-panel">
-          <div className="section-heading section-heading-compact">
-            <div>
-              <h3>{currentTab.title}</h3>
-              <p>{currentTab.description}</p>
-            </div>
-            <span className="surface-chip">{currentTab.badges.length} referencias</span>
+      {other ? (
+        <article className="cfg-info">
+          <h2>{other.title}</h2>
+          <p>{other.description}</p>
+          <div>
+            {other.badges.map((b) => (
+              <span key={b}>{b}</span>
+            ))}
           </div>
-
-          <div className="configuration-note">
-            <strong>Vista de referencia</strong>
-            <p>
-              El contenido se presenta como maqueta visual para reservar el espacio funcional de
-              la pantalla de Configuración sin exponer acciones activas.
-            </p>
-          </div>
-
-          <div className="configuration-chip-list" aria-label={currentTab.title}>
-            {currentTab.badges.map((badge) => (
-              <span key={badge} className="configuration-chip">
-                {badge}
+          {other.notes.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+          <b>Vista de referencia · Operaciones deshabilitadas</b>
+        </article>
+      ) : loading ? (
+        <p>Cargando usuarios…</p>
+      ) : error ? (
+        <p role="alert">
+          No se pudieron cargar los usuarios.{' '}
+          <button
+            onClick={() => {
+              setLoading(true)
+              retry(attempt + 1)
+            }}
+          >
+            Reintentar
+          </button>
+        </p>
+      ) : (
+        <div className="cfg-cols">
+          <article>
+            <header>
+              <h2>
+                <Users />
+                Usuarios
+              </h2>
+              <span>
+                {active} activos · {users.length - active} inactivos
               </span>
-            ))}
-          </div>
-
-          <div className="toolbar">
-            <button type="button" className="action-btn" disabled>
-              Acción bloqueada
-            </button>
-            <button type="button" className="action-btn" disabled>
-              Exportar
-            </button>
-            <button type="button" className="action-btn" disabled>
-              Importar
-            </button>
-          </div>
-        </article>
-
-        <article className="configuration-panel configuration-side-panel">
-          <div className="section-heading section-heading-compact">
-            <div>
-              <h3>Bloqueos activos</h3>
-              <p>Acciones que permanecen deshabilitadas en este corte.</p>
+            </header>
+            <div className="cfg-list">
+              {users.slice(page * 5, page * 5 + 5).map((u) => (
+                <button key={u.id} disabled={saving} aria-pressed={u.id === id} onClick={() => edit(u)}>
+                  <b>
+                    {u.name
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((word) => word[0])
+                      .join('')
+                      .toUpperCase()}
+                  </b>
+                  <span title={u.name + ' · ' + u.username}>
+                    <strong>{u.name}</strong>
+                    <small>
+                      {u.username} · {u.profile}
+                    </small>
+                  </span>
+                  <em className={u.active ? '' : 'inactive'}>{u.active ? 'Activo' : 'Inactivo'}</em>
+                </button>
+              ))}
+              {!users.length && <p>Aún no hay usuarios.</p>}
             </div>
-          </div>
-
-          <div className="configuration-block-list" aria-label="Acciones bloqueadas">
-            {blockedActions.map((action) => (
-              <div key={action} className="configuration-block-item">
-                <span>{action}</span>
-                <strong>No disponible</strong>
+            <footer>
+              {users.length ? page * 5 + 1 : 0}–{Math.min(users.length, page * 5 + 5)} de {users.length} usuarios
+              <div>
+                <button aria-label="Página anterior" disabled={!page || saving} onClick={() => setPage(page - 1)}>
+                  <ChevronLeft />
+                </button>
+                <button
+                  aria-label="Página siguiente"
+                  disabled={(page + 1) * 5 >= users.length || saving}
+                  onClick={() => setPage(page + 1)}
+                >
+                  <ChevronRight />
+                </button>
               </div>
-            ))}
-          </div>
-
-          <div className="configuration-note configuration-note-soft">
-            <strong>Estado actual</strong>
-            <p>
-              La pantalla es una entrada controlada desde el Dashboard. La funcionalidad operativa
-              completa se pospone a una fase posterior.
-            </p>
-          </div>
-        </article>
-      </div>
+            </footer>
+          </article>
+          <article>
+            <form onSubmit={submit}>
+              <h2>
+                <UserRound />
+                {id ? 'Ficha de usuario' : 'Crear usuario'}
+              </h2>
+              <label>
+                Nombre completo
+                <input
+                  required
+                  maxLength={100}
+                  disabled={saving}
+                  value={draft.name}
+                  placeholder="Nombre y apellidos"
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                Nombre de usuario
+                <input
+                  required
+                  maxLength={48}
+                  pattern="[A-Za-z0-9._\-]+"
+                  title="Letras sin acentos, números, punto, guion y guion bajo"
+                  disabled={saving}
+                  value={draft.username}
+                  placeholder="Identificador de acceso"
+                  onChange={(e) => setDraft({ ...draft, username: e.target.value })}
+                />
+              </label>
+              <div className="cfg-fields">
+                <label>
+                  Perfil
+                  <select
+                    disabled={saving}
+                    value={draft.profile}
+                    onChange={(e) => setDraft({ ...draft, profile: e.target.value as Draft['profile'] })}
+                  >
+                    {profiles.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Estado
+                  <select
+                    disabled={saving}
+                    value={draft.active ? 'Activo' : 'Inactivo'}
+                    onChange={(e) => setDraft({ ...draft, active: e.target.value === 'Activo' })}
+                  >
+                    <option>Activo</option>
+                    <option>Inactivo</option>
+                  </select>
+                </label>
+              </div>
+              <div className="cfg-note">
+                <b>Perfil previsto · {draft.profile}</b> {descriptions[draft.profile]}
+                <br />
+                El perfil y el estado aún no restringen el acceso.
+              </div>
+              <footer>
+                <button type="button" disabled={saving} onClick={() => edit()}>
+                  Cancelar
+                </button>
+                <span role="status">{status}</span>
+                <button disabled={saving} className="db-primary">
+                  <Check />
+                  {saving ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear usuario'}
+                </button>
+              </footer>
+            </form>
+          </article>
+        </div>
+      )}
     </section>
   )
 }

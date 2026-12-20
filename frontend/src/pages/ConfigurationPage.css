@@ -1,0 +1,206 @@
+.cfg {
+  font-size: clamp(11px, min(1.12vw, 1.8vh), 15px);
+  line-height: 1.22;
+}
+.cfg-tabs,
+.cfg-cols,
+.cfg-fields {
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: repeat(7, 1fr);
+}
+.cfg .cfg-tabs button {
+  flex-direction: column;
+  border-radius: 12px;
+  font-weight: 600;
+  padding: 1.1vh 1px;
+  font-size: 0.94em;
+}
+.cfg .cfg-tabs button[aria-pressed='true'] {
+  color: var(--metric-color);
+  border-color: currentColor;
+}
+.cfg-tabs button svg,
+.cfg-list button > b {
+  color: var(--metric-color, #2563eb);
+  background: color-mix(in srgb, currentColor 9%, white);
+  width: clamp(26px, 4.6vh, 44px);
+  height: clamp(26px, 4.6vh, 44px);
+  padding: 0.7vh;
+  border-radius: 10px;
+}
+.cfg-cols {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 1fr 1.08fr;
+}
+.cfg-fields {
+  grid-template-columns: 1fr 1fr;
+}
+.cfg article,
+.cfg form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  min-height: 0;
+}
+.cfg article {
+  padding: clamp(8px, 1.8vh, 22px);
+}
+.cfg form {
+  flex: 1;
+  justify-content: space-between;
+}
+.cfg article header,
+.cfg h2,
+.cfg footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.cfg h2 {
+  font-size: 1.16em;
+  justify-content: flex-start;
+  margin: 0;
+}
+.cfg h2 svg {
+  color: #2563eb;
+}
+.cfg-list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(5, 1fr);
+  gap: 1vh;
+}
+.cfg-list button > b {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  flex: none;
+}
+.cfg .cfg-list button {
+  padding: 0 0.75vw;
+  border: 1px solid #dfe7f2;
+  text-align: left;
+}
+.cfg-list button span {
+  flex: 1;
+}
+.cfg-list :is(strong, small) {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.cfg-list small {
+  color: #506581;
+  margin-top: 2px;
+}
+.cfg-list em {
+  font-style: normal;
+  color: #087555;
+  background: #e1f6ed;
+  border-radius: 14px;
+  font-size: 0.9em;
+  padding: 3px 6px;
+}
+.cfg-list em.inactive {
+  background: #eef2f7;
+  color: #596a82;
+}
+.cfg .cfg-list button[aria-pressed='true'] {
+  background: #edf5ff;
+  border-color: #76a4ed;
+}
+.cfg label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  color: #405572;
+}
+.cfg label :is(input, select) {
+  width: 100%;
+  height: clamp(27px, 4.6vh, 44px);
+  border: 1px solid #ced9e8;
+  background: white;
+  border-radius: 7px;
+  padding: 0 8px;
+  font: inherit;
+  font-weight: 400;
+  color: #122951;
+}
+.cfg-note {
+  background: #eef5ff;
+  color: #254a81;
+  border-radius: 10px;
+  padding: 1.2vh;
+  font-size: 0.95em;
+}
+.cfg footer {
+  border-top: 1px solid #e2eaf4;
+  padding-top: 1vh;
+}
+.cfg footer button {
+  padding: 0.75vh 0.65vw;
+  color: #2056ba;
+  background: #edf4ff;
+}
+.cfg footer .db-primary {
+  background: #2563eb;
+  color: white;
+  font-weight: 600;
+  flex: none;
+}
+.cfg footer span {
+  font-size: 0.9em;
+}
+.cfg-info span {
+  display: inline-block;
+  background: #edf4ff;
+  color: #2258a5;
+  padding: 6px;
+  margin: 3px;
+  border-radius: 7px;
+}
+.cfg-info p {
+  margin: 0;
+}
+@media (max-height: 680px), (max-width: 1000px) {
+  .cfg {
+    --space: 6px;
+  }
+  .cfg article {
+    padding: 7px;
+  }
+  .cfg .cfg-tabs button {
+    gap: 2px;
+    padding: 4px 1px;
+  }
+  .cfg .db-title h1 {
+    font-size: 18px;
+  }
+  .cfg .db-title span {
+    display: none;
+  }
+  .cfg footer button {
+    padding: 4px;
+  }
+  .cfg footer svg {
+    display: none;
+  }
+  .cfg .cfg-list button > b {
+    width: 23px;
+    height: 23px;
+  }
+  .cfg-note {
+    padding: 5px;
+  }
+  .cfg .db-title button {
+    height: 29px;
+  }
+  .cfg-tabs button {
+    overflow-wrap: anywhere;
+  }
+}

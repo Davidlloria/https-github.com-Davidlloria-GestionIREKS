@@ -16,6 +16,7 @@ from app.api.routers import (
     sales,
     settings,
     technicians,
+    users,
     warehouse,
     work,
 )
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     api.include_router(sales.router)
     api.include_router(settings.router)
     api.include_router(technicians.router)
+    api.include_router(users.router)
     api.include_router(warehouse.router)
     api.include_router(work.router)
 

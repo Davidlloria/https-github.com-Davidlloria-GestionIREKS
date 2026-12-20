@@ -5,7 +5,7 @@ import App from './App'
 vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
-    path === '/dashboard/summary' ? Promise.resolve({
+    path === '/settings/users' ? Promise.resolve([]) : path === '/dashboard/summary' ? Promise.resolve({
       today: '2026-12-19', today_count: 0, courses: 0, expired: 0, expiring: 0,
       sales: [], activities: [], islands: [], purchase_month: null,
     }) : path.startsWith('/dashboard/') ? Promise.resolve({ activities: [] }) : original.apiGet(path, params) }
@@ -689,7 +689,7 @@ describe('App shell smoke', () => {
     expect(screen.getByRole('button', { name: 'Configuración' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Configuración' }))
     expect(await screen.findByRole('heading', { name: 'Configuración' })).toBeInTheDocument()
-    expect(screen.getByText('Vista controlada')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Nombre completo')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Volver al inicio' }))
     expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
   })
