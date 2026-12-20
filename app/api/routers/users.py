@@ -65,9 +65,7 @@ def save(data: UserInput, user_id: int | None = None) -> User:
                 if not result.rowcount:
                     raise HTTPException(404, "Usuario no encontrado")
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name='credentials'").fetchone():
-                    if not db.execute("""SELECT 1 FROM users JOIN credentials USING(id)
-                            WHERE active=1 AND profile='Administrador' AND temporary=0""").fetchone():
-                        raise HTTPException(409, "Debe quedar un administrador activo con contraseña definitiva")
+                    require_admin_remaining(db)
                     db.execute("DELETE FROM sessions WHERE id=?", (user_id,))
         except sqlite3.IntegrityError as exc:
             raise HTTPException(409, "Nombre de usuario en uso") from exc
@@ -84,3 +82,27 @@ def edit_user(user_id: int, data: UserInput, request: Request) -> User:
     if user_id == request.state.actor:
         raise HTTPException(409, "No puedes editar tu propia cuenta desde esta ficha")
     return save(data, user_id)
+
+
+def require_admin_remaining(db: sqlite3.Connection):
+    if not db.execute("""SELECT 1 FROM users JOIN credentials USING(id)
+            WHERE active=1 AND profile='Administrador' AND temporary=0""").fetchone():
+        raise HTTPException(409, "Debe quedar un administrador activo con contraseña definitiva")
+
+
+@router.delete("/{user_id}", status_code=204)
+def delete_user(user_id: int, request: Request):
+    actor = request.state.actor
+    if user_id == actor:
+        raise HTTPException(409, "No puedes eliminar tu propia cuenta")
+    with closing(sqlite3.connect(DATABASE)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM users WHERE id=? AND profile='Administrador' AND active=1",
+                          (actor,)).fetchone():
+            raise HTTPException(403, "Solo un administrador puede eliminar usuarios")
+        if not db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
+            raise HTTPException(404, "Usuario no encontrado")
+        db.execute("DELETE FROM sessions WHERE id=?", (user_id,))
+        db.execute("DELETE FROM credentials WHERE id=?", (user_id,))
+        db.execute("DELETE FROM users WHERE id=?", (user_id,))
+        require_admin_remaining(db)

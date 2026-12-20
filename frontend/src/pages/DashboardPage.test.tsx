@@ -297,7 +297,7 @@ it('uses all positive products for Pareto and shows product and cumulative perce
   expect(screen.getByRole('tooltip')).toHaveTextContent('Acumulado · 80,00 %')
 })
 
-it('creates a local profile and deactivates it without deleting it', async () => {
+it('creates, deactivates and only deletes a profile after confirmation', async () => {
   agendaGet.mockResolvedValue([])
   const user = { id: 1, name: 'Ana Díaz', username: 'ana', profile: 'Gestión', active: true }
   vi.mocked(apiPost).mockResolvedValueOnce(user).mockResolvedValueOnce({ password: 'test-only' })
@@ -323,9 +323,17 @@ it('creates a local profile and deactivates it without deleting it', async () =>
     '/settings/users',
     expect.objectContaining({ profile: 'Gestión', username: 'ana' }),
   )
-  fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'Inactivo' } })
-  fireEvent.click(screen.getByText('Guardar cambios'))
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  fireEvent.click(screen.getByText('Desactivar'))
   await screen.findByText('Usuario desactivado.')
   expect(screen.queryByText('test-only')).toBeNull()
   expect(apiPut).toHaveBeenCalledWith('/settings/users/1', expect.objectContaining({ active: false }))
+  expect(screen.getByText('Reactivar')).toBeEnabled()
+  confirm.mockReturnValueOnce(false)
+  fireEvent.click(screen.getByText('Eliminar'))
+  expect(apiDelete).not.toHaveBeenCalledWith('/settings/users/1')
+  fireEvent.click(screen.getByText('Eliminar'))
+  await screen.findByText('Usuario eliminado.')
+  expect(apiDelete).toHaveBeenCalledWith('/settings/users/1')
+  confirm.mockRestore()
 })

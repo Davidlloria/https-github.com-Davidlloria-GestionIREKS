@@ -4,6 +4,9 @@ import { WarehouseSummary } from './WarehouseSummary'
 import { OrdersSummary } from './OrdersSummary'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  KeyRound,
+  LogOut,
+  UserRound,
   LayoutDashboard,
   CalendarDays,
   ShoppingCart,
@@ -642,9 +645,18 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
         })}
         {session && (
           <div className="account">
-            <b title={session.account.name}>{session.account.name}</b>
-            <button onClick={session.change}>Contraseña</button>
-            <button onClick={session.logout}>Cerrar sesión</button>
+            <b title={session.account.name}>
+              <UserRound />
+              <span>{session.account.name}</span>
+            </b>
+            <button onClick={session.change}>
+              <KeyRound />
+              Contraseña
+            </button>
+            <button onClick={session.logout}>
+              <LogOut />
+              Cerrar sesión
+            </button>
           </div>
         )}
       </aside>

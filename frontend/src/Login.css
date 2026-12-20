@@ -87,20 +87,48 @@
   }
 }
 .db-shell aside .account {
-  margin-top: auto;
   display: grid;
-  gap: 3px;
-  color: #34527c;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px solid #ced9e9;
+}
+.account b,
+.db-shell aside .account button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 7px;
+  height: clamp(25px, 4vh, 38px);
+  font-size: clamp(12px, 1vw, 14px);
+  font-weight: 600;
+  border-radius: 8px;
 }
 .account b {
+  background: #234478;
+  color: white;
+}
+.account b span {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .db-shell aside .account button {
-  height: 26px;
-  font-size: 12px;
-  padding: 0 4px;
+  background: #e3edff;
+  color: #184baf;
+  border: 1px solid #bfd3ff;
+}
+.db-shell aside .account button:last-child {
+  background: #ffe9ee;
+  color: #a51b39;
+  border-color: #fac3cd;
+}
+.db-shell aside .account button:hover {
+  filter: brightness(0.94);
+}
+.db-shell .account svg {
+  width: 16px;
+  height: 16px;
 }
 @media (max-height: 710px) {
   .db-shell > aside {

@@ -47,6 +47,15 @@ def test_authentication_and_permissions(tmp_path, monkeypatch):
     assert c.put("/settings/users/2", headers=admin, json=u | {"active":False}).status_code == 200
     assert c.get("/auth/me", headers=user).status_code == 401
     assert c.post("/auth/login", json={"username":"test","password":"new-Password-234"}).status_code == 401
+    target = "/settings/users/2"
+    assert c.delete("/settings/users/1", headers=admin).status_code == 409
+    assert c.put(target, headers=admin, json=u).status_code == 200
+    user = login("new-Password-234")
+    assert c.delete("/settings/users/1", headers=user).status_code == 403
+    assert c.delete(target, headers=admin).status_code == 204
+    assert c.delete(target, headers=admin).status_code == 404
+    assert c.get("/auth/me", headers=user).status_code == 401
+    assert len(c.get("/settings/users", headers=admin).json()) == 1
     assert c.post("/auth/logout", headers=admin).status_code == 200
     assert c.get("/settings/users", headers=admin).status_code == 401
 

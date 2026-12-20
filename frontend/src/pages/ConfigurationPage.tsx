@@ -2,6 +2,7 @@ import { Permissions } from './Permissions'
 import { useSession } from '../session'
 import { useState, useEffect, type FormEvent, type CSSProperties } from 'react'
 import {
+  Trash2,
   ShieldCheck,
   Users,
   UserRound,
@@ -16,7 +17,7 @@ import {
   Mail,
   SlidersHorizontal,
 } from 'lucide-react'
-import { apiGet, apiPost, apiPut } from '../api/http'
+import { apiGet, apiPost, apiPut, apiDelete } from '../api/http'
 import './ConfigurationPage.css'
 interface ConfigurationPageProps {
   onBack: () => void
@@ -199,6 +200,42 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
     setStatus('')
     setTab('users')
   }
+  const selected = users.find((u) => u.id === id)
+  const protectedUser =
+    selected &&
+    (selected.id === session?.account.id ||
+      (selected.profile === 'Administrador' &&
+        selected.active &&
+        !users.some((u) => u.id !== selected.id && u.active && u.profile === 'Administrador')))
+  async function manage(remove: boolean) {
+    if (!selected || protectedUser || saving) return
+    const action = remove ? 'Eliminar definitivamente' : selected.active ? 'Desactivar' : 'Reactivar'
+    const warning = remove ? ' Esta acción no se puede deshacer.' : ''
+    if (!window.confirm(`¿${action} a ${selected.name} (@${selected.username})?${warning}`)) return
+    setSaving(true)
+    setTemporary('')
+    try {
+      const target = url + '/' + selected.id
+      if (remove) {
+        await apiDelete(target)
+        const remaining = users.filter((u) => u.id !== selected.id)
+        setUsers(remaining)
+        setPage(Math.min(page, Math.max(0, Math.ceil(remaining.length / 5) - 1)))
+        edit()
+        setStatus('Usuario eliminado.')
+      } else {
+        const { name, username, profile, active } = selected
+        const saved = await apiPut<User>(target, { name, username, profile, active: !active })
+        setUsers(users.map((u) => (u.id === saved.id ? saved : u)))
+        edit(saved)
+        setStatus(saved.active ? 'Usuario reactivado.' : 'Usuario desactivado.')
+      }
+    } catch {
+      setStatus('No se pudo cambiar la cuenta. Revisa los permisos y los administradores activos.')
+    } finally {
+      setSaving(false)
+    }
+  }
   async function submit(e: FormEvent) {
     e.preventDefault()
     const body = { ...draft, name: draft.name.trim(), username: draft.username.trim() }
@@ -361,6 +398,17 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
               <h2>
                 <UserRound />
                 {id ? 'Ficha de usuario' : 'Crear usuario'}
+                {selected && (
+                  <span className="cfg-actions">
+                    <button type="button" disabled={saving || protectedUser} onClick={() => manage(false)}>
+                      {selected.active ? 'Desactivar' : 'Reactivar'}
+                    </button>
+                    <button type="button" disabled={saving || protectedUser} onClick={() => manage(true)}>
+                      <Trash2 />
+                      Eliminar
+                    </button>
+                  </span>
+                )}
               </h2>
               <label>
                 Nombre completo
@@ -402,7 +450,7 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                 <label>
                   Estado
                   <select
-                    disabled={saving}
+                    disabled={saving || !!selected}
                     value={draft.active ? 'Activo' : 'Inactivo'}
                     onChange={(e) => setDraft({ ...draft, active: e.target.value === 'Activo' })}
                   >

@@ -25,5 +25,5 @@ def test_user_directory(tmp_path, monkeypatch):
         update = dict(data, name="Ana Díaz", profile=profile, active=active)
         assert client.put(target, json=update).status_code == 200
         assert client.get(url).json() == [dict(update, id=response.json()["id"])]
-    assert client.delete(target).status_code == 405
+    assert "delete" in client.app.openapi()["paths"][url + "/{user_id}"]
     assert set(create_app().openapi()["paths"][url]) == {"get", "post"}
