@@ -1160,8 +1160,10 @@ function Workspace({
           </article>
         </div>
       </div>
-      {task?.kind === 'Nuevo pedido' ? (
+      {task?.kind === 'Nuevo pedido' || (task?.kind === 'Editar pedido' && o) ? (
         <NewOrder
+          key={task.kind === 'Editar pedido' ? pid : 'new'}
+          order={task.kind === 'Editar pedido' ? o : undefined}
           d={d}
           orders={orders}
           initial={client}

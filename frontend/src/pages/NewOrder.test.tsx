@@ -2,11 +2,14 @@ import { it, expect, vi } from 'vitest'
 import { render, fireEvent, screen } from '@testing-library/react'
 import { NewOrder } from './NewOrder'
 import type { Desk, Order } from './orderLedger'
-import { createOrder } from '../api/orders'
+import { createOrder, updateOrder } from '../api/orders'
 import { apiPost } from '../api/http'
-vi.mock('../api/orders', () => ({ createOrder: vi.fn(async () => ({ pedido_id: 'saved' })) }))
+vi.mock('../api/orders', () => ({
+  updateOrder: vi.fn(),
+  createOrder: vi.fn(async () => ({ pedido_id: 'saved' })),
+}))
 vi.mock('../api/http', () => ({ apiPost: vi.fn() }))
-function openForm() {
+function openForm(state = '') {
   vi.clearAllMocks()
   const orders = ['a', 'b', 'c', 'd'].map((pedido_id, i) => ({
     pedido_id,
@@ -20,12 +23,18 @@ function openForm() {
   const d = {
     warehouses: [{ value: 'x', label: 'IGSA' }],
     products: { a: p, b: { ...p, name: 'B' } },
-    lines: [],
+    lines: state
+      ? [
+          { pedido_id: 'a', articulo_id: 'a', articulo_cantidad: 3 },
+          { pedido_id: 'a', articulo_id: 'b', articulo_cantidad: 4 },
+        ]
+      : [],
     pending: { x: [{ id: 'a', origin: 'a', pending: 8 }] },
     receipts: orders.map((o, i) => ({ pedido_id: o.pedido_id, articulo_id: 'a', units: i + 1 })),
   } as unknown as Desk
   return render(
     <NewOrder
+      order={state ? { ...orders[0], pedido_estado: state } : undefined}
       initial="x"
       orders={orders}
       d={d}
@@ -108,4 +117,31 @@ it('introduce decimales, calcula kg y avanza sin consignar', () => {
   expect((screen.getByLabelText('Uds. B') as HTMLInputElement).value).toBe('3,00')
   expect(apiPost).not.toHaveBeenCalled()
   expect(createOrder).not.toHaveBeenCalled()
+})
+
+it('edita con teclado y conserva las líneas ocultas sin crear otro pedido', () => {
+  const { container } = openForm('E')
+  expect(screen.getByRole('dialog', { name: 'Editar pedido' })).toBeTruthy()
+  expect(container.querySelector('tbody tr')?.children[5].textContent).toBe('2,00')
+  expect(screen.queryByRole('button', { name: 'Pendiente' })).toBeNull()
+  fireEvent.click(screen.getByLabelText('Teclado numérico'))
+  fireEvent.click(screen.getByLabelText('6'))
+  fireEvent.click(screen.getByText('Aceptar'))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'A' } })
+  fireEvent.click(screen.getByText('Guardar'))
+  expect(updateOrder).toHaveBeenCalledWith('a', {
+    pedido_fecha: '2020-01-04',
+    pedido_numero: 'a',
+    submit_mode: 'consignar',
+    lines: [
+      { articulo_id: 'a', uds: 6 },
+      { articulo_id: 'b', uds: 4 },
+    ],
+  })
+  expect(createOrder).not.toHaveBeenCalled()
+})
+it('permite mantener un pedido pendiente', () => {
+  openForm('P')
+  fireEvent.click(screen.getByRole('button', { name: 'Pendiente' }))
+  expect(updateOrder).toHaveBeenCalledWith('a', expect.objectContaining({ submit_mode: 'pendiente' }))
 })

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { apiGet, apiPut, apiPostForm } from '../api/http'
 import {
-  updateOrder,
   createOrderItem,
   updateOrderItem,
   deleteOrderItem,
@@ -17,7 +16,6 @@ import {
   date,
   fmt,
   today,
-  sum,
   project,
   type Desk,
   type Order,
@@ -57,26 +55,12 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   const { kind: k, note, item, bill: b } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
-  const full = k === 'Editar pedido',
-    cad = k === 'Importar Cadelsa'
+  const cad = k === 'Importar Cadelsa'
   const [warehouse, W] = useState(
     cad ? d.warehouses.find((a) => /cadelsa/i.test(a.label))?.value || '' : o?.almacen_id || '',
   )
-  const hideNumber = isCadelsa(o) || d.warehouses.some((w) => w.value === warehouse && /cadelsa/i.test(w.label))
   const [day, D] = useState(cad ? today() : o?.pedido_fecha || today())
-  const [search, S] = useState(''),
-    [filters, F] = useState(['', '', ''])
-  const [counts, C] = useState<Record<string, number>>(() => Object.fromEntries(p.items.map((a) => [a.id, a.qty])))
-  const [keys, K] = useState(() =>
-    Array.from(
-      new Set([
-        ...p.lines.map((l) => l.articulo_id),
-        ...Object.keys(d.products).filter((id) => d.products[id].active),
-      ]),
-    ),
-  )
-  const [prev, P] = useState(''),
-    [selected, L] = useState(item?.item_id || '')
+  const [selected, L] = useState(item?.item_id || '')
   const [preview, V] = useState(''),
     [token, setToken] = useState(''),
     [error, E] = useState('')
@@ -90,29 +74,8 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   )
   const pending = p.own.filter((r) => note && note.albaran_id === r.albaran_id && r.recepcion_fisica_pendiente)
   const product = (id: string) => d.products[id]?.name || 'Sin descripción'
-  const previous = orders
-    .filter((a) => a.almacen_id === warehouse && a.pedido_fecha <= day && a.pedido_id !== pid)
-    .sort((a, b) => b.pedido_fecha.localeCompare(a.pedido_fecha))
-  const last = project(d, prev || previous[0]?.pedido_id || '')
-  const dims = ['maker', 'family', 'sub'] as const
-  const matches = keys.filter((id) => {
-    const a = d.products[id]
-    return (
-      (!a || dims.every((key, i) => !filters[i] || a[key] === filters[i])) &&
-      ((a?.code || '') + ' ' + product(id)).toLowerCase().includes(search.toLowerCase())
-    )
-  })
   const single = p.lines.find((l) => l.item_id === selected)
-  const sumkg = sum(keys, (id) => (counts[id] || 0) * (d.products[id]?.weight || 0))
   const upload = k.startsWith('Importar')
-  function move(id: string, n: number) {
-    const i = keys.indexOf(id)
-    if (i + n < 0 || i + n >= keys.length) return
-    const a = [...keys]
-    a.splice(i, 1)
-    a.splice(i + n, 0, id)
-    K(a)
-  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget),
@@ -167,15 +130,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           expected: a.pending,
           quantity: num('qty'),
         })
-      } else if (full) {
-        const lines = keys.filter((id) => counts[id] > 0).map((id) => ({ articulo_id: id, uds: counts[id] }))
-        if (!lines.length) throw new Error('Añade al menos una cantidad.')
-        const payload = {
-          lines,
-          pedido_fecha: day,
-          pedido_numero: hideNumber ? o!.pedido_numero : str('number'),
-        }
-        await updateOrder(pid, { ...payload, submit_mode: data.has('pending') ? 'pendiente' : 'consignar' })
       } else if (k === 'Añadir línea' || k === 'Editar línea') {
         const body = { articulo_id: str('product'), articulo_cantidad: num('qty') }
         if (single) await updateOrderItem(single.item_id, body)
@@ -223,22 +177,21 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
               : ''}
         </h3>
         <fieldset disabled={busy || reading} className="od-dialog">
-          {(full || cad) && (
+          {cad && (
             <div className="od-tools">
               <label>
                 Cliente / distribuidor
                 <select
                   required
-                  disabled={!cad || !!preview}
+                  disabled={!!preview}
                   value={warehouse}
                   onChange={(e) => {
                     W(e.target.value)
-                    P('')
                   }}
                 >
                   <option value="">Selecciona…</option>
                   {d.warehouses
-                    .filter((w) => w.value && (!cad || /cadelsa/i.test(w.label)))
+                    .filter((w) => w.value && /cadelsa/i.test(w.label))
                     .map((w) => (
                       <option key={w.value} value={w.value}>
                         {w.label}
@@ -253,112 +206,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
                 Fecha
                 <input required type="date" value={day} onChange={(e) => D(e.target.value)} />
               </label>
-              {full && (
-                <>
-                  {!hideNumber && (
-                    <label>
-                      Número
-                      <input name="number" defaultValue={o?.pedido_numero} />
-                    </label>
-                  )}
-                  <label>
-                    Pedido anterior
-                    <select value={prev} onChange={(e) => P(e.target.value)}>
-                      <option value="">Último</option>
-                      {previous.map((a) => (
-                        <option key={a.pedido_id} value={a.pedido_id}>
-                          {visibleNumber(a) && visibleNumber(a) + ' · '}
-                          {date(a.pedido_fecha)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              )}
             </div>
-          )}
-          {full && (
-            <>
-              <div className="od-tools">
-                <input
-                  type="search"
-                  placeholder="Referencia o producto"
-                  value={search}
-                  onChange={(e) => S(e.target.value)}
-                />
-                {dims.map((dim, i) => (
-                  <select
-                    key={dim}
-                    value={filters[i]}
-                    onChange={(e) => F(filters.map((a, j) => (j === i ? e.target.value : a)))}
-                  >
-                    <option value="">{['Fabricante', 'Familia', 'Subfamilia'][i]}</option>
-                    {[
-                      ...new Set(
-                        Object.values(d.products)
-                          .map((a) => a[dim])
-                          .filter(Boolean),
-                      ),
-                    ]
-                      .sort()
-                      .map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                  </select>
-                ))}
-              </div>
-              <div className="od-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      {['Ref.', 'Artículo', 'Peso', 'Uds.', 'Kg', 'Anterior', 'Pend.', 'Orden'].map((h) => (
-                        <th key={h}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {matches.map((id) => {
-                      const a = d.products[id],
-                        past = last.items.find((l) => l.id === id)
-                      return (
-                        <tr key={id}>
-                          <td>{a?.code}</td>
-                          <td>{product(id)}</td>
-                          <td>{fmt(a?.weight || 0)}</td>
-                          <td>
-                            <input
-                              aria-label={product(id)}
-                              type="number"
-                              min="0"
-                              step=".01"
-                              value={counts[id] ?? ''}
-                              onChange={(e) => C({ ...counts, [id]: +e.target.value })}
-                            />
-                          </td>
-                          <td>{fmt((counts[id] || 0) * (a?.weight || 0))}</td>
-                          <td>{fmt(past?.qty || 0)}</td>
-                          <td>{fmt(sum(d.pending?.[warehouse] ?? [], (a) => (a.id === id ? a.pending : 0)))}</td>
-                          <td>
-                            <button type="button" onClick={() => move(id, -1)}>
-                              ↑
-                            </button>
-                            <button type="button" onClick={() => move(id, 1)}>
-                              ↓
-                            </button>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <footer>
-                {fmt(sum(keys, (id) => counts[id] || 0))} uds. · {fmt(sumkg)} kg
-                <label>
-                  <input type="checkbox" name="pending" defaultChecked={o?.pedido_estado === 'P'} /> Pendiente
-                </label>
-              </footer>
-            </>
           )}
           {k === 'Ayuda' && (
             <p>

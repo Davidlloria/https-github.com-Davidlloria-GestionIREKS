@@ -12,13 +12,14 @@ import {
   X,
 } from 'lucide-react'
 import { apiPost, apiPut } from '../api/http'
-import { createOrder } from '../api/orders'
-import { base, fmt, date, today, visibleNumber, sum, type Desk, type Order } from './orderLedger'
+import { createOrder, updateOrder } from '../api/orders'
+import { base, fmt, date, today, isCadelsa, visibleNumber, sum, type Desk, type Order } from './orderLedger'
 import './NewOrder.css'
 
 type Props = {
   d: Desk
   orders: Order[]
+  order?: Order
   initial: string
   close: () => void
   run: (fn: () => Promise<unknown>) => Promise<void>
@@ -35,15 +36,28 @@ function caption(o: Order) {
 function number(s: string) {
   return Number(s.replace(',', '.'))
 }
-export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExport }: Props) {
-  const [warehouse, setWarehouse] = useState(initial)
-  const [day, setDay] = useState(today)
+export function NewOrder({ d, order, orders, initial, close, run, go, busy, msg, canExport }: Props) {
+  const title = order ? 'Editar pedido' : 'Nuevo pedido'
+  const sent = order?.pedido_estado?.trim().toUpperCase() === 'E'
+  const [orderNumber, setOrderNumber] = useState(order?.pedido_numero || '')
+  const [warehouse, setWarehouse] = useState(order?.almacen_id ?? initial)
+  const [day, setDay] = useState(() => order?.pedido_fecha || today())
   const [selected, setSelected] = useState<string[] | null>(null)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(['', '', ''])
   const [only, setOnly] = useState(false)
   const [review, setReview] = useState(false)
-  const [values, setValues] = useState<Record<string, string>>({})
+  const [original] = useState(() => {
+    const quantities = new Map<string, number>()
+    if (order)
+      for (const line of d.lines)
+        if (line.pedido_id === order.pedido_id)
+          quantities.set(line.articulo_id, (quantities.get(line.articulo_id) ?? 0) + line.articulo_cantidad)
+    return quantities
+  })
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Array.from(original, ([id, qty]) => [id, qty.toFixed(2).replace('.', ',')])),
+  )
   const [active, setActive] = useState('')
   const [popup, setPopup] = useState('')
   const [notice, setNotice] = useState('')
@@ -53,14 +67,14 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
   const options = useMemo(
     () =>
       orders
-        .filter((o) => o.almacen_id === warehouse && o.pedido_fecha <= day)
+        .filter((o) => o.pedido_id !== order?.pedido_id && o.almacen_id === warehouse && o.pedido_fecha <= day)
         .sort(
           (a, b) =>
             b.pedido_fecha.localeCompare(a.pedido_fecha) ||
             b.pedido_numero.localeCompare(a.pedido_numero) ||
             b.pedido_id.localeCompare(a.pedido_id),
         ),
-    [orders, warehouse, day],
+    [orders, warehouse, day, order?.pedido_id],
   )
   const ids = useMemo(
     () =>
@@ -84,14 +98,15 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
   const products = useMemo(
     () =>
       Object.entries(d.products)
-        .filter(([, a]) => a.active)
+        .filter(([id, a]) => a.active || original.has(id))
         .sort(([, a], [, b]) => a.name.localeCompare(b.name, 'es') || a.code.localeCompare(b.code)),
-    [d],
+    [d, original],
   )
-  const lines = products
-    .map(([articulo_id]) => ({ articulo_id, uds: number(values[articulo_id] || '') }))
+  const missing = Array.from(original.keys()).some((id) => !d.products[id])
+  const lines = Array.from(new Set([...original.keys(), ...products.map(([id]) => id)]))
+    .map((articulo_id) => ({ articulo_id, uds: number(values[articulo_id] || '') }))
     .filter((l) => l.uds > 0)
-  const invalid = Object.values(values).some((s) => s !== '' && !/^\d+(?:[.,]\d{0,2})?$/.test(s))
+  const invalid = missing || Object.values(values).some((s) => s !== '' && !/^\d+(?:[.,]\d{0,2})?$/.test(s))
   const matches = products.filter(([id, p]) =>
     review
       ? number(values[id] || '') > 0
@@ -134,6 +149,25 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
   function submit(is_pending: boolean) {
     if (busy || invalid || !warehouse || !day || !lines.length) return
     void run(async () => {
+      if (order) {
+        await updateOrder(order.pedido_id, {
+          pedido_fecha: day,
+          pedido_numero: orderNumber,
+          lines,
+          submit_mode: is_pending ? 'pendiente' : 'consignar',
+        })
+        if (day !== order.pedido_fecha) {
+          go(order.pedido_id, warehouse)
+          if (window.confirm('Fecha modificada. ¿Reevaluar las recepciones pendientes del pedido?')) {
+            try {
+              await apiPut(base + 'reevaluate/' + encodeURIComponent(order.pedido_id))
+            } catch {
+              return 'Pedido guardado. No se pudieron reevaluar las recepciones. Reintenta desde Asignar recepciones.'
+            }
+          }
+        }
+        return
+      }
       const saved = await createOrder({
         almacen_id: warehouse,
         pedido_fecha: day,
@@ -173,15 +207,9 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
         if (!(e.target as Element).closest('.np-picker')) setPopup('')
       }}
     >
-      <form
-        className="np"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Nuevo pedido"
-        onSubmit={(e) => e.preventDefault()}
-      >
+      <form className="np" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => e.preventDefault()}>
         <h3>
-          <ClipboardPlus /> {review ? 'Revisar pedido' : 'Nuevo pedido'}{' '}
+          <ClipboardPlus /> {review ? 'Revisar pedido' : title}{' '}
           <small>{d.warehouses.find((w) => w.value === warehouse)?.label}</small>
         </h3>
         <fieldset className="od-dialog" disabled={busy}>
@@ -189,7 +217,7 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
             <label>
               Cliente / distribuidor
               <select
-                disabled={review || !!lines.length}
+                disabled={!!order || review || !!lines.length}
                 value={warehouse}
                 onChange={(e) => {
                   setWarehouse(e.target.value)
@@ -197,6 +225,9 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
                 }}
               >
                 <option value="">Selecciona…</option>
+                {order && !d.warehouses.some((w) => w.value === warehouse) && (
+                  <option value={warehouse}>{order.almacen_nombre}</option>
+                )}
                 {d.warehouses
                   .filter((w) => w.value)
                   .map((w) => (
@@ -220,7 +251,12 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
             </label>
             <label>
               Número
-              <input readOnly value="" placeholder="Al importar albarán" />
+              <input
+                readOnly={!order || review || isCadelsa(order)}
+                value={isCadelsa(order) ? '' : orderNumber}
+                onChange={(e) => setOrderNumber(e.target.value)}
+                placeholder={isCadelsa(order) ? '—' : 'Al importar albarán'}
+              />
             </label>
             <div className="np-picker">
               Pedidos anteriores
@@ -305,7 +341,10 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={async () => {
                   setNotice('')
-                  grid.current?.closest('form')?.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+                  if (!(
+                    document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text'
+                  ))
+                    grid.current?.closest('form')?.querySelector<HTMLInputElement>('input[type=search]')?.focus()
                   try {
                     await apiPost(base + 'keyboard')
                   } catch {
@@ -473,13 +512,17 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
               Total uds. <b>{fmt(sum(lines, (l) => l.uds))}</b>
             </span>
             <span>
-              Total kg <b>{fmt(sum(lines, (l) => l.uds * d.products[l.articulo_id].weight))}</b>
+              Total kg <b>{fmt(sum(lines, (l) => l.uds * (d.products[l.articulo_id]?.weight ?? 0)))}</b>
             </span>
           </div>
         </fieldset>
         {(msg || notice || invalid) && (
           <div role="alert" className="od-msg">
-            {invalid ? 'Revisa las unidades introducidas.' : msg || notice}
+            {missing
+              ? 'Faltan artículos del pedido en el catálogo. Actualiza antes de guardar.'
+              : invalid
+                ? 'Revisa las unidades introducidas.'
+                : msg || notice}
           </div>
         )}
         <footer>
@@ -520,11 +563,13 @@ export function NewOrder({ d, orders, initial, close, run, go, busy, msg, canExp
           <button type="button" disabled={(nothing && !review) || busy} onClick={() => setReview(!review)}>
             {review ? 'Volver a editar' : 'Revisar'}
           </button>
-          <button type="button" className="np-later" disabled={nothing} onClick={() => submit(true)}>
-            <Clock /> Pendiente
-          </button>
+          {!sent && (
+            <button type="button" className="np-later" disabled={nothing} onClick={() => submit(true)}>
+              <Clock /> Pendiente
+            </button>
+          )}
           <button type="button" className="np-save" disabled={nothing} onClick={() => submit(false)}>
-            <Check /> Consignar
+            <Check /> {sent ? 'Guardar' : 'Consignar'}
           </button>
         </footer>
       </form>
