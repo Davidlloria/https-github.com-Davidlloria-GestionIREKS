@@ -100,7 +100,7 @@ vi.mock('../api/http', () => ({
     if (path.endsWith('/monthly')) return [{ year: 2026, month: 2, kg: 15 }]
     if (path.endsWith('/years')) return { items: [{ year: 2026 }] }
     if (path === '/recipes') return { items: [{ nombre: 'Pan integral', codigo_receta: 'R01', version: '1' }], total: 1 }
-    return { items: [{ codigo: 'P01', nombre: 'Malta', kg_curr: 15, unidades_curr: 1, euros_curr: 40, euros_prev: 10 }] }
+    return { items: [{ codigo: 'P01', nombre: 'Malta', kg_prev: 20, kg_curr: 15, unidades_curr: 1, euros_curr: 40, euros_prev: 10 }] }
   }),
 }))
 
@@ -118,7 +118,11 @@ describe('CustomersPage CRUD', () => {
       expect(screen.getByText(/Restaurar/)).toHaveAttribute('aria-pressed', 'true')
       fireEvent.click(screen.getByText(/Restaurar/))
       fireEvent.click(screen.getByRole('button', { name: 'Comparar' }))
-      expect(screen.getByText('Diferencia')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('Diferencia'))
+      expect(screen.getByText('Diferencia').closest('th')).toHaveAttribute('aria-sort','descending')
+      fireEvent.click(screen.getByRole('button', {name:'kg'}))
+      expect(screen.getByText('-5 kg')).toHaveClass('purchase-loss')
+      expect(screen.queryByText('Siguiente')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Gráfico' }))
       fireEvent.click(await screen.findByLabelText('Detalle de Feb 2026'))
       expect(screen.getByLabelText('Mes de compras')).toHaveValue('2')

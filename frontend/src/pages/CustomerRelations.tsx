@@ -8,6 +8,7 @@ type Purchase = {
   codigo: string
   nombre: string
   unidades_curr: number
+  kg_prev: number
   kg_curr: number
   euros_curr: number
   euros_prev: number
@@ -100,14 +101,14 @@ function Trend({ id, year, open }: { id: string; year: number; open: (m: number)
   const y = (kg: number) => 95 - (90 * (kg - min)) / (max - min)
   return (
     <div className="purchase-trend">
-      <div className="purchase-legend">
+      <aside className="purchase-legend" aria-label="Compras del mes por año">
         <b>{months[active - 1]} · kg</b>
         {years.map((yr, i) => (
           <strong key={yr} style={{ color: colors[i] }}>
             ● {yr} · {active > last && i === 0 ? '—' : number.format(value(yr, active))}
           </strong>
         ))}
-      </div>
+      </aside>
       <div className="purchase-plot">
         {[max, (max + min) / 2, min].map((k) => (
           <span key={k} style={{ top: y(k) + '%' }}>
@@ -158,12 +159,75 @@ function Trend({ id, year, open }: { id: string; year: number; open: (m: number)
   )
 }
 
-function Purchases({ id, limit }: { id: string; limit: number }) {
+function Comparison({ items, year, unit }: { items: Purchase[]; year: number; unit: string }) {
+  const [sort, setSort] = useState({ key: 2, dir: -1 })
+  const euros = unit === '€'
+  const format = (n: number) => (euros ? money.format(n) : number.format(n) + ' kg')
+  const rows = items.map((r) => {
+    const prev = euros ? r.euros_prev : r.kg_prev
+    const curr = euros ? r.euros_curr : r.kg_curr
+    return { name: r.nombre, code: r.codigo, values: [prev, curr, Math.round((curr - prev) * 100) / 100] }
+  })
+  rows.sort(
+    (a, b) =>
+      sort.dir *
+      (sort.key === 0 ? a.name.localeCompare(b.name, 'es') : a.values[sort.key - 1] - b.values[sort.key - 1]),
+  )
+  if (!rows.length) return <p>Sin registros asociados.</p>
+  const totals = [0, 1].map((i) => rows.reduce((sum, row) => sum + row.values[i], 0))
+  const delta = Math.round((totals[1] - totals[0]) * 100) / 100
+  return (
+    <>
+      <div className="purchase-list purchase-compare" key={unit + sort.key + sort.dir}>
+        <table>
+          <thead>
+            <tr>
+              {['Descripción', String(year - 1), String(year), 'Diferencia'].map((label, key) => (
+                <th
+                  key={label}
+                  aria-sort={sort.key !== key ? 'none' : sort.dir === 1 ? 'ascending' : 'descending'}
+                >
+                  <button onClick={() => setSort({ key, dir: sort.key === key ? -sort.dir : key ? -1 : 1 })}>
+                    {label}
+                    {sort.key === key && <span aria-hidden="true">{sort.dir === 1 ? ' ↑' : ' ↓'}</span>}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                <td title={row.code + ' · ' + row.name}>{row.name}</td>
+                {row.values.map((n, j) => (
+                  <td key={j} className={j === 2 && n < 0 ? 'purchase-loss' : ''}>
+                    {format(n)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer className="purchase-total">
+        <b>Total</b>
+        <b>
+          {year - 1} · {format(totals[0])}
+        </b>
+        <b>
+          {year} · {format(totals[1])}
+        </b>
+        <b className={delta < 0 ? 'purchase-loss' : ''}>Δ {format(delta)}</b>
+      </footer>
+    </>
+  )
+}
+
+function Purchases({ id }: { id: string }) {
   const [year, setYear] = useState(0)
   const [month, setMonth] = useState(0)
   const [mode, setMode] = useState('Detalle')
-  const [position, setOffset] = useState(0)
-  const offset = Math.floor(position / limit) * limit
+  const [unit, setUnit] = useState('€')
   const [sort, order] = useState({ key: 3, dir: -1 })
   const years = useAsyncResource(() => apiGet<SalesYearOptionsResponse>(path + '/years'), { items: [] }, [])
   const selected = year || Math.max(0, ...years.data.items.map((item) => item.year))
@@ -200,7 +264,6 @@ function Purchases({ id, limit }: { id: string; limit: number }) {
             aria-pressed={label === mode}
             onClick={() => {
               setMode(label)
-              setOffset(0)
             }}
           >
             {label}
@@ -211,7 +274,6 @@ function Purchases({ id, limit }: { id: string; limit: number }) {
           value={selected}
           onChange={(e) => {
             setYear(+e.target.value)
-            setOffset(0)
           }}
         >
           {years.data.items.map((item) => (
@@ -229,7 +291,12 @@ function Purchases({ id, limit }: { id: string; limit: number }) {
             ))}
           </select>
         )}
-        {compare && !error && !sales.loading && <strong>{money.format(totals[2])}</strong>}
+        {compare &&
+          ['€', 'kg'].map((u) => (
+            <button key={u} aria-pressed={unit === u} onClick={() => setUnit(u)}>
+              {u}
+            </button>
+          ))}
       </div>
       {years.loading ? (
         <p>Cargando compras…</p>
@@ -252,21 +319,7 @@ function Purchases({ id, limit }: { id: string; limit: number }) {
       ) : sales.loading ? (
         <p>Cargando compras…</p>
       ) : compare ? (
-        <Rows
-          headers={['Descripción', String(selected - 1), String(selected), 'Diferencia']}
-          rows={items
-            .slice(offset, offset + limit)
-            .map((row) => [
-              row.nombre,
-              money.format(row.euros_prev),
-              money.format(row.euros_curr),
-              money.format(row.euros_curr - row.euros_prev),
-            ])}
-          total={items.length}
-          offset={offset}
-          limit={limit}
-          move={setOffset}
-        />
+        <Comparison items={items} year={selected} unit={unit} />
       ) : !items.length ? (
         <p>Sin compras en este periodo.</p>
       ) : (
@@ -358,7 +411,7 @@ function RelatedList({ id, limit, contacts }: { id: string; limit: number; conta
 
 export function CustomerRelations({ tab, id, limit }: { tab: string; id: string; limit: number }) {
   if (!id) return <p>Selecciona un cliente.</p>
-  if (tab === 'sales') return <Purchases id={id} limit={limit} />
+  if (tab === 'sales') return <Purchases id={id} />
   if (tab === 'contacts' || tab === 'recipes')
     return <RelatedList id={id} limit={limit} contacts={tab === 'contacts'} />
   return (

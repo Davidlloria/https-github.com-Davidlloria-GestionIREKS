@@ -241,3 +241,18 @@
 .crm-page .purchase-plot button span{top:calc(100% + 10px);font-size:11px}
 .crm-page .purchase-plot i{width:6px;height:6px;border-radius:50%}
 @media(max-width:1150px){.crm-page .crm-tabs{gap:8px;font-size:11px}.crm-page .purchase-list table :is(th,td){padding:0 3px;font-size:11px}}
+
+.crm-page .purchase-trend {flex-direction:row;align-items:stretch;padding:6px 10px 6px 0}
+.crm-page .purchase-trend .purchase-legend {
+  order:1;flex:0 0 clamp(140px,14vw,215px);align-self:center;max-height:100%;height:190px;
+  flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:space-evenly;
+  background:#fff;border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 3px 6px #235bd330;padding:2px 9px;white-space:nowrap;
+}
+.crm-page .purchase-legend b {color:#19324e}
+.crm-page .purchase-compare table tr :is(th,td):first-child {width:37%}
+.crm-page .purchase-compare table tr :is(th,td):nth-child(n+2) {width:21%;text-align:right}
+.crm-page .purchase-compare th button {width:100%;text-align:inherit}
+.crm-page .purchase-loss {color:#b21f39;font-weight:700}
+@media(max-height:700px){.crm-page .purchase-trend .purchase-legend{font-size:11px;line-height:1.1}}
+@media(max-width:650px){.crm-page .purchase-trend{flex-direction:column}.crm-page .purchase-trend .purchase-legend{flex:0 0 auto;height:auto;flex-direction:row;flex-wrap:wrap;gap:5px;width:95%}}
