@@ -6,7 +6,9 @@ vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
     path === '/orders/desk/data' ? Promise.resolve({
-      pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[], receipts:[], notes:[],
+      pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[],
+      notes:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,albaran_fecha:'2026-01-04'})),
+      receipts:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,item_id:id,articulo_codigo:'REF-'+id,articulo_id:id,articulo_cantidad:2,units:2,split:{'P-1':2},recepcion_fisica_pendiente:id==='B'})),
       invoices:[], billed:[], incidents:[], images:[],
     }) : path === '/settings/users' ? Promise.resolve([]) : path === '/dashboard/summary' ? Promise.resolve({
       today: '2026-12-19', today_count: 0, courses: 0, expired: 0, expiring: 0,
@@ -731,12 +733,24 @@ describe('App shell smoke', () => {
     expect(screen.getByLabelText('Cliente/Distribuidor')).toHaveValue('ALM-1')
     fireEvent.change(screen.getByLabelText('Año'), {target:{value:''}})
     fireEvent.contextMenu(screen.getByText('PED-1'))
-    expect(screen.getByText('Asignar recepciones')).toBeDisabled()
+    expect(screen.getByText('Asignar recepciones')).toBeEnabled()
     fireEvent.keyDown(window, {key:'Escape'})
     expect(screen.queryByText('Asignar recepciones')).toBeNull()
     for(const name of ['Albarán','Incidencias','Factura','Pendientes']){
       fireEvent.click(screen.getByRole('tab',{name}))
       expect(screen.getByRole('tabpanel',{name})).toBeInTheDocument()
+      if(name==='Albarán'){
+        const notes=within(screen.getByRole('table',{name:'Albaranes del pedido'}))
+        const lines=within(screen.getByRole('table',{name:'Artículos del albarán'}))
+        expect(lines.getByText('Uds.')).toBeInTheDocument()
+        expect(lines.getByText('REF-A')).toBeInTheDocument()
+        fireEvent.click(notes.getByText('ALB-B'))
+        expect(lines.queryByText('REF-A')).toBeNull()
+        fireEvent.contextMenu(lines.getByText('REF-B'))
+        expect(screen.getByText('Registrar faltante de recepción')).toBeDisabled()
+        expect(screen.getByText('Registrar otra incidencia')).toBeInTheDocument()
+        fireEvent.keyDown(window,{key:'Escape'})
+      }
     }
     expect(screen.queryByRole('button', { name: 'Anterior' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Siguiente' })).not.toBeInTheDocument()

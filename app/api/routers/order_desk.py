@@ -21,6 +21,7 @@ from app.services.order_incident_service import OrderIncidentService
 from app.services.order_mail_flow_service import OrderMailFlowService
 from app.services.order_receipt_assignment_service import (
     receipt_candidates, receipt_fingerprint, save_receipt_split, sync_receipt_pending)
+from app.services.order_query_service import OrderQueryService
 from app.services.order_service import OrderService
 from app.services.order_shortage_service import OrderShortageService
 from app.services.orders_mail_settings_service import OrdersMailSettingsService
@@ -279,3 +280,36 @@ async def preview_pdf(kind: Literal["invoice", "note"], file: UploadFile):
             return OrderDocumentParser.parse_albaran_pdf(path)
     finally:
         path.unlink(missing_ok=True)
+
+
+@router.put("/mapping/{item_id}")
+def refresh_mapping(item_id: str):
+    with validated():
+        service = OrderDocumentImportService()
+        if not service.is_albaran_item_pending(item_id):
+            raise bad_request("La línea ya está vinculada o no existe.")
+        service.refresh_albaran_item_mapping(item_id)
+
+
+class PendingChange(Input):
+    quantity: float = Field(gt=0, le=1_000_000)
+    expected: float = Field(gt=0)
+
+
+def _change_pending(pid: str, article: str, expected: float, quantity: float):
+    with validated():
+        rows, _ = OrderQueryService().list_pendientes_acumulados(pid)
+        row = next((r for r, _ in rows if r.pedido_id == pid and r.articulo_id == article), None)
+        if not row or row.cantidad_pendiente != expected:
+            raise bad_request("El pendiente ha cambiado. Actualiza el pedido antes de continuar.")
+        OrderService().set_order_article_quantity(pid, article, row.cantidad_recibida + quantity)
+
+
+@router.put("/pending/{pid}/{article}")
+def update_pending(pid: str, article: str, body: PendingChange):
+    _change_pending(pid, article, body.expected, body.quantity)
+
+
+@router.delete("/pending/{pid}/{article}")
+def delete_pending(pid: str, article: str, expected: float):
+    _change_pending(pid, article, expected, 0)

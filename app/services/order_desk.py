@@ -5,6 +5,7 @@ from app.core.database import engine
 from app.models import (Fabricante, Familia, Subfamilia, Albaran, AlbaranItem, Factura, FacturaItem, IngredienteIreks,
                         Pedido, PedidoItem, PedidoIncidencia, PedidoFaltante,
                         PedidoRecepcionRevision, PedidoIncidenciaImagen)
+from app.services.order_document_import_service import OrderDocumentImportService
 from app.services.order_query_service import OrderQueryService
 from app.services.order_receipt_assignment_service import receipt_fingerprint
 
@@ -45,6 +46,7 @@ def ledger():
                 for f in db.exec(select(Subfamilia))}
         products = {a.articulo_id: dict(name=a.articulo_descripcion, code=a.articulo_referencia,
                                         active=a.articulo_status_en_lista,
+                                        mapping_pending=OrderDocumentImportService.article_mapping_pending(a),
                                         maker=makers.get(a.fabricante_id, ""),
                                         family=families.get(a.articulo_familia_id, ""),
                                         sub=subs.get((a.articulo_familia_id,a.articulo_subfamilia_id),""),

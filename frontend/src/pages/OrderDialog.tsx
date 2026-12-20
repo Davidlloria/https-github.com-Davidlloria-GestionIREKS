@@ -28,7 +28,16 @@ import {
   type Billed,
   type Incident,
 } from './orderLedger'
-export type Task = { kind: string; note?: Note; line?: Receipt; item?: Line; incident?: Incident; bill?: Billed }
+export type Task = {
+  kind: string
+  receiptId?: string
+  pending?: Desk['pending'][string][number]
+  note?: Note
+  line?: Receipt
+  item?: Line
+  incident?: Incident
+  bill?: Billed
+}
 type Review = {
   version: number
   fingerprint: string
@@ -189,7 +198,13 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
     )
       return
     void run(async () => {
-      if (full) {
+      if (task.pending) {
+        const a = task.pending
+        await apiPut(base + 'pending/' + encodeURIComponent(a.origin) + '/' + encodeURIComponent(a.id), {
+          expected: a.pending,
+          quantity: num('qty'),
+        })
+      } else if (full) {
         const lines = keys.filter((id) => counts[id] > 0).map((id) => ({ articulo_id: id, uds: counts[id] }))
         if (!lines.length) throw new Error('Añade al menos una cantidad.')
         const payload = {
@@ -266,7 +281,14 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
     <div className="od-mask">
       <form role="dialog" aria-modal="true" aria-label={k} onSubmit={submit}>
         <h3>
-          {k} {o && !fresh && !cad && !isCadelsa(o) ? ' · ' + visibleNumber(o) : ''}
+          {k}{' '}
+          {task.pending
+            ? ' · ' +
+              (orders.find((a) => a.pedido_id === task.pending?.origin && !isCadelsa(a))?.pedido_numero ||
+                'Pedido de origen')
+            : o && !fresh && !cad && !isCadelsa(o)
+              ? ' · ' + visibleNumber(o)
+              : ''}
         </h3>
         <fieldset disabled={busy || reading} className="od-dialog">
           {(full || cad) && (
@@ -414,6 +436,25 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
               almacén. En Pendientes puedes seguir las asignaciones entre pedidos.
             </p>
           )}
+          {task.pending && (
+            <>
+              <b>{product(task.pending.id)}</b>
+              <span>Recibidas · {fmt(task.pending.documented)} uds.</span>
+              <label>
+                Cantidad pendiente
+                <input
+                  type="number"
+                  step=".01"
+                  min=".01"
+                  max="1000000"
+                  name="qty"
+                  defaultValue={task.pending.pending}
+                  required
+                />
+              </label>
+              <small>Para dejar el pendiente a cero, usa Eliminar en el menú del pedido de origen.</small>
+            </>
+          )}
           {item && (
             <label>
               Línea
@@ -537,9 +578,9 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
               {!x && (
                 <label>
                   Artículo y lote
-                  <select name="line" required>
+                  <select name="line" required defaultValue={task.receiptId}>
                     {p.own
-                      .filter((r) => !r.recepcion_fisica_pendiente)
+                      .filter((r) => k !== 'Registrar faltante' || !r.recepcion_fisica_pendiente)
                       .map((r) => (
                         <option key={r.item_id} value={r.item_id}>
                           {product(r.articulo_id)} · {r.articulo_lote} · {r.albaran_numero}

@@ -370,6 +370,10 @@ class OrderDocumentImportService:
             if row is None:
                 return False
             article = session.get(IngredienteIreks, str(getattr(row, "articulo_id", "") or "").strip())
+        return self.article_mapping_pending(article)
+
+    @staticmethod
+    def article_mapping_pending(article: IngredienteIreks | None) -> bool:
         if article is None:
             return True
         descripcion = str(getattr(article, "articulo_descripcion", "") or "").strip().lower()

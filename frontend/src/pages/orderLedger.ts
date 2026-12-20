@@ -42,6 +42,7 @@ export type Incident = {
   shortage?: string
 }
 export type Product = {
+  mapping_pending?: boolean
   name: string
   code: string
   weight: number

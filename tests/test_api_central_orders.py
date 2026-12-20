@@ -88,3 +88,29 @@ def test_desk_receive_once(monkeypatch):
     assert c.put(url, json=payload).json() is False
     with Session(db) as s:
         assert list(s.exec(select(AlmacenMovimiento.cantidad))) == [8]
+
+
+def test_desk_pending_and_mapping(monkeypatch):
+    from app.models import Albaran
+    from app.services import order_query_service, order_service, order_document_import_service
+    db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(db)
+    for module in (order_query_service, order_service, order_document_import_service):
+        monkeypatch.setattr(module, "engine", db)
+    with Session(db) as session:
+        session.add(Pedido(pedido_id="p", almacen_id="central", pedido_numero="P"))
+        session.add(PedidoItem(item_id="line", pedido_id="p", articulo_id="x", articulo_cantidad=10))
+        session.add(Albaran(pedido_id="p", albaran_id="n"))
+        session.add(AlbaranItem(item_id="r", pedido_id="p", albaran_id="n", articulo_id="x",
+                                articulo_cantidad=6))
+        session.commit()
+    c = TestClient(create_app())
+    assert c.put("/orders/desk/mapping/r").status_code == 400
+    url = "/orders/desk/pending/p/x"
+    assert c.put(url, json={"quantity": 2.5, "expected": 4}).status_code == 200
+    assert c.delete(url + "?expected=4").status_code == 400
+    with Session(db) as session:
+        assert session.get(PedidoItem, "line").articulo_cantidad == 8.5
+    assert c.delete(url + "?expected=2.5").status_code == 200
+    with Session(db) as session:
+        assert session.get(PedidoItem, "line").articulo_cantidad == 6

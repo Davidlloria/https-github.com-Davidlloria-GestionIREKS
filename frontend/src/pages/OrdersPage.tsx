@@ -51,7 +51,11 @@ const compare = (a: string | number, b: string | number) =>
 function Grid({
   heads,
   rows,
+  context,
+  title,
 }: {
+  title?: string
+  context?: (e: React.MouseEvent, key: string) => void
   heads: string[]
   rows: { cells: ReactNode[]; sort?: (string | number)[]; key: string; select?: () => void; active?: boolean }[]
 }) {
@@ -65,8 +69,8 @@ function Grid({
             by.d * compare(a.sort?.[by.i] ?? String(a.cells[by.i]), b.sort?.[by.i] ?? String(b.cells[by.i])),
         )
   return (
-    <div className="od-scroll">
-      <table>
+    <div className="od-scroll" onContextMenu={context ? (e) => context(e, '') : undefined}>
+      <table aria-label={title}>
         <thead>
           <tr>
             {heads.map((h, i) => (
@@ -88,7 +92,20 @@ function Grid({
             </tr>
           )}
           {sorted.map((row) => (
-            <tr key={row.key} className={row.active ? 'picked' : ''} onClick={row.select}>
+            <tr
+              key={row.key}
+              onContextMenu={
+                context
+                  ? (e) => {
+                      e.stopPropagation()
+                      row.select?.()
+                      context(e, row.key)
+                    }
+                  : undefined
+              }
+              className={row.active ? 'picked' : ''}
+              onClick={row.select}
+            >
               {row.cells.map((cell, i) => (
                 <td key={i}>{i === 0 && row.select ? <button onClick={row.select}>{cell}</button> : cell}</td>
               ))}
@@ -180,7 +197,7 @@ function Workspace({
       orders.find((a) => /^igsa\b/i.test(a.almacen_nombre))?.almacen_id ??
       '',
   )
-  const [menu, showMenu] = useState<{ x: number; y: number; id: string } | null>(null)
+  const [menu, showMenu] = useState<{ x: number; y: number; id: string; row?: string } | null>(null)
   useEffect(() => {
     if (!menu) return
     const close = () => showMenu(null)
@@ -323,6 +340,28 @@ function Workspace({
       {label}
     </button>
   )
+  function context(e: React.MouseEvent, row: string) {
+    e.preventDefault()
+    if (row || tab === 0) showMenu({ x: e.clientX, y: e.clientY, id: pid, row })
+    else showMenu(null)
+  }
+  const selectedPending = pending.find((a) => a.origin + ':' + a.id === menu?.row)
+  const historyRows =
+    menu?.row && tab === 0
+      ? orders
+          .filter(
+            (a) =>
+              a.almacen_id === o.almacen_id &&
+              a.pedido_id !== pid &&
+              a.pedido_fecha <= o.pedido_fecha &&
+              map.get(a.pedido_id)?.items.some((x) => x.id === menu.row && x.lines.length),
+          )
+          .sort(
+            (a, b) =>
+              b.pedido_fecha.localeCompare(a.pedido_fecha) || b.pedido_numero.localeCompare(a.pedido_numero),
+          )
+          .slice(0, 5)
+      : []
   const splits = line ? Object.entries(line.split) : []
   const years = [...new Set([current, ...orders.map((x) => x.pedido_fecha.slice(0, 4))])].sort().reverse()
   const actions = (context: boolean) => (
@@ -412,16 +451,120 @@ function Workspace({
       {menu && menu.id === pid && (
         <div
           role="group"
-          aria-label="Acciones del pedido"
+          aria-label={menu.row === undefined ? 'Acciones del pedido' : 'Acciones de ' + tabs[tab]}
           className="od-menu"
           style={{
-            left: Math.max(0, Math.min(menu.x, window.innerWidth - 234)),
-            top: Math.max(0, Math.min(menu.y, window.innerHeight - 336)),
+            left: Math.max(0, Math.min(menu.x, window.innerWidth - 318)),
+            top: Math.max(0, Math.min(menu.y, window.innerHeight - 352)),
           }}
           onClick={() => showMenu(null)}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {actions(true)}
+          {menu.row === undefined ? (
+            actions(true)
+          ) : tab === 0 ? (
+            <>
+              {action('Añadir', { kind: 'Añadir línea' }, add)}
+              {action(
+                'Editar',
+                { kind: 'Editar línea', item: item?.lines[0] },
+                edit && !!menu.row && !!item?.lines[0],
+              )}
+              {action(
+                'Eliminar',
+                { kind: 'Eliminar línea', item: item?.lines[0] },
+                del && !!menu.row && !!item?.lines[0],
+              )}
+              {menu.row && (
+                <div className="od-history">
+                  <b>Últimos pedidos del artículo</b>
+                  {!historyRows.length && <small>Sin pedidos anteriores</small>}
+                  {historyRows.map((a) => (
+                    <small key={a.pedido_id}>
+                      {date(a.pedido_fecha)} · {visibleNumber(a) || 'Sin número'} ·{' '}
+                      {fmt(map.get(a.pedido_id)?.items.find((x) => x.id === menu.row)?.qty ?? 0)} uds.
+                    </small>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : tab === 1 && line ? (
+            <>
+              <button
+                disabled={!edit || d.products[line.articulo_id]?.mapping_pending === false}
+                onClick={() => run(() => apiPut(base + 'mapping/' + encodeURIComponent(line.item_id)))}
+              >
+                Refrescar
+              </button>
+              {action(
+                'Registrar faltante de recepción',
+                { kind: 'Registrar faltante', receiptId: line.item_id },
+                add && !line.recepcion_fisica_pendiente,
+              )}
+              {action('Registrar otra incidencia', { kind: 'Nueva incidencia', receiptId: line.item_id }, add)}
+              <button
+                className="danger"
+                disabled={!del}
+                onClick={() =>
+                  ask(
+                    '¿Eliminar la línea de ' +
+                      product(line.articulo_id) +
+                      ' del albarán ' +
+                      line.albaran_numero +
+                      ' y su entrada de almacén?',
+                    () => apiDelete(base + 'line/' + line.item_id + '?pid=' + encodeURIComponent(pid)),
+                  )
+                }
+              >
+                Eliminar
+              </button>
+            </>
+          ) : tab === 2 && incident ? (
+            <>
+              {action(
+                'Editar incidencia',
+                { kind: incident.shortage ? 'Gestionar faltante' : 'Editar incidencia', incident },
+                edit,
+              )}
+              <button
+                disabled={!del || !!incident.shortage}
+                onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
+              >
+                Eliminar incidencia
+              </button>
+            </>
+          ) : selectedPending ? (
+            <>
+              {action('Editar', { kind: 'Editar pendiente', pending: selectedPending }, edit)}
+              <button
+                disabled={!del}
+                className="danger"
+                onClick={() =>
+                  ask(
+                    '¿Eliminar el pendiente de ' +
+                      fmt(selectedPending.pending) +
+                      ' uds. de ' +
+                      product(selectedPending.id) +
+                      ' del pedido ' +
+                      number(selectedPending.origin) +
+                      '? Se conservarán las unidades recibidas.',
+                    () =>
+                      apiDelete(
+                        base +
+                          'pending/' +
+                          encodeURIComponent(selectedPending.origin) +
+                          '/' +
+                          encodeURIComponent(selectedPending.id) +
+                          '?expected=' +
+                          encodeURIComponent(selectedPending.pending),
+                      ),
+                  )
+                }
+              >
+                Eliminar
+              </button>
+            </>
+          ) : null}
         </div>
       )}
       {msg && !task && (
@@ -646,6 +789,7 @@ function Workspace({
                       {action('Editar pedido', { kind: 'Editar pedido' }, edit)}
                     </div>
                     <Grid
+                      context={context}
                       heads={['Cód.', 'Artículo', 'Pedido', 'Kg', 'Recib.', 'Kg', 'Δ uds.']}
                       rows={p.items.map((a) => ({
                         key: a.id,
@@ -711,33 +855,54 @@ function Workspace({
                       )}
                       {action('Repartir', { kind: 'Repartir', line }, edit && !!line)}
                     </div>
-                    {note && (
-                      <select
-                        aria-label="Albarán seleccionado"
-                        value={note.albaran_id}
-                        onChange={(e) => {
-                          N(e.target.value)
-                          L('')
-                        }}
-                      >
-                        {p.notes.map((n) => {
+                    <div className="od-notes">
+                      <Grid
+                        title="Albaranes del pedido"
+                        heads={['Albarán', 'Fecha del documento', 'Estado de recepción', 'Fecha de llegada']}
+                        rows={p.notes.map((n) => {
                           const entries = p.own.filter((r) => r.albaran_id === n.albaran_id)
-                          return (
-                            <option key={n.albaran_id} value={n.albaran_id}>
-                              {n.albaran_numero} · {date(n.albaran_fecha)} ·{' '}
-                              {entries.some((r) => r.recepcion_fisica_pendiente)
-                                ? 'En tránsito'
-                                : 'Llegada ' + date(entries[0]?.fecha_recepcion_fisica)}
-                            </option>
-                          )
+                          const transit = entries.some((r) => r.recepcion_fisica_pendiente)
+                          const arrived =
+                            entries
+                              .map((r) => r.fecha_recepcion_fisica)
+                              .filter(Boolean)
+                              .sort()
+                              .at(-1) || ''
+                          const status = !entries.length ? 'Sin líneas' : transit ? 'En tránsito' : 'Recibido'
+                          return {
+                            key: n.albaran_id,
+                            active: n === note,
+                            select: () => {
+                              N(n.albaran_id)
+                              L('')
+                            },
+                            sort: [n.albaran_numero, n.albaran_fecha, status, arrived],
+                            cells: [
+                              n.albaran_numero,
+                              date(n.albaran_fecha),
+                              <strong className={transit ? 'od-wait' : 'od-arrived'}>{status}</strong>,
+                              transit ? '—' : date(arrived),
+                            ],
+                          }
                         })}
-                      </select>
-                    )}
+                      />
+                    </div>
                     <Grid
-                      heads={['Código', 'Artículo / lote', 'Doc.', 'Kg', 'Recib.', 'Propias', 'Otros pedidos']}
+                      title="Artículos del albarán"
+                      context={context}
+                      heads={['Código', 'Artículo / lote', 'Uds.', 'Kg', 'Recib.', 'Propias', 'Otros pedidos']}
                       rows={receipt.map((r) => ({
                         key: r.item_id,
                         active: r === line,
+                        sort: [
+                          r.articulo_codigo,
+                          product(r.articulo_id),
+                          r.articulo_cantidad,
+                          r.articulo_cantidad * weight(r),
+                          received(r),
+                          r.split[pid] || 0,
+                          r.units - (r.split[pid] || 0),
+                        ],
                         select: () => L(r.item_id),
                         cells: [
                           r.articulo_codigo,
@@ -810,18 +975,20 @@ function Workspace({
                     <div className="od-tools">
                       {action('Nueva', { kind: 'Nueva incidencia' }, add && !!p.own.length)}
                       {action('Registrar faltante', { kind: 'Registrar faltante' }, add && !!p.own.length)}
-                      {action('Editar', { kind: 'Editar incidencia', incident }, edit && !!incident)}
+                      {!incident?.shortage &&
+                        action('Editar', { kind: 'Editar incidencia', incident }, edit && !!incident)}
                       {action('Imágenes', { kind: 'Imágenes', incident }, !!incident)}
                       {incident?.shortage &&
                         action('Gestionar faltante', { kind: 'Gestionar faltante', incident }, edit)}
                       <button
-                        disabled={!incident || !del}
+                        disabled={!incident || !del || !!incident.shortage}
                         onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
                       >
                         Eliminar
                       </button>
                     </div>
                     <Grid
+                      context={context}
                       heads={['Fecha', 'Artículo', 'Lote', 'Albarán', 'Uds.', 'Estado']}
                       rows={p.incidents.map((x) => {
                         const r = p.own.find((a) => a.item_id === x.albaran_item_id)
@@ -916,9 +1083,12 @@ function Workspace({
                       />
                     ) : (
                       <Grid
+                        context={context}
                         heads={['Código', 'Descripción', 'Origen', 'Uds.', 'Asignado', 'Sin servir', 'Kg']}
                         rows={pending.map((a) => ({
-                          key: a.origin + a.id,
+                          key: a.origin + ':' + a.id,
+                          active: lineId === a.origin + ':' + a.id,
+                          select: () => L(a.origin + ':' + a.id),
                           cells: [
                             d.products[a.id]?.code,
                             product(a.id),
