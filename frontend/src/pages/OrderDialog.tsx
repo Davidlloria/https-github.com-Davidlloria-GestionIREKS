@@ -14,7 +14,6 @@ import {
   type Order,
   type Note,
   type Receipt,
-  type Billed,
 } from './orderLedger'
 export type Task = {
   kind: string
@@ -24,8 +23,6 @@ export type Task = {
   line?: Receipt
   all?: boolean
   focusId?: string
-
-  bill?: Billed
 }
 type Mail = { to_email: string; subject: string; body: string }
 type Preview = {
@@ -44,7 +41,7 @@ type Props = {
   go: (k: string) => void
 }
 export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: Props) {
-  const { kind: k, note, bill: b } = task
+  const { kind: k, note } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
   const cad = k === 'Importar Cadelsa'
@@ -109,8 +106,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           ),
         })
         if (!result) throw new Error('No se ha confirmado ninguna línea. Actualiza el pedido.')
-      } else if (b) await apiPut(base + 'invoice/' + b.item_id, Object.fromEntries(data))
-      else if (k === 'Enviar') return apiPut(base + 'mail/' + pid, { ...Object.fromEntries(data), direct })
+      } else if (k === 'Enviar') return apiPut(base + 'mail/' + pid, { ...Object.fromEntries(data), direct })
       else if (upload && file) {
         if (cad) {
           const form = new FormData()
@@ -229,32 +225,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
             />
           )}
           {preview && <pre className="od-scroll">{preview}</pre>}
-          {b && (
-            <div className="od-tools">
-              {(
-                [
-                  'factura_numero',
-                  'factura_fecha',
-                  'albaran_numero',
-                  'articulo_cantidad',
-                  'articulo_kilos',
-                  'precio_unitario',
-                  'total_linea',
-                ] as const
-              ).map((key, i) => (
-                <label key={key}>
-                  {['Factura', 'Fecha', 'Albarán', 'Cantidad', 'Kg', 'Precio', 'Total'][i]}
-                  <input
-                    type={i === 1 ? 'date' : i < 3 ? 'text' : 'number'}
-                    step="any"
-                    name={key}
-                    required={i !== 2}
-                    defaultValue={b[key]}
-                  />
-                </label>
-              ))}
-            </div>
-          )}
           {k === 'Enviar' &&
             (mail.error ||
               (mail.data && (

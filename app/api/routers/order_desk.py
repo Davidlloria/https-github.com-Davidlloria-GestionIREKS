@@ -19,6 +19,7 @@ from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncid
 from app.services.order_desk import ledger
 from app.services.order_delivery_preview import delivery_preview
 from app.services.order_invoice_preview import invoice_import
+from app.services.order_invoice_edit import invoice_view
 from starlette.concurrency import run_in_threadpool
 from app.services.order_document_import_service import OrderDocumentImportService
 from app.services.order_export_service import OrderExportService
@@ -415,3 +416,45 @@ async def import_invoice(pid: str, file: UploadFile, confirm: str = Form(""), ac
             return await run_in_threadpool(invoice_import, engine, pid, path, confirm, accept)
     finally:
         path.unlink(missing_ok=True)
+
+
+class BillHeader(Input):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    factura_numero: str = Field(min_length=1, max_length=100)
+    factura_fecha: date
+    factura_referencia: str = Field(max_length=255)
+    albaran_numero: str = Field(min_length=1, max_length=100)
+
+
+class BillRow(Input):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+    item_id: str
+    articulo_codigo: str = Field(min_length=1, max_length=100)
+    articulo_descripcion: str = Field(min_length=1, max_length=255)
+    articulo_lote: str = Field(max_length=100)
+    articulo_caducidad: date | None
+    articulo_cantidad: float = Field(gt=0, le=1000000)
+    articulo_envase: float = Field(ge=0, le=1000000)
+    articulo_kilos: float = Field(gt=0, le=10000000)
+    precio_unitario: float = Field(ge=0, le=1000000)
+    dto_pct: float = Field(ge=0, le=100)
+    iva_pct: float = Field(ge=0, le=100)
+
+
+class BillChange(Input):
+    version: str
+    confirm: str = ""
+    line: BillRow | None = None
+    header: BillHeader | None = None
+
+
+@router.get("/billing/{fid}")
+def billing(fid: str):
+    with validated():
+        return invoice_view(engine, fid)
+
+
+@router.put("/billing/{fid}")
+def recalculate_bill(fid: str, change: BillChange):
+    with validated():
+        return invoice_view(engine, fid, change)

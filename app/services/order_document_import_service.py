@@ -1136,9 +1136,12 @@ class OrderDocumentImportService:
         return fallback_price
 
     def find_tarifa_price(self, session: Session, articulo_id: str, tarifa_ano: int, formato_kg: float) -> float:
+        return self.tarifa_with_year(session, articulo_id, tarifa_ano, formato_kg)[0]
+
+    def tarifa_with_year(self, session, articulo_id, tarifa_ano, formato_kg):
         clean_articulo_id = str(articulo_id or "").strip()
         if not clean_articulo_id:
-            return 0.0
+            return 0.0, None
         tarifa = session.exec(
             select(TarifaPrecioIreks)
             .where(TarifaPrecioIreks.articulo_id == clean_articulo_id, TarifaPrecioIreks.tarifa_ano == tarifa_ano)
@@ -1161,8 +1164,8 @@ class OrderDocumentImportService:
             if precio <= 0:
                 precio = float(getattr(tarifa, "precio_distribuidor", 0.0) or 0.0)
             if precio > 0:
-                return precio / formato_kg if formato_kg > 0 else precio
-        return 0.0
+                return (precio / formato_kg if formato_kg > 0 else precio), tarifa.tarifa_ano
+        return 0.0, None
 
     def infer_factura_price_from_total(self, payload: dict[str, Any], kilos: float, dto: float) -> float:
         total_pdf = OrderDocumentParser.parse_decimal_es(payload.get("total_linea"), 0.0)

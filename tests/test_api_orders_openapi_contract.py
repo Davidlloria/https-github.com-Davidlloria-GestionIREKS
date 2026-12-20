@@ -5,6 +5,7 @@ from app.api.main import create_app
 
 EXPECTED_PATHS = {
     "/orders/desk/data",
+    "/orders/desk/billing/{fid}",
     "/orders/desk/review/{item_id}",
     "/orders/desk/mail/{pid}",
     "/orders/desk/image/{image_id}",
@@ -30,6 +31,10 @@ def test_orders_openapi_contract_freezes_readonly_surface() -> None:
 
     order_get_paths = {path for path, item in spec["paths"].items() if path.startswith("/orders") and "get" in item}
     assert order_get_paths == EXPECTED_PATHS
+    billing = spec["paths"]["/orders/desk/billing/{fid}"]
+    assert set(billing) == {"get", "put"}
+    assert _parameter_names(billing["get"]) == ["fid"]
+    assert billing["put"]["requestBody"]["required"]
 
     orders = _operation(spec, "/orders")
     order_detail = _operation(spec, "/orders/{order_id}")

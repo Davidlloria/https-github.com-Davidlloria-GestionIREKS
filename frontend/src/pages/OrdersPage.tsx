@@ -1,3 +1,4 @@
+import { Billing } from './Billing'
 import { InvoiceImport } from './InvoiceImport'
 import { DeliveryImport } from './DeliveryImport'
 import { NewOrder } from './NewOrder'
@@ -294,7 +295,6 @@ function Workspace({
   }, [pid, wide, sort])
   const invoices = d.invoices.filter((x) => x.pedido_id === pid)
   const inv = invoices.find((x) => x.factura_id === invoiceId) || invoices[0]
-  const billed = inv ? d.billed.filter((x) => x.factura_id === inv.factura_id) : []
   const note = p.notes.find((x) => x.albaran_id === noteId) || p.notes[0]
   const receipt = note ? p.own.filter((x) => x.albaran_id === note.albaran_id) : []
   const line = receipt.find((x) => x.item_id === lineId) || receipt[0]
@@ -1092,26 +1092,10 @@ function Workspace({
                         </select>
                       )}
                     </div>
-                    <Grid
-                      heads={['Código', 'Producto', 'Uds.', 'Kg/l', 'Precio', 'Importe', '']}
-                      rows={billed.map((b) => ({
-                        key: b.item_id,
-                        cells: [
-                          b.articulo_codigo,
-                          b.articulo_descripcion,
-                          fmt(b.articulo_cantidad),
-                          fmt(b.articulo_kilos),
-                          fmt(b.precio_unitario) + ' €',
-                          fmt(b.total_linea) + ' €',
-                          action('Editar', { kind: 'Editar factura', bill: b }, edit),
-                        ],
-                      }))}
-                    />
-                    {inv && (
-                      <footer>
-                        Albarán {inv.albaran_numero} · {fmt(sum(billed, (b) => b.articulo_kilos))} kg
-                        <b>Total {fmt(inv.total_factura)} €</b>
-                      </footer>
+                    {inv ? (
+                      <Billing key={inv.factura_id} id={inv.factura_id} edit={edit} refresh={refresh} />
+                    ) : (
+                      <p>Sin facturas para este pedido.</p>
                     )}
                   </>
                 )}
