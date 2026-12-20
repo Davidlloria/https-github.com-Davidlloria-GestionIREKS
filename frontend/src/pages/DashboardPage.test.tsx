@@ -300,7 +300,7 @@ it('uses all positive products for Pareto and shows product and cumulative perce
 it('creates a local profile and deactivates it without deleting it', async () => {
   agendaGet.mockResolvedValue([])
   const user = { id: 1, name: 'Ana Díaz', username: 'ana', profile: 'Gestión', active: true }
-  vi.mocked(apiPost).mockResolvedValue(user)
+  vi.mocked(apiPost).mockResolvedValueOnce(user).mockResolvedValueOnce({ password: 'test-only' })
   vi.mocked(apiPut).mockResolvedValue({ ...user, active: false })
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(screen.getByText('Configuración'))
@@ -309,6 +309,16 @@ it('creates a local profile and deactivates it without deleting it', async () =>
   fireEvent.change(screen.getByLabelText('Perfil'), { target: { value: 'Gestión' } })
   fireEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
   await screen.findByText('Usuario creado.')
+  expect(apiPost).toHaveBeenLastCalledWith('/auth/reset/1')
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    await screen.findByText('Contraseña copiada.')
+    expect(writeText).toHaveBeenCalledWith('test-only')
+  } finally {
+    vi.unstubAllGlobals()
+  }
   expect(apiPost).toHaveBeenCalledWith(
     '/settings/users',
     expect.objectContaining({ profile: 'Gestión', username: 'ana' }),
@@ -316,5 +326,6 @@ it('creates a local profile and deactivates it without deleting it', async () =>
   fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'Inactivo' } })
   fireEvent.click(screen.getByText('Guardar cambios'))
   await screen.findByText('Usuario desactivado.')
+  expect(screen.queryByText('test-only')).toBeNull()
   expect(apiPut).toHaveBeenCalledWith('/settings/users/1', expect.objectContaining({ active: false }))
 })

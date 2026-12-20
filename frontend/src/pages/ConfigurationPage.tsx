@@ -138,13 +138,26 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
   const [temporary, setTemporary] = useState('')
   async function resetAccess() {
     if (!id || !window.confirm('¿Generar una contraseña temporal e invalidar la anterior?')) return
+    await generateTemporary(id, false)
+  }
+  async function copyTemporary() {
+    try {
+      await navigator.clipboard.writeText(temporary)
+      setStatus('Contraseña copiada.')
+    } catch {
+      setStatus('Selecciona la contraseña y pulsa Ctrl+C.')
+    }
+  }
+  async function generateTemporary(userId: number, created: boolean) {
     setSaving(true)
     try {
-      const result = await apiPost<{ password: string }>('/auth/reset/' + id)
+      const result = await apiPost<{ password: string }>('/auth/reset/' + userId)
       setTemporary(result.password)
-      setStatus('Contraseña temporal creada.')
+      setStatus(created ? 'Usuario creado.' : 'Contraseña temporal creada.')
     } catch {
-      setStatus('No se pudo generar la contraseña.')
+      setStatus(
+        created ? 'Usuario creado sin contraseña. Vuelve a generarla.' : 'No se pudo generar la contraseña.',
+      )
     } finally {
       setSaving(false)
     }
@@ -203,6 +216,10 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
       setUsers(list)
       setPage(Math.floor(list.indexOf(saved) / 5))
       edit(saved)
+      if (id === undefined && saved.active) {
+        await generateTemporary(saved.id, true)
+        return
+      }
       setStatus(
         id === undefined ? 'Usuario creado.' : saved.active ? 'Cambios guardados.' : 'Usuario desactivado.',
       )
@@ -399,16 +416,28 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                 <br />
                 {temporary ? (
                   <span>
-                    Temporal · <code>{temporary}</code>
+                    Temporal · <code>{temporary}</code>{' '}
+                    <button type="button" onClick={copyTemporary}>
+                      Copiar
+                    </button>
                   </span>
-                ) : id && id !== session?.account.id && draft.active ? (
+                ) : id &&
+                  id !== session?.account.id &&
+                  draft.active &&
+                  users.some((u) => u.id === id && u.active) ? (
                   <button type="button" disabled={saving} onClick={resetAccess}>
                     Generar contraseña temporal
                   </button>
                 ) : id === session?.account.id && id ? (
                   'Tu cuenta se gestiona desde Inicio.'
+                ) : draft.active ? (
+                  id ? (
+                    'Guarda los cambios antes de generar la contraseña.'
+                  ) : (
+                    'Al crear el usuario se generará una contraseña temporal.'
+                  )
                 ) : (
-                  'Guarda el usuario para activar su acceso.'
+                  'Las cuentas inactivas no tienen acceso.'
                 )}
               </div>
               <footer>
