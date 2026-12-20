@@ -91,10 +91,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  background: linear-gradient(125deg, white 10%, color-mix(in srgb, var(--tone) 8%, white));
-  box-shadow:
-    0 3px 0 color-mix(in srgb, var(--tone) 35%, white),
-    0 6px 14px #2852840e;
+  --metric-color: var(--tone);
   color: var(--ink);
   justify-content: flex-start;
   text-align: left;

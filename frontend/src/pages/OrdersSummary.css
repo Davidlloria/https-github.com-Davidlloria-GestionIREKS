@@ -13,13 +13,11 @@
 .os .os-metrics button {
   --accent: #245dd9;
   --tone: #e5efff;
-  background: linear-gradient(110deg, white 40%, var(--tone));
   justify-content: start;
   text-align: left;
   padding: clamp(5px, 1vh, 14px) 1vw;
   gap: 1vw;
   border-radius: 14px;
-  box-shadow: 0 4px 8px color-mix(in srgb, var(--accent) 15%, transparent);
   font-weight: 600;
 }
 .os .os-metrics button:nth-child(2) {
@@ -33,7 +31,7 @@
 .os .os-metrics button[aria-pressed='true'] {
   border-color: var(--accent);
 }
-.os-metrics svg {
+.os .os-metrics svg {
   color: var(--accent);
   background: var(--tone);
   width: clamp(26px, 5vh, 54px);

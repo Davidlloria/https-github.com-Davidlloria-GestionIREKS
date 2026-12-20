@@ -157,7 +157,14 @@
   --ink: #ae5709;
   --tint: #fff2db;
 }
+.db-shell :is(.hs .hs-stats button, .os .os-metrics > *, .db-metrics article) {
+  background: white;
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--metric-color, var(--accent, var(--ink))) 45%, white),
+    0 6px 14px #2852840e;
+}
 .db-metrics article {
+  --metric-color: var(--ink);
   display: flex;
   align-items: center;
   gap: 12px;
