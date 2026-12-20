@@ -221,10 +221,24 @@ it('counts orders per article, uses all kg and filters receipts independently of
       lines: [{ ...lines[4], ordered: 90, documented: 90, received: 60, pending: 30 }],
     },
   ]
-  agendaGet.mockResolvedValue({ orders, start: '2025-12-20', end: '2026-12-19' })
+  orders.push({key:'c', number:'EXCLUIDO', day:'2026-11-12', lines:[]})
+  agendaGet.mockImplementation(async path => path === '/orders' ? {
+    items: orders.map(o => ({
+      pedido_id: o.key,
+      almacen_nombre: 'Central',
+      pedido_ref: o.key === 'c' ? 'CADELSA-XLSX:example' : '',
+      semana: o.key === 'a' ? 49 : 44,
+      pedido_albaran_numero: 'AL-' + o.key,
+    })),
+    total: 3,
+  } : { orders, start: '2025-12-20', end: '2026-12-19' })
   render(<DashboardPage onChangeView={vi.fn()} />)
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Pedidos'))
-  expect(await screen.findByText('2 / 2')).toBeInTheDocument()
+  expect(await screen.findByText('2 / 3')).toBeInTheDocument()
+  expect(screen.queryByText('EXCLUIDO')).toBeNull()
+  expect(screen.getAllByText('AL-a')).toHaveLength(2)
+  expect(screen.getAllByText('49')).toHaveLength(2)
+  expect(screen.getByText('Total kg')).toBeVisible()
   expect(agendaGet).toHaveBeenCalledWith('/dashboard/orders', { period: '12m' })
   fireEvent.click(screen.getByText('Mercancía por recibir'))
   expect(screen.queryByText('CENTRAL-A')).toBeNull()

@@ -1,17 +1,8 @@
-import { useEffect, useState, useRef } from 'react'
-import {
-  ClipboardList,
-  Truck,
-  Warehouse,
-  ChevronLeft,
-  ChevronRight,
-  RefreshCw,
-  ChartBar,
-  Package,
-  FileText,
-  History,
-} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ClipboardList, Truck, Warehouse, RefreshCw, ChartBar, Package, FileText, History } from 'lucide-react'
 import { apiGet } from '../api/http'
+import { listOrders } from '../api/orders'
+import type { OrderListItem } from '../types/api'
 import './OrdersSummary.css'
 
 type Amounts = { ordered: number; documented: number; received: number; pending: number }
@@ -49,57 +40,42 @@ function rank(orders: Shipment[]) {
     .sort((a, b) => b.weight - a.weight || b.count - a.count || a.name.localeCompare(b.name, 'es'))
     .slice(0, 10)
 }
-function Pager({
-  page,
-  pages,
-  go,
-  label,
-}: {
-  page: number
-  pages: number
-  go: (n: number) => void
-  label: string
-}) {
-  if (pages <= 1) return null
-  return (
-    <div className="os-pages">
-      <button aria-label={label + ' anterior'} disabled={!page} onClick={() => go(page - 1)}>
-        <ChevronLeft />
-      </button>
-      {page + 1}/{pages}
-      <button aria-label={label + ' siguiente'} disabled={page + 1 >= pages} onClick={() => go(page + 1)}>
-        <ChevronRight />
-      </button>
-    </div>
-  )
+async function loadMetadata(data: Snapshot) {
+  const metadata = new Map<string, OrderListItem>()
+  const years = new Set(data.orders.map((o) => o.day.slice(0, 4)))
+  for (const year of years) {
+    let offset = 0
+    while (true) {
+      const page = await listOrders({ year, limit: 1000, offset })
+      for (const item of page.items) metadata.set(item.pedido_id, item)
+      offset += page.items.length
+      if (!page.items.length || offset >= page.total) break
+    }
+  }
+  return { ...data, metadata }
 }
-function Cards({ data }: { data: Snapshot }) {
+
+function Cards({ data }: { data: Snapshot & { metadata: Map<string, OrderListItem> } }) {
   const [filter, setFilter] = useState<'ordered' | 'pending' | 'received'>('ordered')
   const [index, select] = useState(0)
-  const [detail, setDetail] = useState(0)
-  const [size, setSize] = useState(5)
-  const body = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      setSize(Math.max(1, Math.floor(entry.contentRect.height / 31))),
-    )
-    observer.observe(body.current!)
-    return () => observer.disconnect()
-  }, [])
   const orders = data.orders.map((o) => ({ ...o, ...sum(o.lines) }))
   const totals = sum(orders)
-  const visible = orders.filter((o) => filter === 'ordered' || o[filter] > 0)
+  const visible = orders.flatMap((o) => {
+    const item = data.metadata.get(o.key)
+    if (
+      !item ||
+      /^CADELSA-(PDF|XLSX):/i.test(item.pedido_ref) ||
+      /^CAD-[0-9A-F]{32}$/i.test(o.number) ||
+      /cadelsa/i.test(item.almacen_nombre + ' ' + item.almacen_id) ||
+      (filter !== 'ordered' && o[filter] <= 0)
+    )
+      return []
+    return [{ ...o, week: item.semana, note: item.pedido_albaran_numero?.trim() || '—' }]
+  })
   const current = visible[index]
-  const page = Math.floor(index / size)
-  const start = page * size
-  const linePage = Math.floor(detail / size)
   const top = rank(data.orders)
   const percent = (n: number) => (totals.ordered ? decimals.format((100 * n) / totals.ordered) + ' %' : '—')
   const share = top.reduce((n, a) => n + a.weight, 0)
-  function choose(n: number) {
-    select(n)
-    setDetail(0)
-  }
   const metrics = [
     ['ordered', ClipboardList, 'Pedidos enviados', orders.length, kg(totals.ordered) + ' pedidos'],
     ['pending', Truck, 'Mercancía por recibir', kg(totals.pending), 'Con albarán · pendiente en almacén'],
@@ -114,7 +90,7 @@ function Cards({ data }: { data: Snapshot }) {
             aria-pressed={filter === id}
             onClick={() => {
               setFilter(filter === id ? 'ordered' : id)
-              choose(0)
+              select(0)
             }}
           >
             <Icon />
@@ -131,28 +107,21 @@ function Cards({ data }: { data: Snapshot }) {
           <header>
             <History />
             <h3>Pedidos recientes</h3>
-            <Pager
-              label="Pedidos"
-              page={page}
-              pages={Math.ceil(visible.length / size)}
-              go={(n) => choose(n * size)}
-            />
           </header>
           <div className="os-row os-cap">
+            <span>Sem.</span>
             <span>Pedido</span>
+            <span>Albarán</span>
             <span>Fecha</span>
             <span>Estado</span>
             <span>Pedido (kg)</span>
           </div>
-          <div className="os-list" ref={body}>
-            {visible.slice(start, start + size).map((o, i) => (
-              <button
-                className="os-row"
-                aria-pressed={o === current}
-                key={o.key}
-                onClick={() => choose(start + i)}
-              >
+          <div className="os-list" key={filter}>
+            {visible.map((o, i) => (
+              <button className="os-row" aria-pressed={o === current} key={o.key} onClick={() => select(i)}>
+                <b>{o.week}</b>
                 <b title={o.number}>{o.number || 'Sin número'}</b>
+                <span title={o.note}>{o.note}</span>
                 <span>{date(o.day)}</span>
                 <em data-state={o.pending ? 'pending' : o.received ? 'received' : ''}>
                   {o.pending
@@ -169,7 +138,7 @@ function Cards({ data }: { data: Snapshot }) {
             {!visible.length && <p>Sin pedidos para este filtro.</p>}
           </div>
           <footer>
-            {visible.length ? start + 1 : 0}–{Math.min(start + size, visible.length)} de {visible.length}
+            {visible.length} pedidos
             <span>
               {date(data.start)} – {date(data.end)}
             </span>
@@ -179,16 +148,20 @@ function Cards({ data }: { data: Snapshot }) {
           <header>
             <FileText />
             <h3>Detalle del pedido</h3>
-            <b title={current?.number}>{current?.number}</b>
-            {current && (
-              <Pager
-                label="Detalle"
-                page={linePage}
-                pages={Math.ceil(current.lines.length / size)}
-                go={(n) => setDetail(n * size)}
-              />
-            )}
           </header>
+          {current && (
+            <div className="os-ident">
+              <span>
+                Semana <b>{current.week}</b>
+              </span>
+              <span title={current.number}>
+                Pedido <b>{current.number}</b>
+              </span>
+              <span title={current.note}>
+                Albarán <b>{current.note}</b>
+              </span>
+            </div>
+          )}
           {current ? (
             <>
               <div className="os-line os-cap">
@@ -197,8 +170,8 @@ function Cards({ data }: { data: Snapshot }) {
                 <span>Albarán</span>
                 <span>Recibido</span>
               </div>
-              <div className="os-list">
-                {current.lines.slice(linePage * size, (linePage + 1) * size).map((l) => (
+              <div className="os-list" key={current.key}>
+                {current.lines.map((l) => (
                   <div className="os-line" key={l.code}>
                     <span title={l.name}>{l.name}</span>
                     <span>{number.format(l.ordered)}</span>
@@ -272,11 +245,12 @@ function Cards({ data }: { data: Snapshot }) {
 export function OrdersSummary({ open }: { open: () => void }) {
   const [period, setPeriod] = useState('12m')
   const [refresh, reload] = useState(0)
-  const [data, setData] = useState<Snapshot>()
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadMetadata>>>()
   const [failed, fail] = useState(false)
   useEffect(() => {
     let active = true
     apiGet<Snapshot>('/dashboard/orders', { period })
+      .then(loadMetadata)
       .then((d) => {
         if (active) setData(d)
       })
