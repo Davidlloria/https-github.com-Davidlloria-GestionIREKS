@@ -95,9 +95,18 @@
   background: #286bea;
 }
 .sv-lines {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  grid-auto-rows: max(12.5%, 32px);
+  padding-right: 4px;
   display: grid;
   flex: 1;
   min-height: 0;
+}
+.sv .os-cap.sv-row {
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  padding-right: 4px;
 }
 .sv-row {
   display: grid;

@@ -290,6 +290,8 @@ it('uses all positive products for Pareto and shows product and cumulative perce
   fireEvent.click(within(screen.getByRole('complementary')).getByText('Ventas'))
   expect(await screen.findByText('1 de 5 · 20,00 %')).toBeInTheDocument()
   expect(screen.getByText('2 de 5 · 40,00 %')).toBeInTheDocument()
+  const list = within(screen.getByRole('region', { name: /Productos hasta el 80/ }))
+  expect(list.getAllByText(/^Producto /).map((row) => row.textContent)).toEqual(['Producto 0', 'Producto 1'])
   fireEvent.mouseEnter(screen.getByLabelText('Producto 1 · 30,00 %'))
   expect(screen.getByRole('tooltip')).toHaveTextContent('30,00 kg · 30,00 %')
   expect(screen.getByRole('tooltip')).toHaveTextContent('Acumulado · 80,00 %')

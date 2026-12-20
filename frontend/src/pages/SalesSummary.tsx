@@ -20,10 +20,9 @@ function total(values: Series, month: number) {
   return values.includes(null) ? null : values.reduce<number>((a, b) => a + (b ?? 0), 0)
 }
 
-function Pareto({ products }: { products: Row[] }) {
+function rankProducts(products: Row[]) {
   const rows = products.filter((r) => r.kg > 0)
   const total = rows.reduce((s, r) => s + r.kg, 0)
-  const [hover, setHover] = useState<{ ring: number; index: number } | null>(null)
   let sum = 0
   const ranked: (Row & { end: number })[] = []
   for (const row of rows) {
@@ -31,13 +30,20 @@ function Pareto({ products }: { products: Row[] }) {
     ranked.push({ ...row, end: sum / total })
   }
   const counts = [Math.ceil(rows.length / 5), ranked.findIndex((r) => r.end >= 0.8 - 1e-12) + 1]
+  return { ranked, counts, total, positiveOnly: products.some((r) => r.kg < 0) }
+}
+
+function Pareto({ ranking }: { ranking: ReturnType<typeof rankProducts> }) {
+  const { ranked, counts, total, positiveOnly } = ranking
+  const rows = ranked
+  const [hover, setHover] = useState<{ ring: number; index: number } | null>(null)
   const pct = (v: number) => fmt.format(100 * v) + ' %'
   return (
     <article className="pareto">
       <header>
         <ChartPie />
         <h3>Pareto de productos</h3>
-        <small>{products.some((r) => r.kg < 0) ? 'Solo kg positivos' : 'Por kg vendidos'}</small>
+        <small>{positiveOnly ? 'Solo kg positivos' : 'Por kg vendidos'}</small>
       </header>
       {!rows.length ? (
         <p>Sin productos con ventas positivas</p>
@@ -131,14 +137,14 @@ function Breakdown({ rows }: { rows: Row[] }) {
       <header>
         <Package />
         <h3>Artículos más vendidos</h3>
-        Top 8
+        {rows.length > 0 && <small>Top {rows.length} · 80 %</small>}
       </header>
       <div className="sv-row os-cap">
         <span>Artículo</span>
         <span>Kg vendidos</span>
         <span>Δ kg</span>
       </div>
-      <div className="sv-lines" style={{ gridTemplateRows: 'repeat(' + Math.max(8, rows.length) + ',1fr)' }}>
+      <div className="sv-lines" role="region" aria-label="Productos hasta el 80 % de los kilos" tabIndex={0}>
         {rows.map((r, i) => {
           const delta = r.previous === null ? null : r.kg - r.previous
           return (
@@ -268,6 +274,7 @@ function Results({
   source: string
   choose: (n: number) => void
 }) {
+  const ranking = rankProducts(data.products)
   const a = total(data.current, month),
     b = total(data.previous, month)
   const delta = a === null || b === null ? null : a - b
@@ -312,8 +319,8 @@ function Results({
       </div>
       <div className="os-grid">
         <Trend data={data} month={month} source={source} choose={choose} />
-        <Breakdown rows={data.articles} />
-        <Pareto products={data.products} />
+        <Breakdown rows={ranking.ranked.slice(0, ranking.counts[1])} />
+        <Pareto ranking={ranking} />
       </div>
     </>
   )
