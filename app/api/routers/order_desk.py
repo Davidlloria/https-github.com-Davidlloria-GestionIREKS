@@ -1,0 +1,281 @@
+"""Operations for the desktop order workspace, protected by the orders router."""
+import base64
+import os
+import tempfile
+from contextlib import contextmanager
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, UploadFile, Form
+from pydantic import BaseModel, ConfigDict, Field
+from sqlmodel import Session
+
+from app.api.errors import bad_request, not_found
+from app.api.uploads import upload_to_temp_file_path
+from app.core.database import engine
+from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncidenciaImagen
+from app.services.order_desk import ledger
+from app.services.order_document_import_service import OrderDocumentImportService
+from app.services.order_export_service import OrderExportService
+from app.services.order_incident_service import OrderIncidentService
+from app.services.order_mail_flow_service import OrderMailFlowService
+from app.services.order_receipt_assignment_service import (
+    receipt_candidates, receipt_fingerprint, save_receipt_split, sync_receipt_pending)
+from app.services.order_service import OrderService
+from app.services.order_shortage_service import OrderShortageService
+from app.services.orders_mail_settings_service import OrdersMailSettingsService
+
+router = APIRouter(prefix="/desk")
+
+
+@router.get("/data")
+def data():
+    return ledger()
+
+
+@contextmanager
+def validated():
+    try:
+        yield
+    except (ValueError, RuntimeError) as exc:
+        raise bad_request(exc) from exc
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Split(Input):
+    version: int
+    fingerprint: str
+    allocations: dict[str, float]
+    excess: float
+
+
+@router.get("/review/{item_id}")
+def review(item_id: str):
+    with Session(engine) as db:
+        item = db.get(AlbaranItem, item_id)
+        if not item:
+            raise not_found("Línea no encontrada")
+        rev = db.get(PedidoRecepcionRevision, item_id)
+        return dict(candidates=receipt_candidates(db, item), fingerprint=receipt_fingerprint(item),
+                    version=rev.version if rev else 0)
+
+
+@router.put("/review/{item_id}")
+def assign(item_id: str, body: Split):
+    with validated(), Session(engine) as db:
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        item = db.get(AlbaranItem, item_id)
+        if not item:
+            raise not_found("Línea no encontrada")
+        save_receipt_split(db, item, **body.model_dump())
+        sync_receipt_pending(db, item.pedido_id)
+        db.commit()
+
+
+class Delivery(Input):
+    received_on: date
+    corrections: dict[str, float]
+
+
+@router.put("/delivery/{pid}/{note}")
+def receive(pid: str, note: str, body: Delivery):
+    with validated():
+        return OrderDocumentImportService().confirm_delivery(pid, note, body.received_on, body.corrections)
+
+
+class Header(Input):
+    day: date
+    number: str = Field(max_length=100)
+
+
+@router.put("/header/{pid}")
+def header(pid: str, body: Header):
+    with validated():
+        OrderService().update_order_header(pid, body.day, body.number)
+
+
+class Incident(Input):
+    unidades_afectadas: int = Field(ge=0)
+    observaciones: str
+    fecha_incidencia: date
+
+
+@router.post("/incident/{pid}/{item}")
+def incident(pid: str, item: str, body: Incident):
+    with validated():
+        return OrderIncidentService().create_incident(pedido_id=pid, albaran_item_id=item,
+                                                     **body.model_dump()).incidencia_id
+
+
+@router.put("/incident/{uid}")
+def edit_incident(uid: str, body: Incident):
+    with validated():
+        OrderIncidentService().update_incident(uid, **body.model_dump())
+
+
+class Missing(Input):
+    received: float = Field(ge=0)
+    observations: str
+    incident_date: date
+
+
+@router.post("/shortage/{pid}/{item}")
+def missing(pid: str, item: str, body: Missing):
+    with validated():
+        return OrderShortageService().create(pedido_id=pid, item_id=item, **body.model_dump())
+
+
+class Resolution(Input):
+    action: Literal["confirm", "claim", "abono", "reposicion", "error_recuento"]
+    reference: str
+    replacement: str = ""
+
+
+@router.put("/shortage/{uid}")
+def resolve(uid: str, body: Resolution):
+    service = OrderShortageService()
+    with validated():
+        if body.action == "confirm":
+            service.confirm(uid)
+        elif body.action == "claim":
+            service.mark_claimed(uid, body.reference)
+        else:
+            service.resolve(uid, body.action, body.reference, body.replacement)
+
+
+class InvoiceLine(Input):
+    factura_numero: str
+    factura_fecha: date
+    albaran_numero: str
+    articulo_cantidad: float
+    articulo_kilos: float
+    precio_unitario: float
+    total_linea: float
+
+
+@router.put("/invoice/{uid}")
+def edit_invoice(uid: str, body: InvoiceLine):
+    with validated():
+        OrderDocumentImportService().update_factura_item(uid, body.model_dump())
+
+
+@router.delete("/{kind}/{uid}", status_code=204)
+def remove(kind: Literal["invoice", "note", "incident", "image", "line"], uid: str, pid: str = ""):
+    with validated():
+        if kind == "incident":
+            OrderIncidentService().delete_incident(uid)
+        elif kind == "image":
+            OrderIncidentService().delete_image(uid)
+        elif kind == "line":
+            OrderDocumentImportService().delete_albaran_item(uid)
+        elif kind == "note":
+            OrderDocumentImportService().delete_albaran(pid, uid)
+        else:
+            OrderDocumentImportService().delete_factura(pid, uid)
+
+
+@router.get("/image/{image_id}")
+def picture(image_id: str):
+    with Session(engine) as db:
+        image = db.get(PedidoIncidenciaImagen, image_id)
+        if not image:
+            raise not_found("Imagen no encontrada")
+        path = OrderIncidentService().resolve_image_path(image.ruta_relativa)
+        return base64.b64encode(path.read_bytes()).decode()
+
+
+@router.post("/image/{uid}")
+async def add_picture(uid: str, file: UploadFile):
+    path = await upload_to_temp_file_path(file, field_name="Imagen", allowed_suffixes={".jpg",".jpeg",".png"})
+    try:
+        with validated():
+            OrderIncidentService().add_image(uid, path)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@router.post("/import/cadelsa")
+async def cadelsa(file: UploadFile, client: str = Form(), day: date = Form(), confirm: str = Form("")):
+    from app.services.cadelsa_order_import_service import CadelsaOrderImportService
+    path = await upload_to_temp_file_path(file, field_name="Pedido", allowed_suffixes={".xlsx",".pdf"})
+    try:
+        with validated():
+            service = CadelsaOrderImportService()
+            preview = service.preview(path, client)
+            if not confirm:
+                return preview
+            if confirm != preview.source_ref:
+                raise ValueError("Documento modificado")
+            return service.save(preview, day)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def order_number(pid):
+    with Session(engine) as db:
+        order = db.get(Pedido, pid)
+        if not order:
+            raise not_found("Pedido no encontrado")
+        return order.pedido_numero
+
+
+@router.get("/mail/{pid}")
+def preview_mail(pid: str):
+    return OrderExportService().build_order_mail_preview(
+        pid, order_number(pid), OrdersMailSettingsService().load()["destino_email"])
+
+
+class Mail(Input):
+    to_email: str = Field(min_length=3)
+    subject: str
+    body: str
+    direct: bool
+
+
+@router.put("/mail/{pid}")
+def mail(pid: str, body: Mail):
+    with validated():
+        flow = OrderMailFlowService()
+        prep = flow.prepare_mail(pedido_id=pid, pedido_numero=order_number(pid), destino_email=body.to_email)
+        if prep.status != "prepared":
+            raise ValueError(prep.message)
+        import pythoncom
+        pythoncom.CoInitialize()
+        try:
+            result = flow.send_prepared_mail(prep, body.model_dump(), send_direct=body.direct)
+        finally:
+            pythoncom.CoUninitialize()
+        if result.status == "error":
+            raise ValueError(result.message)
+        return result.status
+
+
+@router.put("/output/{pid}/{kind}")
+def output(pid: str, kind: Literal["excel", "print"]):
+    with validated():
+        service = OrderExportService()
+        book, name = service.build_order_workbook(pid)
+        if kind == "excel":
+            dest = service.save_order_excel_history(pid, book, name)
+            service.mark_order_exported(pid)
+            return str(dest)
+        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+            book.save(tmp)
+        os.startfile(tmp.name, "print")
+        return "Impresión solicitada"
+
+
+@router.post("/import/preview/{kind}")
+async def preview_pdf(kind: Literal["invoice", "note"], file: UploadFile):
+    from app.services.order_document_parser import OrderDocumentParser
+    path = await upload_to_temp_file_path(file, field_name="Documento", allowed_suffixes={".pdf"})
+    try:
+        with validated():
+            if kind == "invoice":
+                return OrderDocumentParser.parse_facturas_pdf(path)
+            return OrderDocumentParser.parse_albaran_pdf(path)
+    finally:
+        path.unlink(missing_ok=True)

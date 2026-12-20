@@ -1,0 +1,447 @@
+#root .app-shell:has(.od) {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+}
+#root .app-shell:has(.od) :is(.app-content, .view-panel) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.od {
+  --edge: #dbe4ef;
+  --ink: #284063;
+  --blue: #305cc4;
+  background: #eff4fa;
+  font:
+    clamp(11px, 0.96vw, 14px)/1.35 'Segoe UI',
+    sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+.od,
+.od :is(.od-right, aside, article, .od-content, form, .od-dialog) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.od,
+.od .od-content,
+.od article:last-child {
+  flex: 1;
+}
+.od * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.od :is(.od-toolbar, .od-tools, h3, footer, [role='tablist'], .od-msg) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  margin: 0;
+  border: 0;
+  background: white;
+}
+.od .od-toolbar {
+  border-bottom: 1px solid var(--edge);
+  padding: 9px 12px;
+}
+.od :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #cedae8;
+  border-radius: 6px;
+  background: white;
+  min-height: 0;
+  padding: 5px 7px;
+}
+.od button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #eef4fc;
+  border-color: #d7e3f4;
+  color: #2f5491;
+}
+.od button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.od button:enabled:hover {
+  background: #e0ebff;
+  color: #18419a;
+}
+.od svg {
+  height: 16px;
+  width: 16px;
+  vertical-align: middle;
+  flex: none;
+}
+.od .good,
+.od footer,
+.od .od-right h3 {
+  background: #e7f5ef;
+  color: #20674f;
+}
+.od :is(.danger, .loss, .od-msg) {
+  color: #a72740;
+  background: #fff0f1;
+}
+.od .violet {
+  background: #f2ecff;
+  color: #693bab;
+  border-color: #dfd1fc;
+}
+.od .od-work {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+  padding: 10px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.od .od-divider {
+  appearance: none;
+  align-self: stretch;
+  width: 8px;
+  height: 100%;
+  background: linear-gradient(#bdcadc, #bdcadc) center/3px 44px no-repeat;
+  cursor: col-resize;
+  touch-action: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.od .od-divider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+}
+.od :is(article, aside, form) {
+  border: 1px solid var(--edge);
+  background: white;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 5px #263d5c09;
+}
+.od h3 {
+  background: #e6effc;
+  color: #315790;
+  font-size: 1.08em;
+  min-height: 40px;
+}
+.od h3 small {
+  margin-left: auto;
+}
+.od .od-right {
+  gap: 10px;
+}
+.od .od-filters {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1.3fr;
+  gap: 6px;
+  padding: 9px;
+}
+.od .od-filters input {
+  grid-column: 1/-1;
+}
+.od .od-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.od .od-head,
+.od .od-order {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 0.82fr 0.61fr 1.15fr 1.3fr;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  text-align: right;
+  padding: 10px 6px;
+  background: white;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #e7edf5;
+  font-weight: 400;
+  color: #263d59;
+  font-size: clamp(10px, 0.86vw, 13px);
+}
+.od .od-head,
+.od th {
+  background: #f1f5fa;
+  position: sticky;
+  top: 0;
+  padding-block: 6px;
+}
+.od .od-order > :first-child {
+  text-align: left;
+}
+.od .od-order > * {
+  overflow-wrap: anywhere;
+}
+.od .od-order small {
+  grid-column: 1/-1;
+  text-align: left;
+  padding: 3px 6px;
+  font-size: 1em;
+  border-radius: 5px;
+  margin-top: 4px;
+}
+.od em {
+  font-style: normal;
+  font-weight: 600;
+  color: #345fa7;
+  background: #edf3ff;
+  border-radius: 7px;
+  padding: 4px 1px;
+  text-align: center;
+}
+.od em[data-state='Recibido'] {
+  background: #e3f7ef;
+  color: #196748;
+}
+.od em:is([data-state='Parcial'], [data-state='Revisar'], [data-state='En tránsito']) {
+  background: #fff1d8;
+  color: #93560c;
+}
+.od em[data-state='Incidencia'] {
+  background: #ffeaef;
+  color: #ad2142;
+}
+.od .picked {
+  background: #e9f2ff;
+  box-shadow: inset 3px 0 #4266cd;
+}
+.od footer {
+  justify-content: space-between;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.od .od-fields {
+  display: grid;
+  grid-template-columns: 0.6fr 1.25fr 1.2fr 1.2fr auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+}
+.od label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.od .od-fields label {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+}
+.od .od-fields b {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 6px;
+}
+.od .od-fields label:last-of-type b {
+  color: #2051af;
+  background: #eff5ff;
+}
+.od .od-fields small {
+  color: #146650;
+}
+.od [role='tablist'] {
+  border-bottom: 1px solid var(--edge);
+  padding: 0 8px;
+}
+.od [role='tab'] {
+  flex: auto;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: white;
+  color: #536681;
+  padding: 10px 2px;
+}
+.od [aria-selected='true'] {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.od .primary,
+.od .od-tools [aria-pressed='true'] {
+  color: white;
+  background: #345bd0;
+}
+.od .od-tools select {
+  max-width: 265px;
+}
+.od .od-content > select {
+  margin: 0 10px 8px;
+}
+.od table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.96em;
+}
+.od :is(th, td) {
+  padding: 8px 6px;
+  text-align: right;
+  border-bottom: 1px solid #e4ecf6;
+  overflow-wrap: anywhere;
+}
+.od :is(th, td):nth-child(-n + 2) {
+  text-align: left;
+}
+.od :is(th, .od-head, td:first-child) button {
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: inherit;
+}
+.od tr:has(button):hover {
+  background: #f1f6ff;
+  cursor: pointer;
+}
+.od td small {
+  display: block;
+  color: #586e87;
+}
+.od .od-split {
+  margin: 6px 10px;
+  padding: 8px;
+  background: #f7f4ff;
+  color: #604197;
+  border-radius: 8px;
+}
+.od .od-track {
+  display: flex;
+  height: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #e3dfed;
+  margin: 6px 0;
+}
+.od .od-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  max-height: 10vh;
+  overflow: auto;
+}
+.od p {
+  padding: 12px;
+}
+.od .od-mask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #14295060;
+  z-index: 20;
+}
+.od form {
+  width: min(900px, 95%);
+  max-height: 96%;
+  box-shadow: 0 12px 46px #10295033;
+}
+.od .od-dialog {
+  border: 0;
+  margin: 0;
+  padding: 12px;
+  gap: 10px;
+}
+.od .od-dialog label {
+  justify-content: space-between;
+  padding: 4px;
+  flex-wrap: wrap;
+}
+.od .od-dialog input[type='number'] {
+  width: 82px;
+}
+.od .od-dialog textarea {
+  flex: auto;
+  resize: none;
+}
+.od .od-dialog img {
+  max-width: 100%;
+  max-height: 260px;
+}
+.od pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.od .od-msg {
+  max-height: 12vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1160px), (max-height: 680px) {
+  .od button svg {
+    display: none;
+  }
+  .od .od-toolbar button,
+  .od .od-tools button {
+    padding: 4px;
+  }
+  .od .od-fields {
+    padding: 5px;
+  }
+  .od .od-fields small {
+    display: none;
+  }
+  .od .od-work {
+    padding: 5px;
+  }
+  .od h3 {
+    min-height: 30px;
+  }
+  .od .od-tools,
+  .od .od-toolbar {
+    padding: 5px;
+  }
+  .od .od-right {
+    gap: 4px;
+  }
+  .od :is(th, td) {
+    padding: 5px 3px;
+  }
+}
+
+.od .od-mask {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.od .od-mask form {
+  max-height: 96%;
+  height: fit-content;
+}
+.od .od-mask form:has(.od-scroll) {
+  height: 90%;
+}
+.od .od-mask .od-dialog:has(.od-scroll) {
+  flex: 1;
+}
+.od .od-dialog .od-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+.od .od-scroll th {
+  z-index: 1;
+}
+.od .od-order small {
+  font-weight: 600;
+}

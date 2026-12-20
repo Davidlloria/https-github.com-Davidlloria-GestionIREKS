@@ -47,7 +47,9 @@ class ReceiptReview:
 
 def receipt_candidates(session: Session, item: AlbaranItem) -> list[ReceiptCandidate]:
     from app.services.order_query_service import OrderQueryService
-    _, stats, orders = OrderQueryService()._build_operational_assignment(session, item.pedido_id)
+    applied = {}
+    _, stats, orders = OrderQueryService()._build_operational_assignment(
+        session, item.pedido_id, receipt_allocations=applied)
     own: dict[str, float] = {}
     review = session.get(PedidoRecepcionRevision, item.item_id)
     if review and review.estado != "pendiente" and review.huella == receipt_fingerprint(item):
@@ -57,6 +59,10 @@ def receipt_candidates(session: Session, item: AlbaranItem) -> list[ReceiptCandi
         legacy = session.get(PedidoRecepcionAsignacion, item.item_id)
         if legacy:
             own = {legacy.pedido_id: item.cantidad_operativa}
+        else:
+            # A historical line may already contribute to the automatic allocation.
+            # Return its own capacity when reviewing that same line.
+            own = applied.get(item.item_id, {})
     delivered = set(session.exec(select(Albaran.pedido_id)))
     result = []
     for (pid, article_id), values in stats.items():

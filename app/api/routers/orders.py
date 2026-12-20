@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 from sqlalchemy.exc import IntegrityError
 
+from app.api.routers import order_desk
 from app.api.deps import get_order_document_import_service, get_order_query_service, get_order_service
 from app.api.errors import bad_request, conflict, not_found
 from app.api.paths import input_file_path
@@ -31,6 +32,7 @@ from app.services.order_service import OrderService
 
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+router.include_router(order_desk.router)
 
 
 @router.get("", response_model=OrderListResponse)

@@ -35,3 +35,55 @@ def test_central_orders(monkeypatch):
     line = orders[0]["lines"][0]
     assert (line["ordered"], line["documented"], line["pending"], line["received"]) == (30, 25, 15, 10)
     assert central_orders.central_orders("12m", date(2024, 2, 29)).start == date(2023, 3, 1)
+
+
+def test_order_desk_split(monkeypatch):
+    from app.api.routers import order_desk
+    from app.services import order_desk as ledger, order_query_service
+    from app.models import Albaran
+    db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(db)
+    for module in (order_desk, ledger, order_query_service):
+        monkeypatch.setattr(module, "engine", db)
+    with Session(db) as session:
+        for pid in ["a", "b"]:
+            session.add(Pedido(pedido_id=pid, almacen_id="central", pedido_numero=pid))
+            session.add(PedidoItem(pedido_id=pid, articulo_id="x", articulo_cantidad=10))
+            session.add(Albaran(pedido_id=pid, albaran_id=pid))
+            session.add(AlbaranItem(item_id=pid, pedido_id=pid, albaran_id=pid, articulo_id="x",
+                                    articulo_cantidad=6 if pid == "a" else 14))
+        session.commit()
+    c = TestClient(create_app())
+    url = "/orders/desk/review/b"
+    info = c.get(url).json()
+    body = dict(version=info["version"], fingerprint=info["fingerprint"],
+                allocations={"a":4,"b":10}, excess=0)
+    assert c.put(url, json=body | {"allocations":{"a":14}}).status_code == 400
+    assert c.put(url, json=body).status_code == 200
+    assert c.put(url, json=body).status_code == 400
+    data = c.get("/orders/desk/data").json()
+    assert next(x for x in data["receipts"] if x["item_id"] == "b")["split"] == {"a":4,"b":10}
+
+
+def test_desk_receive_once(monkeypatch):
+    from app.services import order_document_import_service as docs
+    from app.models import Albaran, AlmacenMovimiento
+    from sqlmodel import select
+    db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(db)
+    monkeypatch.setattr(docs, "engine", db)
+    with Session(db) as s:
+        s.add(IngredienteIreks(articulo_id="x"))
+        s.add(Pedido(pedido_id="p", almacen_id="w"))
+        s.add(PedidoItem(pedido_id="p", articulo_id="x", articulo_cantidad=10))
+        s.add(Albaran(albaran_id="a", pedido_id="p"))
+        s.add(AlbaranItem(albaran_id="a", pedido_id="p", articulo_id="x", articulo_cantidad=10,
+                          item_id="i", recepcion_fisica_pendiente=True))
+        s.commit()
+    c = TestClient(create_app())
+    url = "/orders/desk/delivery/p/a"
+    payload = dict(received_on=date.today().isoformat(), corrections={"i": 8})
+    assert c.put(url, json=payload).json() is True
+    assert c.put(url, json=payload).json() is False
+    with Session(db) as s:
+        assert list(s.exec(select(AlmacenMovimiento.cantidad))) == [8]

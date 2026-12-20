@@ -4,6 +4,10 @@ from app.api.main import create_app
 
 
 EXPECTED_PATHS = {
+    "/orders/desk/data",
+    "/orders/desk/review/{item_id}",
+    "/orders/desk/mail/{pid}",
+    "/orders/desk/image/{image_id}",
     "/orders",
     "/orders/{order_id}",
     "/orders/{order_id}/items",

@@ -5,7 +5,10 @@ import App from './App'
 vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
-    path === '/settings/users' ? Promise.resolve([]) : path === '/dashboard/summary' ? Promise.resolve({
+    path === '/orders/desk/data' ? Promise.resolve({
+      pending:{}, products:{}, cancelled:{}, warehouses:[], lines:[], receipts:[], notes:[],
+      invoices:[], billed:[], incidents:[], images:[],
+    }) : path === '/settings/users' ? Promise.resolve([]) : path === '/dashboard/summary' ? Promise.resolve({
       today: '2026-12-19', today_count: 0, courses: 0, expired: 0, expiring: 0,
       sales: [], activities: [], islands: [], purchase_month: null,
     }) : path.startsWith('/dashboard/') ? Promise.resolve({ activities: [] }) : original.apiGet(path, params) }
@@ -719,10 +722,10 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Pedidos', level: 3 })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Nuevo pedido' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Pedido' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Albaran' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Albarán' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Factura' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Pendientes' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Ano')).toBeInTheDocument()
+    expect(screen.getByLabelText('Año')).toBeInTheDocument()
     expect(screen.getByLabelText('Mes inicial')).toBeInTheDocument()
     expect(screen.getByLabelText('Mes final')).toBeInTheDocument()
     expect(screen.getByLabelText('Cliente/Distribuidor')).toBeInTheDocument()

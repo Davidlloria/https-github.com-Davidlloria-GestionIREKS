@@ -1,965 +1,833 @@
-import { createPortal } from 'react-dom'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { getOrderDetail, listOrderItems, listOrderPending, listOrders } from '../api/orders'
-import { listIreksIngredients } from '../api/ingredients'
-import { EmptyState, ErrorState, LoadingState } from '../components/QueryState'
+import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react'
+import {
+  Plus,
+  FilePen,
+  Trash2,
+  Sheet,
+  Mail,
+  Printer,
+  HelpCircle,
+  RefreshCw,
+  Maximize2,
+  Minimize2,
+  ClipboardList,
+  ArrowLeftRight,
+  FileText,
+  TriangleAlert,
+  Package,
+  Clock,
+} from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
-import type { IngredientIreksRead, OrderItemRead, OrderListItem, OrderPendingRead, OrderRead } from '../types/api'
+import { useCan } from '../session'
+import { apiDelete, apiPut } from '../api/http'
+import { deleteOrder } from '../api/orders'
+import { base, date, fmt, loadDesk, project, sum, today, type Order, type Desk, type Receipt } from './orderLedger'
+import { OrderDialog, type Task } from './OrderDialog'
+import './OrdersPage.css'
 
-interface OrderDetailPayload {
-  detail: OrderRead | null
-  items: OrderItemRead[]
-  pending: OrderPendingRead[]
-}
-
-interface ArticleDisplayInfo {
-  code: string
-  name: string
-  unitKg: number
-}
-
-const EMPTY_ORDER_DETAIL: OrderDetailPayload = {
-  detail: null,
-  items: [],
-  pending: [],
-}
-
-const LIST_FETCH_SIZE = 200
-const LIST_VIEW_ROWS = 12
-const CURRENT_YEAR = String(new Date().getFullYear())
-
-const MONTH_OPTIONS = [
-  ['1', 'Enero'],
-  ['2', 'Febrero'],
-  ['3', 'Marzo'],
-  ['4', 'Abril'],
-  ['5', 'Mayo'],
-  ['6', 'Junio'],
-  ['7', 'Julio'],
-  ['8', 'Agosto'],
-  ['9', 'Septiembre'],
-  ['10', 'Octubre'],
-  ['11', 'Noviembre'],
-  ['12', 'Diciembre'],
-] as const
-
-type DetailTab = 'pedido' | 'albaran' | 'factura' | 'pendientes'
-type OrderSortKey = 'almacen' | 'numero' | 'fecha' | 'semana' | 'total' | 'estado'
-type DetailSortKey = 'code' | 'name' | 'qty' | 'kg'
-type PendingSortKey = 'code' | 'pedida' | 'recibida' | 'pendiente' | 'estado'
-
-const DETAIL_TABS: Array<{ key: DetailTab; label: string }> = [
-  { key: 'pedido', label: 'Pedido' },
-  { key: 'albaran', label: 'Albaran' },
-  { key: 'factura', label: 'Factura' },
-  { key: 'pendientes', label: 'Pendientes' },
-]
-
-function safeNumber(value: unknown) {
-  const numeric = Number(value)
-  return Number.isFinite(numeric) ? numeric : 0
-}
-
-function formatNumber(value: number) {
-  const safeValue = Number.isFinite(value) ? value : 0
-  const isNegative = safeValue < 0
-  const absoluteValue = Math.abs(safeValue)
-  const [integerPart, decimalPart] = absoluteValue.toFixed(2).split('.')
-  const groupedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  return `${isNegative ? '-' : ''}${groupedInteger},${decimalPart}`
-}
-
-function formatDate(value: string | null | undefined) {
-  if (!value) {
-    return '-'
-  }
-
-  const [year, month, day] = value.split('-')
-  if (!year || !month || !day) {
-    return value
-  }
-
-  return `${day}/${month}/${year}`
-}
-
-function compareText(left: string, right: string) {
-  return left.localeCompare(right, 'es', { sensitivity: 'base', numeric: true })
-}
-
-function buildYearOptions() {
-  const current = Number(CURRENT_YEAR)
-  return Array.from({ length: 5 }, (_, index) => String(current - 2 + index))
-}
-
-export function OrdersPage() {
-  const [year, setYear] = useState(CURRENT_YEAR)
-  const [monthFrom, setMonthFrom] = useState('1')
-  const [monthTo, setMonthTo] = useState('12')
-  const [almacenId, setAlmacenId] = useState('')
-  const [almacenMenuOpen, setAlmacenMenuOpen] = useState(false)
-  const [almacenMenuStyle, setAlmacenMenuStyle] = useState<{ left: number; top: number; width: number } | null>(null)
-  const [selectedCandidateId, setSelectedCandidateId] = useState('')
-  const [activeTab, setActiveTab] = useState<DetailTab>('pedido')
-  const [sortKey, setSortKey] = useState<OrderSortKey>('fecha')
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
-  const [detailSortKey, setDetailSortKey] = useState<DetailSortKey>('code')
-  const [detailSortDirection, setDetailSortDirection] = useState<'asc' | 'desc'>('asc')
-  const [pendingSortKey, setPendingSortKey] = useState<PendingSortKey>('code')
-  const [pendingSortDirection, setPendingSortDirection] = useState<'asc' | 'desc'>('asc')
-
-  const loadAllOrders = useCallback(async () => {
-    const items: OrderListItem[] = []
-    let offset = 0
-
-    while (true) {
-      const payload = await listOrders({
-        year,
-        monthFrom: monthFrom ? Number(monthFrom) : undefined,
-        monthTo: monthTo ? Number(monthTo) : undefined,
-        almacenId,
-        limit: LIST_FETCH_SIZE,
-        offset,
-      })
-
-      items.push(...payload.items)
-
-      const fetched = payload.items.length
-      if (!fetched || items.length >= payload.total) {
-        return {
-          items,
-          total: items.length,
-          limit: payload.limit,
-          offset: 0,
-        }
-      }
-
-      offset += fetched
-    }
-  }, [year, monthFrom, monthTo, almacenId])
-
-  const ordersQuery = useAsyncResource(loadAllOrders, { items: [], total: 0, limit: LIST_FETCH_SIZE, offset: 0 }, [loadAllOrders])
-  const orderRows = ordersQuery.data.items
-
-  const loadAlmacenOptions = useCallback(async () => {
-    const items: OrderListItem[] = []
-    let offset = 0
-
-    while (true) {
-      const payload = await listOrders({
-        year,
-        monthFrom: monthFrom ? Number(monthFrom) : undefined,
-        monthTo: monthTo ? Number(monthTo) : undefined,
-        almacenId: '',
-        limit: LIST_FETCH_SIZE,
-        offset,
-      })
-
-      items.push(...payload.items)
-
-      const fetched = payload.items.length
-      if (!fetched || items.length >= payload.total) {
-        return {
-          items,
-          total: items.length,
-          limit: payload.limit,
-          offset: 0,
-        }
-      }
-
-      offset += fetched
-    }
-  }, [year, monthFrom, monthTo])
-
-  const almacenOptionsQuery = useAsyncResource(loadAlmacenOptions, { items: [], total: 0, limit: LIST_FETCH_SIZE, offset: 0 }, [loadAlmacenOptions])
-
-  const updateSort = (nextKey: OrderSortKey) => {
-    if (sortKey === nextKey) {
-      setSortDirection((currentDirection) => (currentDirection === 'asc' ? 'desc' : 'asc'))
-      return
-    }
-
-    setSortKey(nextKey)
-    setSortDirection('asc')
-  }
-
-  const updateDetailSort = (nextKey: DetailSortKey) => {
-    if (detailSortKey === nextKey) {
-      setDetailSortDirection((currentDirection) => (currentDirection === 'asc' ? 'desc' : 'asc'))
-      return
-    }
-
-    setDetailSortKey(nextKey)
-    setDetailSortDirection('asc')
-  }
-
-  const updatePendingSort = (nextKey: PendingSortKey) => {
-    if (pendingSortKey === nextKey) {
-      setPendingSortDirection((currentDirection) => (currentDirection === 'asc' ? 'desc' : 'asc'))
-      return
-    }
-
-    setPendingSortKey(nextKey)
-    setPendingSortDirection('asc')
-  }
-
-  const sortedRows = useMemo(() => {
-    const sorted = [...orderRows]
-
-    sorted.sort((left, right) => {
-      let comparison = 0
-
-      switch (sortKey) {
-        case 'almacen': {
-          comparison = compareText(left.almacen_nombre || left.almacen_id || '', right.almacen_nombre || right.almacen_id || '')
-          break
-        }
-        case 'numero': {
-          comparison = compareText(left.pedido_numero || '', right.pedido_numero || '')
-          break
-        }
-        case 'fecha': {
-          comparison = compareText(left.pedido_fecha || '', right.pedido_fecha || '')
-          break
-        }
-        case 'semana': {
-          comparison = safeNumber(left.semana) - safeNumber(right.semana)
-          break
-        }
-        case 'total': {
-          comparison = safeNumber(left.total_kg) - safeNumber(right.total_kg)
-          break
-        }
-        case 'estado': {
-          comparison = compareText(left.pedido_estado || '', right.pedido_estado || '')
-          break
-        }
-      }
-
-      if (comparison === 0) {
-        comparison = compareText(left.pedido_id, right.pedido_id)
-      }
-
-      return sortDirection === 'asc' ? comparison : -comparison
-    })
-
-    return sorted
-  }, [orderRows, sortDirection, sortKey])
-
-  const almacenOptions = useMemo(() => {
-    const seen = new Map<string, string>()
-    almacenOptionsQuery.data.items.forEach((row) => {
-      const value = String(row.almacen_id || '').trim()
-      if (!value || seen.has(value)) {
-        return
-      }
-      seen.set(value, row.almacen_nombre || value)
-    })
-    return Array.from(seen.entries()).map(([value, label]) => ({ value, label }))
-  }, [almacenOptionsQuery.data.items])
-
-  const almacenMenuRef = useRef<HTMLDivElement | null>(null)
-  const almacenTriggerRef = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    const handlePointerDown = (event: PointerEvent) => {
-      const triggerNode = almacenTriggerRef.current
-      const menuNode = almacenMenuRef.current
-      if (!triggerNode && !menuNode) {
-        return
-      }
-      const target = event.target as Node
-      if (triggerNode?.contains(target) || menuNode?.contains(target)) {
-        return
-      }
-        setAlmacenMenuOpen(false)
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setAlmacenMenuOpen(false)
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [])
-
-  useLayoutEffect(() => {
-    if (!almacenMenuOpen || !almacenTriggerRef.current) {
-      setAlmacenMenuStyle(null)
-      return
-    }
-
-    const updateMenuPosition = () => {
-      const triggerRect = almacenTriggerRef.current?.getBoundingClientRect()
-      if (!triggerRect) {
-        return
-      }
-
-      const estimatedHeight = Math.min(360, 44 + almacenOptions.length * 48)
-      const spaceBelow = window.innerHeight - triggerRect.bottom
-      const openAbove = spaceBelow < estimatedHeight && triggerRect.top > estimatedHeight
-
-      setAlmacenMenuStyle({
-        left: triggerRect.left,
-        top: openAbove ? Math.max(8, triggerRect.top - estimatedHeight - 4) : triggerRect.bottom + 4,
-        width: triggerRect.width,
-      })
-    }
-
-    updateMenuPosition()
-    window.addEventListener('resize', updateMenuPosition)
-    window.addEventListener('scroll', updateMenuPosition, true)
-    return () => {
-      window.removeEventListener('resize', updateMenuPosition)
-      window.removeEventListener('scroll', updateMenuPosition, true)
-    }
-  }, [almacenMenuOpen, almacenOptions.length])
-
-  const selectedAlmacenLabel = useMemo(() => {
-    if (!almacenId) {
-      return 'Todos'
-    }
-    return almacenOptions.find((option) => option.value === almacenId)?.label || 'Todos'
-  }, [almacenId, almacenOptions])
-
-  const selectedOrder = useMemo(() => {
-    if (!sortedRows.length) {
-      return null as OrderListItem | null
-    }
-    const explicit = sortedRows.find((row) => row.pedido_id === selectedCandidateId)
-    return explicit ?? sortedRows[0]
-  }, [selectedCandidateId, sortedRows])
-
-  const loadSelectedOrder = useCallback(() => {
-    if (!selectedOrder) {
-      return Promise.resolve(EMPTY_ORDER_DETAIL)
-    }
-    return Promise.all([
-      getOrderDetail(selectedOrder.pedido_id),
-      listOrderItems(selectedOrder.pedido_id, 500, 0),
-      listOrderPending(selectedOrder.pedido_id, 500, 0),
-    ]).then(([detail, items, pending]) => ({ detail, items: items.items, pending: pending.items }))
-  }, [selectedOrder])
-
-  const detailQuery = useAsyncResource(loadSelectedOrder, EMPTY_ORDER_DETAIL, [loadSelectedOrder, selectedOrder?.pedido_id])
-
-  const loadIreksArticleCatalog = useCallback(async () => {
-    const items: Array<{ articuloId: string; code: string; name: string; unitKg: number }> = []
-    let offset = 0
-
-    while (true) {
-      const payload = await listIreksIngredients('', LIST_FETCH_SIZE, offset)
-      items.push(
-        ...payload.items.map((item: IngredientIreksRead) => {
-          const articuloId = String(item.articulo_id || '').trim()
-          const unitKg = safeNumber(item.articulo_envase_peso_total) > 0
-            ? safeNumber(item.articulo_envase_peso_total)
-            : safeNumber(item.articulo_envase_cantidad) * safeNumber(item.articulo_envase_peso)
-
-          return {
-            articuloId,
-            code: item.articulo_referencia_corta || item.articulo_referencia || articuloId,
-            name: item.articulo_descripcion || item.articulo_referencia || articuloId,
-            unitKg,
-          }
-        }),
-      )
-
-      const fetched = payload.items.length
-      if (!fetched || items.length >= payload.total) {
-        return Object.fromEntries(
-          items.map((item) => [
-            item.articuloId,
-            {
-              code: item.code,
-              name: item.name,
-              unitKg: item.unitKg,
-            },
-          ]),
+const tabs = ['Pedido', 'Albarán', 'Incidencias', 'Factura', 'Pendientes']
+const icons = [ClipboardList, Package, TriangleAlert, FileText, Clock]
+const months = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(
+  ' ',
+)
+const current = today().slice(0, 4)
+const compare = (a: string | number, b: string | number) =>
+  typeof a === 'number' && typeof b === 'number'
+    ? a - b
+    : String(a).localeCompare(String(b), 'es', { numeric: true })
+function Grid({
+  heads,
+  rows,
+}: {
+  heads: string[]
+  rows: { cells: ReactNode[]; sort?: (string | number)[]; key: string; select?: () => void; active?: boolean }[]
+}) {
+  const [by, set] = useState({ i: -1, d: 1 })
+  if (!rows.length) return <p>Sin registros para esta selección.</p>
+  const sorted =
+    by.i < 0
+      ? rows
+      : [...rows].sort(
+          (a, b) =>
+            by.d * compare(a.sort?.[by.i] ?? String(a.cells[by.i]), b.sort?.[by.i] ?? String(b.cells[by.i])),
         )
-      }
-
-      offset += fetched
-    }
-  }, [])
-
-  const articleDisplayQuery = useAsyncResource(loadIreksArticleCatalog, {} as Record<string, ArticleDisplayInfo>, [loadIreksArticleCatalog])
-
-  const getArticleDisplay = useCallback(
-    (articleId: string) =>
-      articleDisplayQuery.data[articleId] || { code: articleId, name: articleId, unitKg: 0 },
-    [articleDisplayQuery.data],
-  )
-
-  const resolveLineKg = useCallback((row: OrderItemRead) => {
-    const display = getArticleDisplay(row.articulo_id)
-    const quantity = safeNumber(row.articulo_cantidad)
-    const unitKg = safeNumber(display.unitKg)
-    const lineKg = quantity * unitKg
-    return lineKg > 0 ? lineKg : quantity
-  }, [getArticleDisplay])
-
-  const listTotalKg = orderRows.reduce((acc, row) => acc + safeNumber(row.total_kg), 0)
-  const detailLineQty = detailQuery.data.items.reduce((acc, row) => acc + safeNumber(row.articulo_cantidad), 0)
-  const detailLineKg = detailQuery.data.items.reduce((acc, row) => acc + resolveLineKg(row), 0)
-  const pendingQty = detailQuery.data.pending.reduce((acc, row) => acc + safeNumber(row.cantidad_pendiente), 0)
-
-  const sortedDetailRows = useMemo(() => {
-    const rows = [...detailQuery.data.items]
-
-    rows.sort((left, right) => {
-      let comparison = 0
-      const leftDisplay = getArticleDisplay(left.articulo_id)
-      const rightDisplay = getArticleDisplay(right.articulo_id)
-
-      switch (detailSortKey) {
-        case 'code':
-          comparison = compareText(leftDisplay.code, rightDisplay.code)
-          break
-        case 'name':
-          comparison = compareText(leftDisplay.name, rightDisplay.name)
-          break
-        case 'qty':
-          comparison = safeNumber(left.articulo_cantidad) - safeNumber(right.articulo_cantidad)
-          break
-        case 'kg':
-          comparison = resolveLineKg(left) - resolveLineKg(right)
-          break
-      }
-
-      if (comparison === 0) {
-        comparison = compareText(left.item_id, right.item_id)
-      }
-
-      return detailSortDirection === 'asc' ? comparison : -comparison
-    })
-
-    return rows
-  }, [detailQuery.data.items, detailSortDirection, detailSortKey, getArticleDisplay, resolveLineKg])
-
-  const sortedPendingRows = useMemo(() => {
-    const rows = [...detailQuery.data.pending]
-
-    rows.sort((left, right) => {
-      let comparison = 0
-      const leftDisplay = getArticleDisplay(left.articulo_id)
-      const rightDisplay = getArticleDisplay(right.articulo_id)
-
-      switch (pendingSortKey) {
-        case 'code':
-          comparison = compareText(leftDisplay.code, rightDisplay.code)
-          break
-        case 'pedida':
-          comparison = safeNumber(left.cantidad_pedida) - safeNumber(right.cantidad_pedida)
-          break
-        case 'recibida':
-          comparison = safeNumber(left.cantidad_recibida) - safeNumber(right.cantidad_recibida)
-          break
-        case 'pendiente':
-          comparison = safeNumber(left.cantidad_pendiente) - safeNumber(right.cantidad_pendiente)
-          break
-        case 'estado':
-          comparison = compareText(left.estado || '', right.estado || '')
-          break
-      }
-
-      if (comparison === 0) {
-        comparison = compareText(left.pendiente_id, right.pendiente_id)
-      }
-
-      return pendingSortDirection === 'asc' ? comparison : -comparison
-    })
-
-    return rows
-  }, [detailQuery.data.pending, pendingSortDirection, pendingSortKey, getArticleDisplay])
-
-  const sortAriaValue = (key: OrderSortKey) => {
-    if (sortKey !== key) {
-      return 'none'
-    }
-    return sortDirection === 'asc' ? 'ascending' : 'descending'
-  }
-
-  const detailSortAriaValue = (key: DetailSortKey) => {
-    if (detailSortKey !== key) {
-      return 'none'
-    }
-    return detailSortDirection === 'asc' ? 'ascending' : 'descending'
-  }
-
-  const pendingSortAriaValue = (key: PendingSortKey) => {
-    if (pendingSortKey !== key) {
-      return 'none'
-    }
-    return pendingSortDirection === 'asc' ? 'ascending' : 'descending'
-  }
-
-  const visibleOrderRows = useMemo(() => {
-    const fillerRows = Math.max(0, LIST_VIEW_ROWS - sortedRows.length)
-    return [
-      ...sortedRows.map((row) => ({ type: 'data' as const, row })),
-      ...Array.from({ length: fillerRows }, () => ({ type: 'empty' as const })),
-    ]
-  }, [sortedRows])
-
   return (
-    <section className="page-grid orders-page">
-      <div className="orders-workspace">
-        <section className="panel-section orders-list-panel">
-          <div className="section-heading">
-            <div>
-              <h3>Pedidos</h3>
-            </div>
-            <span className="surface-chip">{ordersQuery.data.total} visibles</span>
-          </div>
-
-          <div className="orders-filter-grid">
-            <label className="orders-filter-field">
-              <span>Ano</span>
-              <select
-                className="select"
-                value={year}
-                onChange={(event) => {
-                  setYear(event.target.value)
-                }}
-              >
-                {buildYearOptions().map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="orders-filter-field">
-              <span>Mes inicial</span>
-              <select
-                className="select"
-                value={monthFrom}
-                onChange={(event) => {
-                  setMonthFrom(event.target.value)
-                }}
-              >
-                {MONTH_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="orders-filter-field">
-              <span>Mes final</span>
-              <select
-                className="select"
-                value={monthTo}
-                onChange={(event) => {
-                  setMonthTo(event.target.value)
-                }}
-              >
-                {MONTH_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="orders-filter-field orders-filter-field-wide orders-select-field">
-              <span>Cliente/Distribuidor</span>
-              <button
-                type="button"
-                className="select orders-select-trigger"
-                aria-label="Cliente/Distribuidor"
-                aria-haspopup="listbox"
-                aria-expanded={almacenMenuOpen}
-                ref={almacenTriggerRef}
-                onClick={() => setAlmacenMenuOpen((current) => !current)}
-              >
-                <span className="orders-select-trigger-label">{selectedAlmacenLabel}</span>
-                <span className="orders-select-trigger-arrow">▾</span>
-              </button>
-              {almacenMenuOpen && almacenMenuStyle &&
-                createPortal(
-                  <div
-                    className="orders-select-menu"
-                    role="listbox"
-                    aria-label="Cliente/Distribuidor"
-                    ref={almacenMenuRef}
-                    style={{
-                      position: 'fixed',
-                      left: almacenMenuStyle.left,
-                      top: almacenMenuStyle.top,
-                      width: almacenMenuStyle.width,
+    <div className="od-scroll">
+      <table>
+        <thead>
+          <tr>
+            {heads.map((h, i) => (
+              <th key={i}>
+                <button onClick={() => set({ i, d: by.i === i ? -by.d : 1 })}>
+                  {h}
+                  {by.i === i ? (by.d === 1 ? ' ↑' : ' ↓') : ''}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((row) => (
+            <tr key={row.key} className={row.active ? 'picked' : ''} onClick={row.select}>
+              {row.cells.map((cell, i) => (
+                <td key={i}>{i === 0 && row.select ? <button onClick={row.select}>{cell}</button> : cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+function Header({
+  o,
+  save,
+  disabled,
+}: {
+  o: Order
+  save: (fn: () => Promise<unknown>) => Promise<void>
+  disabled: boolean
+}) {
+  const [day, setDay] = useState(o.pedido_fecha),
+    [num, setNum] = useState(o.pedido_numero)
+  const changed = day !== o.pedido_fecha || num !== o.pedido_numero
+  const eta = new Date(day || o.pedido_fecha)
+  eta.setUTCDate(eta.getUTCDate() + 14)
+  return (
+    <div
+      className="od-fields"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget) && changed && day && !disabled)
+          void save(() => apiPut(base + 'header/' + o.pedido_id, { day, number: num }))
+      }}
+    >
+      <label>
+        Semana<b>{o.semana}</b>
+      </label>
+      <label>
+        Fecha
+        <input type="date" disabled={disabled} value={day} onChange={(e) => setDay(e.target.value)} />
+      </label>
+      <label>
+        N.º pedido
+        <input disabled={disabled} maxLength={100} value={num} onChange={(e) => setNum(e.target.value)} />
+      </label>
+      <label>
+        Llegada estimada<b>{isNaN(+eta) ? '—' : date(eta.toISOString().slice(0, 10))}</b>
+      </label>
+      <small>{changed ? 'Sin guardar' : '✓ Guardado'}</small>
+    </div>
+  )
+}
+export function OrdersPage() {
+  const [tick, reload] = useState(0)
+  const query = useAsyncResource(loadDesk, null, [tick])
+  return (
+    <section className="od">
+      {query.error ? (
+        <p role="alert">
+          {query.error}
+          <button onClick={() => reload(tick + 1)}>Reintentar</button>
+        </p>
+      ) : query.data ? (
+        <Workspace {...query.data} refresh={() => reload(tick + 1)} loading={query.loading} />
+      ) : (
+        <p>Cargando pedidos…</p>
+      )}
+    </section>
+  )
+}
+function Workspace({
+  orders,
+  data: d,
+  refresh,
+  loading,
+}: {
+  orders: Order[]
+  data: Desk
+  refresh: () => void
+  loading: boolean
+}) {
+  const can = useCan(),
+    add = can('orders', 2),
+    edit = can('orders', 4),
+    del = can('orders', 8)
+  const [year, Y] = useState(current),
+    [from, F] = useState(1),
+    [to, T] = useState(12),
+    [search, S] = useState('')
+  const [id, pick] = useState(''),
+    [tab, choose] = useState(0),
+    [wide, expand] = useState(false),
+    [width, resize] = useState(38)
+  const [noteId, N] = useState(''),
+    [invoiceId, I] = useState(''),
+    [lineId, L] = useState(''),
+    [incidentId, J] = useState(''),
+    [history, H] = useState(false)
+  const [task, open] = useState<Task | null>(null),
+    [msg, say] = useState(''),
+    [busy, lock] = useState(false)
+  const [sort, order] = useState({ i: 2, d: -1 })
+  const list = useRef<HTMLDivElement>(null)
+  const map = useMemo(() => new Map(orders.map((o) => [o.pedido_id, project(d, o.pedido_id)])), [orders, d])
+  const state = (o: Order) =>
+    map.get(o.pedido_id)?.status ||
+    ({ E: 'Enviado', M: 'Modificado', P: 'Pendiente' } as Record<string, string>)[o.pedido_estado] ||
+    'Borrador'
+  const key = (o: Order) =>
+    [o.almacen_nombre, o.pedido_numero, o.pedido_fecha, o.semana, o.total_kg, state(o)][sort.i]
+  const filtered = orders
+    .filter((o) => {
+      const m = +o.pedido_fecha.slice(5, 7)
+      return (
+        o.pedido_fecha.startsWith(year) &&
+        m >= from &&
+        m <= to &&
+        (o.almacen_nombre + ' ' + o.pedido_numero).toLowerCase().includes(search.toLowerCase())
+      )
+    })
+    .sort((a, b) => sort.d * compare(key(a), key(b)))
+  const o = filtered.find((x) => x.pedido_id === id) || filtered[0]
+  const pid = o?.pedido_id || '',
+    p = map.get(pid) ?? project(d, '')
+  const number = (k: string) => orders.find((a) => a.pedido_id === k)?.pedido_numero || 'S/N'
+  function go(k: string) {
+    Y('')
+    F(1)
+    T(12)
+    S('')
+    pick(k)
+    N('')
+    L('')
+  }
+  useEffect(() => {
+    list.current?.querySelector('.picked')?.scrollIntoView?.({ block: 'nearest' })
+  }, [pid, wide, sort])
+  const invoices = d.invoices.filter((x) => x.pedido_id === pid)
+  const inv = invoices.find((x) => x.factura_id === invoiceId) || invoices[0]
+  const billed = inv ? d.billed.filter((x) => x.factura_id === inv.factura_id) : []
+  const note = p.notes.find((x) => x.albaran_id === noteId) || p.notes[0]
+  const receipt = note ? p.own.filter((x) => x.albaran_id === note.albaran_id) : []
+  const line = receipt.find((x) => x.item_id === lineId) || receipt[0]
+  const incident = p.incidents.find((x) => x.incidencia_id === incidentId) || p.incidents[0]
+  const item = p.items.find((x) => x.id === lineId) || p.items[0]
+  const product = (k: string) => d.products[k]?.name || 'Sin descripción'
+  const weight = (r: Receipt) => d.products[r.articulo_id]?.weight || 0
+  const received = (r: Receipt) => (r.recepcion_fisica_pendiente ? 0 : r.units)
+  const pending = (d.pending?.[o?.almacen_id || ''] ?? []).map((a) => ({ ...a, w: d.products[a.id]?.weight || 0 }))
+  async function run(fn: () => Promise<unknown>) {
+    if (busy || loading) return
+    lock(true)
+    say('')
+    try {
+      const result = await fn()
+      open(null)
+      if (typeof result === 'string' && result) say(result)
+      refresh()
+    } catch (e) {
+      let text = e instanceof Error ? e.message : 'No se pudo completar'
+      try {
+        const detail = JSON.parse(text).detail
+        if (typeof detail === 'string') text = detail
+      } catch {
+        /* plain message */
+      }
+      say(text)
+    } finally {
+      lock(false)
+    }
+  }
+  const ask = (text: string, fn: () => Promise<unknown>) => {
+    if (window.confirm(text)) void run(fn)
+  }
+  const remove = (kind: string, uid: string, label: string) =>
+    ask('¿Eliminar ' + label + ' del pedido ' + number(pid) + '?', () =>
+      apiDelete(base + kind + '/' + uid + '?pid=' + encodeURIComponent(pid)),
+    )
+  const link = (k: string, text: string) => (
+    <button
+      className="violet"
+      onClick={(e) => {
+        e.stopPropagation()
+        go(k)
+      }}
+    >
+      {text} {number(k)}
+    </button>
+  )
+  const action = (label: string, t: Task, ok: boolean) => (
+    <button
+      disabled={!ok}
+      onClick={() => {
+        say('')
+        open(t)
+      }}
+    >
+      {label}
+    </button>
+  )
+  const splits = line ? Object.entries(line.split) : []
+  const years = [...new Set([current, ...orders.map((x) => x.pedido_fecha.slice(0, 4))])].sort().reverse()
+  return (
+    <>
+      <fieldset disabled={busy || loading} className="od-toolbar">
+        <button
+          className="good"
+          aria-label="Nuevo pedido"
+          disabled={!add}
+          onClick={() => open({ kind: 'Nuevo pedido' })}
+        >
+          <Plus />
+          Nuevo
+        </button>
+        <button disabled={!o || !edit} onClick={() => open({ kind: 'Editar pedido' })}>
+          <FilePen />
+          Editar
+        </button>
+        <button
+          className="danger"
+          disabled={!o || !del}
+          onClick={() => ask('¿Eliminar el pedido ' + number(pid) + ' definitivamente?', () => deleteOrder(pid))}
+        >
+          <Trash2 />
+          Eliminar
+        </button>
+        <button className="violet" disabled={!add || !edit} onClick={() => open({ kind: 'Importar Cadelsa' })}>
+          <Sheet />
+          Imp. Cadelsa
+        </button>
+        <button
+          disabled={!edit || !o}
+          onClick={() =>
+            ask('¿Exportar a Excel y marcar como exportado?', () => apiPut(base + 'output/' + pid + '/excel'))
+          }
+        >
+          <Sheet />
+          Exportar
+        </button>
+        <button disabled={!edit || !o} onClick={() => open({ kind: 'Enviar' })}>
+          <Mail />
+          Enviar
+        </button>
+        <button
+          disabled={!edit || !o}
+          onClick={() =>
+            ask('¿Imprimir el pedido ' + number(pid) + '?', () => apiPut(base + 'output/' + pid + '/print'))
+          }
+        >
+          <Printer />
+          Imprimir
+        </button>
+        <button onClick={refresh} aria-label="Actualizar pedidos">
+          <RefreshCw />
+        </button>
+        <button style={{ marginLeft: 'auto' }} onClick={() => open({ kind: 'Ayuda' })}>
+          <HelpCircle />
+          Ayuda
+        </button>
+      </fieldset>
+      {msg && !task && (
+        <div className="od-msg" role="status">
+          {msg}
+          <button onClick={() => say('')}>×</button>
+        </div>
+      )}
+      <div
+        className="od-work"
+        style={{ gridTemplateColumns: wide ? '1fr' : width + '% 8px minmax(0,1fr)' }}
+        inert={busy || loading}
+      >
+        {!wide && (
+          <>
+            <aside>
+              <h3 aria-label="Pedidos">
+                <ClipboardList />
+                Pedidos<small>{filtered.length} visibles</small>
+              </h3>
+              <div className="od-filters">
+                <select aria-label="Año" value={year} onChange={(e) => Y(e.target.value)}>
+                  <option value="">Todos</option>
+                  {years.map((y) => (
+                    <option key={y}>{y}</option>
+                  ))}
+                </select>
+                {[from, to].map((m, i) => (
+                  <select
+                    key={i}
+                    aria-label={i ? 'Mes final' : 'Mes inicial'}
+                    value={m}
+                    onChange={(e) => {
+                      const v = +e.target.value
+                      if (i) {
+                        T(v)
+                        F(Math.min(v, from))
+                      } else {
+                        F(v)
+                        T(Math.max(v, to))
+                      }
                     }}
                   >
+                    {months.map((n, j) => (
+                      <option key={n} value={j + 1}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                ))}
+                <input
+                  type="search"
+                  aria-label="Cliente/Distribuidor"
+                  placeholder="Cliente, distribuidor o pedido…"
+                  value={search}
+                  onChange={(e) => S(e.target.value)}
+                  list="od-wh"
+                />
+                <datalist id="od-wh">
+                  {[...new Set(orders.map((x) => x.almacen_nombre))].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </datalist>
+              </div>
+              <div className="od-head">
+                {['Almacén', 'N.º', 'Fecha', 'Sem.', 'Kg', 'Estado'].map((s, i) => (
+                  <button key={s} onClick={() => order({ i, d: sort.i === i ? -sort.d : 1 })}>
+                    {s}
+                    {sort.i === i ? (sort.d === 1 ? '↑' : '↓') : ''}
+                  </button>
+                ))}
+              </div>
+              <div className="od-scroll" ref={list}>
+                {filtered.map((a) => {
+                  const info = map.get(a.pedido_id)!
+                  return (
                     <button
-                      type="button"
-                      className={`orders-select-option ${almacenId === '' ? 'active' : ''}`}
+                      key={a.pedido_id}
+                      className={'od-order ' + (a === o ? 'picked' : '')}
+                      aria-pressed={a === o}
                       onClick={() => {
-                        setAlmacenId('')
-                        setAlmacenMenuOpen(false)
+                        pick(a.pedido_id)
+                        N('')
+                        L('')
                       }}
                     >
-                      Todos
+                      <span title={a.almacen_nombre}>{a.almacen_nombre}</span>
+                      <b title={a.pedido_numero}>{a.pedido_numero || '—'}</b>
+                      <span>{date(a.pedido_fecha).slice(0, 5)}</span>
+                      <span>{a.semana}</span>
+                      <b>{fmt(a.total_kg)}</b>
+                      <em data-state={state(a)}>{state(a)}</em>
+                      {!!info.links.length && (
+                        <small
+                          className="violet"
+                          title={info.links
+                            .map(
+                              (l) =>
+                                product(l.r.articulo_id) +
+                                ' · ' +
+                                fmt(l.qty) +
+                                ' uds. · Albarán ' +
+                                l.r.albaran_numero +
+                                ' · ' +
+                                number(l.other),
+                            )
+                            .join('\n')}
+                        >
+                          {info.links
+                            .map(
+                              (l) =>
+                                (l.out ? '↗ Para ' : '↙ Desde ') + number(l.other) + ' · ' + fmt(l.qty) + ' uds.',
+                            )
+                            .join('　')}
+                        </small>
+                      )}
                     </button>
-                    {almacenOptions.map((option) => (
+                  )
+                })}
+                {!filtered.length && <p>Sin pedidos en este periodo.</p>}
+              </div>
+              <footer>
+                {filtered.length} pedidos <b>{fmt(sum(filtered, (a) => a.total_kg))} kg</b>
+              </footer>
+            </aside>
+            <input
+              className="od-divider"
+              type="range"
+              min="31"
+              max="53"
+              aria-label="Ancho del listado"
+              value={width}
+              onChange={(e) => resize(+e.target.value)}
+              onPointerDown={(e) => {
+                e.preventDefault()
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons) {
+                  const b = e.currentTarget.parentElement!.getBoundingClientRect()
+                  resize(Math.min(53, Math.max(31, (100 * (e.clientX - b.left)) / b.width)))
+                }
+              }}
+            />
+          </>
+        )}
+        <div className="od-right">
+          <article>
+            <h3>
+              <ClipboardList />
+              {o ? o.almacen_nombre + ' · ' + number(pid) : 'Detalle del pedido'}
+              <button style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
+                {wide ? <Minimize2 /> : <Maximize2 />}
+                {wide ? 'Restaurar' : 'Ampliar'}
+              </button>
+            </h3>
+            {o && <Header key={pid + o.pedido_fecha + o.pedido_numero} o={o} save={run} disabled={!edit} />}
+          </article>
+          <article>
+            <div role="tablist">
+              {tabs.map((t, i) => {
+                const Icon = icons[i]
+                return (
+                  <button
+                    key={t}
+                    role="tab"
+                    aria-selected={i === tab}
+                    onClick={() => {
+                      choose(i)
+                      L('')
+                    }}
+                  >
+                    <Icon />
+                    {t}
+                  </button>
+                )
+              })}
+            </div>
+            {!o ? (
+              <p>Selecciona un pedido.</p>
+            ) : (
+              <div className="od-content" key={pid + tab}>
+                {tab === 0 && (
+                  <>
+                    <div className="od-tools">
+                      {action('Añadir', { kind: 'Añadir línea' }, add)}
+                      {action('Editar', { kind: 'Editar línea', item: item?.lines[0] }, edit && !!item)}
                       <button
-                        key={option.value}
-                        type="button"
-                        className={`orders-select-option ${almacenId === option.value ? 'active' : ''}`}
-                        onClick={() => {
-                          setAlmacenId(option.value)
-                          setAlmacenMenuOpen(false)
+                        className="danger"
+                        disabled={!del || !item}
+                        onClick={() => open({ kind: 'Eliminar línea', item: item.lines[0] })}
+                      >
+                        Eliminar
+                      </button>
+                      {action('Editar pedido', { kind: 'Editar pedido' }, edit)}
+                    </div>
+                    <Grid
+                      heads={['Cód.', 'Artículo', 'Pedido', 'Kg', 'Recib.', 'Kg', 'Δ uds.']}
+                      rows={p.items.map((a) => ({
+                        key: a.id,
+                        active: item === a,
+                        select: () => L(a.id),
+                        sort: [
+                          d.products[a.id]?.code || '',
+                          product(a.id),
+                          a.qty,
+                          a.qty * a.w,
+                          a.received,
+                          a.received * a.w,
+                          a.received - a.qty,
+                        ],
+                        cells: [
+                          d.products[a.id]?.code,
+                          <>
+                            {product(a.id)}
+                            {a.splits
+                              .filter((r) => r.pedido_id !== pid)
+                              .map((r) => (
+                                <div key={r.item_id}>
+                                  {link(
+                                    r.pedido_id,
+                                    (r.recepcion_fisica_pendiente ? 'En tránsito ' : '') +
+                                      '↙ ' +
+                                      fmt(r.split[pid]) +
+                                      ' de',
+                                  )}
+                                </div>
+                              ))}
+                            {a.credit > 0 && <small> Abono {fmt(a.credit)}</small>}
+                          </>,
+                          fmt(a.qty),
+                          fmt(a.qty * a.w),
+                          fmt(a.received),
+                          fmt(a.received * a.w),
+                          <b className={a.received < a.qty ? 'loss' : ''}>{fmt(a.received - a.qty)}</b>,
+                        ],
+                      }))}
+                    />
+                    <footer>
+                      Pedido {fmt(sum(p.items, (a) => a.qty * a.w))} kg{' '}
+                      <span>En albarán {fmt(sum(p.items, (a) => a.documented * a.w))} kg</span>
+                      <b>Recibido {fmt(sum(p.items, (a) => a.received * a.w))} kg</b>
+                    </footer>
+                  </>
+                )}
+                {tab === 1 && (
+                  <>
+                    <div className="od-tools">
+                      {action('Importar albarán', { kind: 'Importar albarán' }, add && edit)}
+                      <button
+                        disabled={!note || !del}
+                        onClick={() => remove('note', note.albaran_id, 'el albarán')}
+                      >
+                        Eliminar
+                      </button>
+                      {action(
+                        'Confirmar recepción',
+                        { kind: 'Confirmar recepción', note },
+                        edit && receipt.some((r) => r.recepcion_fisica_pendiente),
+                      )}
+                      {action('Repartir', { kind: 'Repartir', line }, edit && !!line)}
+                    </div>
+                    {note && (
+                      <select
+                        aria-label="Albarán seleccionado"
+                        value={note.albaran_id}
+                        onChange={(e) => {
+                          N(e.target.value)
+                          L('')
                         }}
                       >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>,
-                  document.body,
-                )}
-            </div>
-          </div>
-
-          <div className="toolbar orders-action-toolbar">
-            <button type="button" className="orders-action-btn orders-action-btn-success">
-              Nuevo pedido
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-warning">
-              Editar
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-danger">
-              Eliminar
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-outline">
-              Exportar
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-outline">
-              Enviar Outlook
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-outline">
-              Imprimir
-            </button>
-          </div>
-
-          <div className="orders-list-scroll">
-            {ordersQuery.loading && <LoadingState />}
-            {!ordersQuery.loading && ordersQuery.error && <ErrorState>{ordersQuery.error}</ErrorState>}
-            {!ordersQuery.loading && !ordersQuery.error && (
-              <>
-                <div className="table-wrap orders-table-wrap">
-                  <table>
-                  <thead>
-                    <tr>
-                      <th className="orders-col-almacen" aria-sort={sortAriaValue('almacen')}>
-                        <button type="button" className="orders-sort-button" onClick={() => updateSort('almacen')}>
-                          <span>Almacen</span>
-                          {sortKey === 'almacen' && <span className="orders-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                        </button>
-                      </th>
-                      <th className="orders-col-num" aria-sort={sortAriaValue('numero')}>
-                        <button type="button" className="orders-sort-button" onClick={() => updateSort('numero')}>
-                          <span>N&ordm;</span>
-                          {sortKey === 'numero' && <span className="orders-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                        </button>
-                      </th>
-                      <th className="orders-col-fecha" aria-sort={sortAriaValue('fecha')}>
-                        <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updateSort('fecha')}>
-                          <span>Fecha</span>
-                          {sortKey === 'fecha' && <span className="orders-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                        </button>
-                      </th>
-                      <th className="orders-col-semana" aria-sort={sortAriaValue('semana')}>
-                        <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updateSort('semana')}>
-                          <span>Sem.</span>
-                          {sortKey === 'semana' && <span className="orders-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                        </button>
-                      </th>
-                      <th className="orders-col-total" aria-sort={sortAriaValue('total')}>
-                        <button type="button" className="orders-sort-button" onClick={() => updateSort('total')}>
-                          <span>Total Kg</span>
-                          {sortKey === 'total' && <span className="orders-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                        </button>
-                      </th>
-                      <th className="orders-col-estado" aria-sort={sortAriaValue('estado')}>
-                        <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updateSort('estado')}>
-                          <span>Edo.</span>
-                          {sortKey === 'estado' && <span className="orders-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                        </button>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleOrderRows.map((entry, index) =>
-                      entry.type === 'data' ? (
-                        <tr
-                          key={entry.row.pedido_id}
-                          className={entry.row.pedido_id === selectedOrder?.pedido_id ? 'row-selected' : ''}
-                          onClick={() => setSelectedCandidateId(entry.row.pedido_id)}
-                        >
-                          <td className="orders-col-almacen">{entry.row.almacen_nombre || entry.row.almacen_id || '-'}</td>
-                          <td className="orders-col-num">{entry.row.pedido_numero || '-'}</td>
-                          <td className="orders-col-fecha">{formatDate(entry.row.pedido_fecha)}</td>
-                          <td className="orders-col-semana">{entry.row.semana}</td>
-                          <td className="orders-col-total">{formatNumber(safeNumber(entry.row.total_kg))} kg</td>
-                          <td className="orders-col-estado">{entry.row.pedido_estado || '-'}</td>
-                        </tr>
-                      ) : (
-                        <tr key={`empty-${index}`} className="orders-empty-row" aria-hidden="true">
-                          <td className="orders-col-almacen">&nbsp;</td>
-                          <td className="orders-col-num">&nbsp;</td>
-                          <td className="orders-col-fecha">&nbsp;</td>
-                          <td className="orders-col-semana">&nbsp;</td>
-                          <td className="orders-col-total">&nbsp;</td>
-                          <td className="orders-col-estado">&nbsp;</td>
-                        </tr>
-                      ),
+                        {p.notes.map((n) => {
+                          const entries = p.own.filter((r) => r.albaran_id === n.albaran_id)
+                          return (
+                            <option key={n.albaran_id} value={n.albaran_id}>
+                              {n.albaran_numero} · {date(n.albaran_fecha)} ·{' '}
+                              {entries.some((r) => r.recepcion_fisica_pendiente)
+                                ? 'En tránsito'
+                                : 'Llegada ' + date(entries[0]?.fecha_recepcion_fisica)}
+                            </option>
+                          )
+                        })}
+                      </select>
                     )}
-                  </tbody>
-                  </table>
-                </div>
-                <div className="orders-list-footer">
-                  <strong>TOTAL</strong>
-                  <span className="orders-list-footer-value">{formatNumber(listTotalKg)} kg</span>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
-
-        <aside className="panel-section orders-detail-panel">
-          <div className="section-heading section-heading-compact">
-            <div>
-              <h3>Detalle del pedido</h3>
-              <p>Cabecera, lineas y pendientes del pedido seleccionado.</p>
-            </div>
-          </div>
-
-          <div className="orders-detail-meta-grid">
-            <label className="orders-detail-field">
-              <span>Almacen</span>
-              <input className="input" readOnly value={selectedOrder?.almacen_nombre || selectedOrder?.almacen_id || '-'} />
-            </label>
-            <label className="orders-detail-field">
-              <span>Semana</span>
-              <input className="input" readOnly value={selectedOrder ? String(selectedOrder.semana) : '-'} />
-            </label>
-            <label className="orders-detail-field">
-              <span>Fecha</span>
-              <input className="input" readOnly value={formatDate(selectedOrder?.pedido_fecha)} />
-            </label>
-            <label className="orders-detail-field">
-              <span>Numero</span>
-              <input className="input" readOnly value={selectedOrder?.pedido_numero || '-'} />
-            </label>
-          </div>
-
-          <div className="orders-tabs" role="tablist" aria-label="Detalle del pedido">
-            {DETAIL_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.key}
-                className={`orders-tab-btn ${activeTab === tab.key ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.key)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="toolbar orders-detail-actions">
-            <button type="button" className="orders-action-btn orders-action-btn-success">
-              Anadir
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-warning">
-              Editar
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-danger">
-              Eliminar
-            </button>
-            <button type="button" className="orders-action-btn orders-action-btn-warning">
-              Editar pedido
-            </button>
-          </div>
-
-          <div className="orders-detail-scroll">
-            {detailQuery.loading && <LoadingState />}
-            {!detailQuery.loading && detailQuery.error && <ErrorState>{detailQuery.error}</ErrorState>}
-            {!detailQuery.loading && !detailQuery.error && !selectedOrder && (
-              <EmptyState>Selecciona un pedido para ver detalle.</EmptyState>
-            )}
-
-            {!detailQuery.loading && !detailQuery.error && selectedOrder && activeTab === 'pedido' && (
-              <div className="orders-tab-stack">
-                <div className="table-wrap orders-detail-table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th className="orders-detail-col-code" aria-sort={detailSortAriaValue('code')}>
-                          <button type="button" className="orders-sort-button" onClick={() => updateDetailSort('code')}>
-                            <span>Cod.</span>
-                            {detailSortKey === 'code' && (
-                              <span className="orders-sort-indicator">{detailSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-name" aria-sort={detailSortAriaValue('name')}>
-                          <button type="button" className="orders-sort-button" onClick={() => updateDetailSort('name')}>
-                            <span>Nombre</span>
-                            {detailSortKey === 'name' && (
-                              <span className="orders-sort-indicator">{detailSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-qty" aria-sort={detailSortAriaValue('qty')}>
-                          <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updateDetailSort('qty')}>
-                            <span>Cantidad</span>
-                            {detailSortKey === 'qty' && (
-                              <span className="orders-sort-indicator">{detailSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-kg" aria-sort={detailSortAriaValue('kg')}>
-                          <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updateDetailSort('kg')}>
-                            <span>Kg</span>
-                            {detailSortKey === 'kg' && (
-                              <span className="orders-sort-indicator">{detailSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                      </tr>
-                    </thead>
-                  <tbody>
-                    {sortedDetailRows.length ? (
-                      sortedDetailRows.map((item) => (
-                          <tr key={item.item_id}>
-                            <td className="orders-detail-col-code">{getArticleDisplay(item.articulo_id).code}</td>
-                            <td className="orders-detail-col-name">{getArticleDisplay(item.articulo_id).name}</td>
-                            <td className="orders-detail-col-qty">{formatNumber(safeNumber(item.articulo_cantidad))}</td>
-                            <td className="orders-detail-col-kg">{formatNumber(resolveLineKg(item))} kg</td>
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={4}>
-                            <EmptyState>No hay lineas para el pedido seleccionado.</EmptyState>
-                          </td>
-                        </tr>
+                    <Grid
+                      heads={['Código', 'Artículo / lote', 'Doc.', 'Recib.', 'Propias', 'Otros pedidos']}
+                      rows={receipt.map((r) => ({
+                        key: r.item_id,
+                        active: r === line,
+                        select: () => L(r.item_id),
+                        cells: [
+                          r.articulo_codigo,
+                          <>
+                            {product(r.articulo_id)}
+                            <small>
+                              {r.articulo_lote} · {date(r.articulo_caducidad)}
+                            </small>
+                          </>,
+                          fmt(r.articulo_cantidad),
+                          r.recepcion_fisica_pendiente ? '—' : fmt(r.units),
+                          fmt(r.split[pid] || 0),
+                          <>
+                            {Object.entries(r.split)
+                              .filter(([k]) => k !== pid)
+                              .map(([k, n]) => (
+                                <div key={k}>{link(k, fmt(n) + ' →')}</div>
+                              ))}
+                            {r.review && 'Revisar'}
+                          </>,
+                        ],
+                      }))}
+                    />
+                    {line && (
+                      <div className="od-split">
+                        <b>
+                          <ArrowLeftRight /> {product(line.articulo_id)} · {fmt(line.units)} uds.
+                        </b>
+                        <div className="od-track">
+                          {splits.map(([k, n], i) => (
+                            <i
+                              key={k}
+                              style={{
+                                width: (100 * n) / (line.units || 1) + '%',
+                                background: k === pid ? '#4268d7' : 'hsl(' + (265 + i * 8) + ' 56% 57%)',
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <div className="od-links">
+                          {splits.map(([k, n]) => (
+                            <span key={k}>
+                              {k === pid ? 'Este pedido' : link(k, 'Ver')} · {fmt(n)} uds. ·{' '}
+                              {fmt(n * weight(line))} kg
+                            </span>
+                          ))}
+                          {line.units - sum(splits, (x) => x[1]) > 0.00001 && (
+                            <span>Sin asignar / excedente {fmt(line.units - sum(splits, (x) => x[1]))}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    <footer>
+                      Entrada física {fmt(sum(receipt, (r) => received(r) * weight(r)))} kg{' '}
+                      <b>
+                        Este pedido{' '}
+                        {fmt(
+                          sum(receipt, (r) =>
+                            r.recepcion_fisica_pendiente ? 0 : (r.split[pid] || 0) * weight(r),
+                          ),
+                        )}{' '}
+                        kg
+                      </b>
+                    </footer>
+                  </>
+                )}
+                {tab === 2 && (
+                  <>
+                    <div className="od-tools">
+                      {action('Nueva', { kind: 'Nueva incidencia' }, add && !!p.own.length)}
+                      {action('Registrar faltante', { kind: 'Registrar faltante' }, add && !!p.own.length)}
+                      {action('Editar', { kind: 'Editar incidencia', incident }, edit && !!incident)}
+                      {action('Imágenes', { kind: 'Imágenes', incident }, !!incident)}
+                      {incident?.shortage &&
+                        action('Gestionar faltante', { kind: 'Gestionar faltante', incident }, edit)}
+                      <button
+                        disabled={!incident || !del}
+                        onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                    <Grid
+                      heads={['Fecha', 'Artículo', 'Lote', 'Albarán', 'Uds.', 'Estado']}
+                      rows={p.incidents.map((x) => {
+                        const r = p.own.find((a) => a.item_id === x.albaran_item_id)
+                        return {
+                          key: x.incidencia_id,
+                          select: () => J(x.incidencia_id),
+                          active: incident === x,
+                          cells: [
+                            date(x.fecha_incidencia),
+                            r && product(r.articulo_id),
+                            r?.articulo_lote,
+                            r?.albaran_numero,
+                            fmt(x.unidades_afectadas),
+                            x.shortage || 'Observación',
+                          ],
+                        }
+                      })}
+                    />
+                    {incident && <footer>{incident.observaciones}</footer>}
+                  </>
+                )}
+                {tab === 3 && (
+                  <>
+                    <div className="od-tools">
+                      {action('Importar factura', { kind: 'Importar factura' }, add && edit)}
+                      <button
+                        disabled={!del || !inv}
+                        onClick={() => remove('invoice', inv.factura_id, 'la factura')}
+                      >
+                        Eliminar factura
+                      </button>
+                      {inv && (
+                        <select aria-label="Factura" value={inv.factura_id} onChange={(e) => I(e.target.value)}>
+                          {invoices.map((x) => (
+                            <option key={x.factura_id} value={x.factura_id}>
+                              {x.factura_numero} · {date(x.factura_fecha)}
+                            </option>
+                          ))}
+                        </select>
                       )}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="orders-tab-footer">
-                  <strong>TOTAL</strong>
-                  <span className="orders-tab-footer-qty">{formatNumber(detailLineQty)}</span>
-                  <span className="orders-tab-footer-kg">{formatNumber(detailLineKg)} kg</span>
-                </div>
+                    </div>
+                    <Grid
+                      heads={['Código', 'Producto', 'Uds.', 'Kg/l', 'Precio', '']}
+                      rows={billed.map((b) => ({
+                        key: b.item_id,
+                        cells: [
+                          b.articulo_codigo,
+                          b.articulo_descripcion,
+                          fmt(b.articulo_cantidad),
+                          fmt(b.articulo_kilos),
+                          fmt(b.precio_unitario) + ' €',
+                          action('Editar', { kind: 'Editar factura', bill: b }, edit),
+                        ],
+                      }))}
+                    />
+                    {inv && (
+                      <footer>
+                        Albarán {inv.albaran_numero}
+                        <b>Total {fmt(inv.total_factura)} €</b>
+                      </footer>
+                    )}
+                  </>
+                )}
+                {tab === 4 && (
+                  <>
+                    <div className="od-tools">
+                      <button aria-pressed={!history} onClick={() => H(false)}>
+                        Pendientes actuales
+                      </button>
+                      <button aria-pressed={history} onClick={() => H(true)}>
+                        Historial de asignaciones
+                      </button>
+                    </div>
+                    {history ? (
+                      <Grid
+                        heads={['Albarán', 'Artículo', 'Pedido relacionado', 'Uds.', 'Kg', 'Estado']}
+                        rows={p.links.map((l) => ({
+                          key: l.r.item_id + l.other,
+                          cells: [
+                            l.r.albaran_numero,
+                            product(l.r.articulo_id),
+                            link(l.other, l.out ? '↗ Para' : '↙ Desde'),
+                            fmt(l.qty),
+                            fmt(l.qty * weight(l.r)),
+                            l.r.recepcion_fisica_pendiente ? 'En tránsito' : 'Recibido',
+                          ],
+                        }))}
+                      />
+                    ) : (
+                      <Grid
+                        heads={['Código', 'Descripción', 'Origen', 'Uds.', 'Asignado', 'Sin servir', 'Kg']}
+                        rows={pending.map((a) => ({
+                          key: a.origin + a.id,
+                          cells: [
+                            d.products[a.id]?.code,
+                            product(a.id),
+                            link(a.origin, 'N.º'),
+                            fmt(a.qty),
+                            fmt(a.documented),
+                            fmt(a.pending),
+                            fmt(a.pending * a.w),
+                          ],
+                        }))}
+                      />
+                    )}
+                    <footer>
+                      Pendiente de albarán · almacén <b>{fmt(sum(pending, (a) => a.pending * a.w))} kg</b>
+                    </footer>
+                  </>
+                )}
               </div>
             )}
-
-            {!detailQuery.loading && !detailQuery.error && selectedOrder && activeTab === 'albaran' && (
-              <div className="orders-tab-stack">
-                <EmptyState>{`Albaran ${selectedOrder.pedido_albaran_numero || '-'} pendiente de conexion read-only.`}</EmptyState>
-                <div className="orders-tab-footer">
-                  <strong>TOTAL</strong>
-                  <span>{selectedOrder.pedido_albaran_numero || '-'}</span>
-                </div>
-              </div>
-            )}
-
-            {!detailQuery.loading && !detailQuery.error && selectedOrder && activeTab === 'factura' && (
-              <div className="orders-tab-stack">
-                <EmptyState>{`Factura ${selectedOrder.pedido_factura_numero || '-'} pendiente de conexion read-only.`}</EmptyState>
-                <div className="orders-tab-footer">
-                  <strong>TOTAL</strong>
-                  <span>{selectedOrder.pedido_factura_numero || '-'}</span>
-                </div>
-              </div>
-            )}
-
-            {!detailQuery.loading && !detailQuery.error && selectedOrder && activeTab === 'pendientes' && (
-              <div className="orders-tab-stack">
-                <div className="table-wrap orders-detail-table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th className="orders-detail-col-pending-code" aria-sort={pendingSortAriaValue('code')}>
-                          <button type="button" className="orders-sort-button" onClick={() => updatePendingSort('code')}>
-                            <span>Cod.</span>
-                            {pendingSortKey === 'code' && (
-                              <span className="orders-sort-indicator">{pendingSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-pending-num" aria-sort={pendingSortAriaValue('pedida')}>
-                          <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updatePendingSort('pedida')}>
-                            <span>Pedida</span>
-                            {pendingSortKey === 'pedida' && (
-                              <span className="orders-sort-indicator">{pendingSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-pending-num" aria-sort={pendingSortAriaValue('recibida')}>
-                          <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updatePendingSort('recibida')}>
-                            <span>Recibida</span>
-                            {pendingSortKey === 'recibida' && (
-                              <span className="orders-sort-indicator">{pendingSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-pending-num" aria-sort={pendingSortAriaValue('pendiente')}>
-                          <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updatePendingSort('pendiente')}>
-                            <span>Pendiente</span>
-                            {pendingSortKey === 'pendiente' && (
-                              <span className="orders-sort-indicator">{pendingSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                        <th className="orders-detail-col-pending-state" aria-sort={pendingSortAriaValue('estado')}>
-                          <button type="button" className="orders-sort-button orders-sort-button-center" onClick={() => updatePendingSort('estado')}>
-                            <span>Estado</span>
-                            {pendingSortKey === 'estado' && (
-                              <span className="orders-sort-indicator">{pendingSortDirection === 'asc' ? '▲' : '▼'}</span>
-                            )}
-                          </button>
-                        </th>
-                      </tr>
-                    </thead>
-                  <tbody>
-                    {sortedPendingRows.length ? (
-                      sortedPendingRows.map((row) => (
-                          <tr key={row.pendiente_id}>
-                            <td className="orders-detail-col-pending-code">{getArticleDisplay(row.articulo_id).code}</td>
-                            <td className="orders-detail-col-pending-num">{formatNumber(safeNumber(row.cantidad_pedida))}</td>
-                            <td className="orders-detail-col-pending-num">{formatNumber(safeNumber(row.cantidad_recibida))}</td>
-                            <td className="orders-detail-col-pending-num">{formatNumber(safeNumber(row.cantidad_pendiente))}</td>
-                            <td className="orders-detail-col-pending-state">{row.estado || '-'}</td>
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={5}>
-                            <EmptyState>Sin pendientes.</EmptyState>
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="orders-tab-footer">
-                  <strong>TOTAL</strong>
-                  <span>{formatNumber(pendingQty)} kg</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </aside>
+          </article>
+        </div>
       </div>
-    </section>
+      {task && (
+        <OrderDialog
+          task={task}
+          o={o}
+          d={d}
+          orders={orders}
+          close={() => {
+            open(null)
+            say('')
+          }}
+          run={run}
+          busy={busy}
+          msg={msg}
+          go={go}
+        />
+      )}
+    </>
   )
 }
