@@ -13,11 +13,11 @@ from sqlmodel import Session
 from app.api.errors import bad_request, not_found
 from app.api.uploads import upload_to_temp_file_path
 from app.core.database import engine
-from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncidenciaImagen
+from app.models import Pedido, AlbaranItem, PedidoRecepcionRevision, PedidoIncidenciaImagen, PedidoFaltante
 from app.services.order_desk import ledger
 from app.services.order_document_import_service import OrderDocumentImportService
 from app.services.order_export_service import OrderExportService
-from app.services.order_incident_service import OrderIncidentService
+from app.services.order_incident_service import OrderIncidentService, MAX_IMAGE_BYTES, ALLOWED_IMAGE_SUFFIXES
 from app.services.order_mail_flow_service import OrderMailFlowService
 from app.services.order_receipt_assignment_service import (
     receipt_candidates, receipt_fingerprint, save_receipt_split, sync_receipt_pending)
@@ -190,10 +190,21 @@ def picture(image_id: str):
 
 @router.post("/image/{uid}")
 async def add_picture(uid: str, file: UploadFile):
-    path = await upload_to_temp_file_path(file, field_name="Imagen", allowed_suffixes={".jpg",".jpeg",".png"})
+    with Session(engine) as db:
+        shortage = db.get(PedidoFaltante, uid) is not None
+    if file.size is not None and file.size > MAX_IMAGE_BYTES:
+        raise bad_request("El archivo supera el límite de 10 MB.")
+    allowed = set(ALLOWED_IMAGE_SUFFIXES)
+    if shortage:
+        allowed.add(".pdf")
+    path = await upload_to_temp_file_path(file, field_name="Adjunto", allowed_suffixes=allowed)
     try:
         with validated():
-            OrderIncidentService().add_image(uid, path)
+            service = OrderIncidentService()
+            if shortage:
+                service.add_attachment(uid, path)
+            else:
+                service.add_image(uid, path)
     finally:
         path.unlink(missing_ok=True)
 

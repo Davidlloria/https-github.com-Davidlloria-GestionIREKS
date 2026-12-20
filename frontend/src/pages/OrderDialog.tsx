@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { apiGet, apiPost, apiPut, apiPostForm, apiDelete } from '../api/http'
+import { apiGet, apiPut, apiPostForm, apiDelete } from '../api/http'
 import {
   createOrder,
   updateOrder,
@@ -62,6 +62,12 @@ type Props = {
 }
 function Picture({ id }: { id: string }) {
   const q = useAsyncResource(() => apiGet<string>(base + 'image/' + id), '', [id])
+  if (q.data?.startsWith('JVBER'))
+    return (
+      <a download={'justificante-' + id + '.pdf'} href={'data:application/pdf;base64,' + q.data}>
+        Descargar justificante PDF
+      </a>
+    )
   return q.data ? (
     <img alt="Incidencia" src={'data:image/jpeg;base64,' + q.data} />
   ) : (
@@ -135,7 +141,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
   const single = p.lines.find((l) => l.item_id === selected)
   const sumkg = sum(keys, (id) => (counts[id] || 0) * (d.products[id]?.weight || 0))
   const upload = k.startsWith('Importar')
-  const inc = ['Registrar faltante', 'Editar incidencia', 'Nueva incidencia'].includes(k)
+  const inc = k === 'Editar incidencia'
   const images = d.images.filter((i) => i.incident === x?.incidencia_id)
   function move(id: string, n: number) {
     const i = keys.indexOf(id)
@@ -237,16 +243,12 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
           allocations: allocation,
           excess: extra,
         })
-      } else if (k === 'Registrar faltante')
-        await apiPost(base + 'shortage/' + pid + '/' + str('line'), {
-          received: num('qty'),
-          observations: str('text'),
-          incident_date: str('date'),
+      } else if (inc && x) {
+        await apiPut(base + 'incident/' + x.incidencia_id, {
+          unidades_afectadas: num('qty'),
+          observaciones: str('text'),
+          fecha_incidencia: str('date'),
         })
-      else if (inc) {
-        const body = { unidades_afectadas: num('qty'), observaciones: str('text'), fecha_incidencia: str('date') }
-        if (x) await apiPut(base + 'incident/' + x.incidencia_id, body)
-        else await apiPost(base + 'incident/' + pid + '/' + str('line'), body)
       } else if (k === 'Gestionar faltante' && x)
         await apiPut(base + 'shortage/' + x.incidencia_id, {
           action: str('action'),
@@ -281,7 +283,7 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
     <div className="od-mask">
       <form role="dialog" aria-modal="true" aria-label={k} onSubmit={submit}>
         <h3>
-          {k}{' '}
+          {k === 'Imágenes' ? 'Adjuntos' : k}{' '}
           {task.pending
             ? ' · ' +
               (orders.find((a) => a.pedido_id === task.pending?.origin && !isCadelsa(a))?.pedido_numero ||
@@ -575,34 +577,13 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
           )}
           {inc && (
             <>
-              {!x && (
-                <label>
-                  Artículo y lote
-                  <select name="line" required defaultValue={task.receiptId}>
-                    {p.own
-                      .filter((r) => k !== 'Registrar faltante' || !r.recepcion_fisica_pendiente)
-                      .map((r) => (
-                        <option key={r.item_id} value={r.item_id}>
-                          {product(r.articulo_id)} · {r.articulo_lote} · {r.albaran_numero}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
               <label>
                 Fecha
                 <input type="date" name="date" required defaultValue={x?.fecha_incidencia || today()} />
               </label>
               <label>
-                {k === 'Registrar faltante' ? 'Unidades recibidas' : 'Unidades afectadas'}
-                <input
-                  name="qty"
-                  required
-                  type="number"
-                  step={k === 'Registrar faltante' ? '.01' : '1'}
-                  min="0"
-                  defaultValue={x?.unidades_afectadas}
-                />
+                Unidades afectadas
+                <input name="qty" required type="number" step={1} min="0" defaultValue={x?.unidades_afectadas} />
               </label>
               <label>
                 Observaciones
@@ -648,9 +629,9 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
                   {can('orders', 8) && (
                     <button
                       type="button"
-                      onClick={() => confirm('¿Eliminar imagen?') && run(() => apiDelete(base + 'image/' + a.id))}
+                      onClick={() => confirm('¿Eliminar adjunto?') && run(() => apiDelete(base + 'image/' + a.id))}
                     >
-                      Eliminar imagen
+                      Eliminar adjunto
                     </button>
                   )}
                 </div>
@@ -662,7 +643,15 @@ export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, bus
               type="file"
               required
               disabled={!!preview}
-              accept={upload ? (cad ? '.pdf,.xlsx' : '.pdf') : '.png,.jpg,.jpeg'}
+              accept={
+                upload
+                  ? cad
+                    ? '.pdf,.xlsx'
+                    : '.pdf'
+                  : x?.shortage
+                    ? '.png,.jpg,.jpeg,.webp,.pdf'
+                    : '.png,.jpg,.jpeg,.webp'
+              }
               onChange={(e) => setFile(e.target.files?.[0])}
             />
           )}

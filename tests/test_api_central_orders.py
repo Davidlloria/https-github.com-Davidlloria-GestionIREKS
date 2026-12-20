@@ -114,3 +114,33 @@ def test_desk_pending_and_mapping(monkeypatch):
     assert c.delete(url + "?expected=2.5").status_code == 200
     with Session(db) as session:
         assert session.get(PedidoItem, "line").articulo_cantidad == 6
+
+
+def test_incident_attachments(monkeypatch, tmp_path):
+    from app.api.routers import order_desk
+    from app.services import order_incident_service as incidents
+    from app.services.order_shortage_service import OrderShortageService
+    db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(db)
+    monkeypatch.setattr(order_desk, "engine", db)
+    monkeypatch.setattr(incidents, "engine", db)
+    service = incidents.OrderIncidentService(data_dir=tmp_path)
+    monkeypatch.setattr(order_desk, "OrderIncidentService", lambda: service)
+    monkeypatch.setattr(order_desk, "OrderShortageService", lambda: OrderShortageService(db_engine=db))
+    with Session(db) as session:
+        session.add(Pedido(pedido_id="p", almacen_id="central", pedido_numero="P"))
+        session.add(AlbaranItem(item_id="r", pedido_id="p", articulo_cantidad=12))
+        session.commit()
+    c = TestClient(create_app())
+    other = c.post("/orders/desk/incident/p/r", json=dict(unidades_afectadas=1,
+        observaciones="Envase", fecha_incidencia=date.today().isoformat())).json()
+    missing = c.post("/orders/desk/shortage/p/r", json=dict(received=10,
+        observations="Recuento", incident_date=date.today().isoformat())).json()
+    url = "/orders/desk/image/"
+    pdf = {"file": ("acta.pdf", b"%PDF-1.4")}
+    assert c.post(url + other, files=pdf).status_code == 400
+    assert c.post(url + missing, files=pdf).status_code == 200
+    assert c.post(url + other, files={"file": ("foto.webp", b"RIFF1234WEBP")}).status_code == 200
+    assert c.post(url + other, files={"file": ("foto.png", b"x" * (incidents.MAX_IMAGE_BYTES + 1))}).status_code == 400
+    assert len(service.list_images(other)) == len(service.list_images(missing)) == 1
+    assert c.get(url + service.list_images(missing)[0].imagen_id).json().startswith("JVBER")

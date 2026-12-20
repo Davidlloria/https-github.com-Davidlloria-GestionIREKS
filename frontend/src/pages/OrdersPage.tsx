@@ -36,6 +36,7 @@ import {
   type Receipt,
 } from './orderLedger'
 import { OrderDialog, type Task } from './OrderDialog'
+import { ReceiptIncident } from './ReceiptIncident'
 import './OrdersPage.css'
 
 const tabs = ['Pedido', 'Albarán', 'Incidencias', 'Factura', 'Pendientes']
@@ -854,6 +855,20 @@ function Workspace({
                         edit && receipt.some((r) => r.recepcion_fisica_pendiente),
                       )}
                       {action('Repartir', { kind: 'Repartir', line }, edit && !!line)}
+                      <button
+                        className="od-short"
+                        disabled={!add || !line || line.recepcion_fisica_pendiente}
+                        onClick={() => open({ kind: 'Registrar faltante', receiptId: line.item_id })}
+                      >
+                        Registrar faltante
+                      </button>
+                      <button
+                        className="od-other"
+                        disabled={!add || !line}
+                        onClick={() => open({ kind: 'Nueva incidencia', receiptId: line.item_id })}
+                      >
+                        Otra incidencia
+                      </button>
                     </div>
                     <div className="od-notes">
                       <Grid
@@ -974,10 +989,14 @@ function Workspace({
                   <>
                     <div className="od-tools">
                       {action('Nueva', { kind: 'Nueva incidencia' }, add && !!p.own.length)}
-                      {action('Registrar faltante', { kind: 'Registrar faltante' }, add && !!p.own.length)}
+                      {action(
+                        'Registrar faltante',
+                        { kind: 'Registrar faltante' },
+                        add && p.own.some((r) => !r.recepcion_fisica_pendiente),
+                      )}
                       {!incident?.shortage &&
                         action('Editar', { kind: 'Editar incidencia', incident }, edit && !!incident)}
-                      {action('Imágenes', { kind: 'Imágenes', incident }, !!incident)}
+                      {action('Adjuntos', { kind: 'Imágenes', incident }, !!incident)}
                       {incident?.shortage &&
                         action('Gestionar faltante', { kind: 'Gestionar faltante', incident }, edit)}
                       <button
@@ -1005,7 +1024,7 @@ function Workspace({
                             (x.shortage || 'Observación') +
                               ' · ' +
                               d.images.filter((a) => a.incident === x.incidencia_id).length +
-                              ' fotos',
+                              ' adjuntos',
                           ],
                         }
                       })}
@@ -1112,28 +1131,53 @@ function Workspace({
           </article>
         </div>
       </div>
-      {task && (
-        <OrderDialog
-          key={task.line?.item_id}
-          selectReceipt={(r) => {
-            N(r.albaran_id)
-            L(r.item_id)
-            say('')
-            open({ kind: 'Repartir', line: r })
-          }}
-          task={task}
-          o={o}
-          d={d}
-          orders={orders}
-          close={() => {
-            open(null)
-            say('')
-          }}
-          run={run}
+      {task && (task.kind === 'Registrar faltante' || task.kind === 'Nueva incidencia') ? (
+        <ReceiptIncident
+          shortage={task.kind === 'Registrar faltante'}
+          initial={task.receiptId}
+          rows={p.own}
+          products={d.products}
           busy={busy}
           msg={msg}
-          go={go}
+          run={run}
+          onCreated={(uid) => {
+            J(uid)
+            choose(2)
+          }}
+          close={(uid) => {
+            open(null)
+            say('')
+            if (uid) {
+              J(uid)
+              choose(2)
+              refresh()
+            }
+          }}
         />
+      ) : (
+        task && (
+          <OrderDialog
+            key={task.line?.item_id}
+            selectReceipt={(r) => {
+              N(r.albaran_id)
+              L(r.item_id)
+              say('')
+              open({ kind: 'Repartir', line: r })
+            }}
+            task={task}
+            o={o}
+            d={d}
+            orders={orders}
+            close={() => {
+              open(null)
+              say('')
+            }}
+            run={run}
+            busy={busy}
+            msg={msg}
+            go={go}
+          />
+        )
       )}
     </>
   )
