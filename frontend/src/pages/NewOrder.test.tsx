@@ -18,11 +18,13 @@ function openForm(state = '', focusId?: string) {
     almacen_id: 'x',
     almacen_nombre: 'IGSA',
     semana: 1,
+    pedido_estado: ['E', 'M', 'E', 'P'][i],
   })) as Order[]
   const p = { code: 'long', short_code: '123', name: 'A', weight: 10, active: true }
   const d = {
     warehouses: [{ value: 'x', label: 'IGSA' }],
     products: { a: p, b: { ...p, name: 'B' }, c: { ...p, name: 'Extra' } },
+    notes: [{ pedido_id: 'c' }],
     lines: state
       ? [
           { pedido_id: 'a', articulo_id: 'a', articulo_cantidad: 3 },
@@ -32,6 +34,9 @@ function openForm(state = '', focusId?: string) {
     pending: { x: [{ id: 'a', origin: 'a', pending: 8 }] },
     receipts: orders.map((o, i) => ({ pedido_id: o.pedido_id, articulo_id: 'a', units: i + 1 })),
   } as unknown as Desk
+  if (!state) d.lines.push({ pedido_id: 'a', articulo_id: 'a', articulo_cantidad: 2, item_id: 'a' })
+  for (const [pedido_id, articulo_cantidad] of [['b', 1.25], ['c', 6], ['d', 7]] as const)
+    d.lines.push({ pedido_id, articulo_id: 'a', articulo_cantidad, item_id: pedido_id })
   return render(
     <NewOrder
       order={state ? { ...orders[0], pedido_estado: state } : undefined}
@@ -50,6 +55,11 @@ function openForm(state = '', focusId?: string) {
     />,
   )
 }
+it.each(['', 'E'])('En curso excluye el propio pedido, los pendientes y los que tienen albarán (%s)', (state) => {
+  const { container } = openForm(state)
+  expect(screen.getByRole('columnheader', { name: 'En curso' })).toBeTruthy()
+  expect(container.querySelector('tbody tr')!.children[7].textContent).toBe(state ? '1,25' : '3,25')
+})
 it('suma albaranes seleccionados y limita a tres pedidos', () => {
   const { container } = openForm()
   const row = container.querySelector('tbody tr')!

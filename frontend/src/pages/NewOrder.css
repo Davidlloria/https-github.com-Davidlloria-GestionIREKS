@@ -94,7 +94,7 @@
   color: #354c69;
 }
 .od .np th:nth-child(2) {
-  width: 32%;
+  width: 29%;
 }
 .od .np :is(td, th):nth-child(4) {
   background: #eaf1ff;
@@ -102,6 +102,11 @@
   font-weight: 600;
 }
 .od .np :is(td, th):last-child {
+  color: #1263a5;
+  background: #edf7ff;
+  font-weight: 600;
+}
+.od .np :is(td, th):nth-child(7) {
   color: #7541aa;
   font-weight: 600;
 }

@@ -110,6 +110,19 @@ export function NewOrder({
     for (const r of d.pending[warehouse] ?? []) if (earlier.has(r.origin)) res[r.id] = (res[r.id] || 0) + r.pending
     return res
   }, [d, warehouse, options, day])
+  const inProgress = useMemo(() => {
+    const documented = new Set(d.notes.map((note) => note.pedido_id))
+    // M is an already sent order edited after export.
+    const open = new Set(options
+      .filter((o) => (o.pedido_estado === 'E' || o.pedido_estado === 'M') && !documented.has(o.pedido_id))
+      .map((o) => o.pedido_id))
+    const totals = new Map<string, number>()
+    for (const line of d.lines) {
+      if (open.has(line.pedido_id))
+        totals.set(line.articulo_id, (totals.get(line.articulo_id) ?? 0) + line.articulo_cantidad)
+    }
+    return totals
+  }, [options, d.notes, d.lines])
   const products = useMemo(
     () =>
       Object.entries(d.products)
@@ -411,6 +424,7 @@ export function NewOrder({
                     {['Ref.', 'Nombre', 'Peso', 'Uds.', 'Total kg', 'Ped. Ant', 'Pendiente'].map((h) => (
                       <th key={h}>{h}</th>
                     ))}
+                    <th title="Unidades de pedidos enviados o modificados sin albarán, excepto el actual">En curso</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -486,12 +500,13 @@ export function NewOrder({
                         <td>{fmt((qty || 0) * p.weight)}</td>
                         <td>{prev[id] ? fmt(prev[id]) : ''}</td>
                         <td>{pending[id] ? fmt(pending[id]) : ''}</td>
+                        <td>{inProgress.has(id) ? fmt(inProgress.get(id)!) : ''}</td>
                       </tr>
                     )
                   })}
                   {!matches.length && (
                     <tr>
-                      <td colSpan={7}>Sin artículos para estos filtros</td>
+                      <td colSpan={8}>Sin artículos para estos filtros</td>
                     </tr>
                   )}
                 </tbody>
