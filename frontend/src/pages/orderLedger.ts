@@ -150,3 +150,14 @@ export function isCadelsa(o?: Order) {
 export function visibleNumber(o: Order) {
   return isCadelsa(o) ? '' : o.pedido_numero
 }
+
+export function groupCases(items: Incident[]) {
+  const map = new Map<string, Incident[]>()
+  for (const item of items) {
+    const id = item.albaran_item_id
+    const list = map.get(id) ?? []
+    list.push(item)
+    map.set(id, list)
+  }
+  return map
+}

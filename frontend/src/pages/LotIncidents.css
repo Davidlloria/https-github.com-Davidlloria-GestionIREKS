@@ -1,0 +1,122 @@
+.od :is(.lot-bar, .lot-summary) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 3px 10px;
+  color: #563483;
+  flex: none;
+}
+.od .lot-bar button,
+.od .lot-summary button {
+  margin-left: auto;
+  padding: 4px 8px;
+  min-height: 24px;
+  flex: none;
+  color: #583998;
+}
+.od .lot-bar button[aria-pressed='true'],
+.od .lot-summary button {
+  background: #6441a4;
+  color: white;
+}
+.od .lot-product {
+  color: #7425a6;
+}
+.od tr:has(.lot-product) td:first-child {
+  box-shadow: inset 3px 0 #863dbb;
+  color: #7425a6;
+}
+.od td button.lot-count {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 6px;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  border-radius: 7px;
+  min-height: 24px;
+  padding: 2px 7px;
+  background: #f1e6ff;
+  color: #672898;
+  border: 1px solid currentColor;
+}
+.od td button.lot-count.pending {
+  background: #fff0db;
+  color: #914400;
+}
+.od td button.lot-count.closed {
+  background: #e1f6ea;
+  color: #126647;
+}
+.od .lot-summary {
+  background: #f5f2fb;
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.od .lot-summary :is(span, b) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.od .lot-summary b {
+  max-width: 29%;
+  flex: none;
+}
+.od .lot-summary :is(span, select) {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+}
+@media (max-height: 730px) {
+  .od .lot-bar,
+  .od .lot-summary {
+    margin-block: 1px;
+    padding-block: 1px;
+  }
+  .od .od-content:has(.lot-summary) .od-split {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 3px 10px;
+  }
+  .od .od-content:has(.lot-summary) .od-links {
+    grid-column: 1/-1;
+  }
+}
+
+.od .lot-count svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+@media (max-height: 680px) {
+  .od .od-content:has(.lot-bar) .od-notes {
+    --note-row: 21px;
+  }
+  .od .od-content:has(.lot-bar) .od-tools {
+    gap: 3px;
+    padding: 2px;
+  }
+  .od .od-content:has(.lot-bar) .od-tools button {
+    min-height: 22px;
+    padding: 3px;
+    font-size: 11px;
+  }
+  .od .lot-bar + .od-scroll :is(tbody td, thead th) {
+    padding-block: 2px;
+  }
+  .od .od-content:has(.lot-summary) .od-split {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .od .od-content:has(.lot-summary) .od-track {
+    flex: 1;
+    min-width: 35px;
+  }
+  .od .lot-summary button,
+  .od .lot-bar button {
+    padding: 2px 6px;
+  }
+}

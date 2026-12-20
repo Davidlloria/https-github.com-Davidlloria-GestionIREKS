@@ -49,6 +49,8 @@ import { ReceiptIncident } from './ReceiptIncident'
 import { CaseStatus, IncidentPanel } from './IncidentPanel'
 import { ReceiptSplit } from './ReceiptSplit'
 import './OrdersPage.css'
+import { groupCases } from './orderLedger'
+import { LotBadge, LotSummary } from './LotIncidents'
 
 const tabs = ['Pedido', 'Albarán', 'Incidencias', 'Factura', 'Pendientes']
 const icons = [ClipboardList, Package, TriangleAlert, FileText, Clock]
@@ -81,6 +83,14 @@ function Grid({
   }[]
 }) {
   const [by, set] = useState({ i: -1, d: 1 })
+  const selected = useRef<HTMLTableRowElement>(null)
+  const focusKey =
+    title === 'Incidencias del pedido' || title === 'Artículos del albarán'
+      ? rows.find((r) => r.active)?.key
+      : undefined
+  useEffect(() => {
+    if (focusKey) selected.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [focusKey])
 
   const sorted =
     by.i < 0
@@ -115,6 +125,7 @@ function Grid({
           {sorted.map((row) => (
             <tr
               key={row.key}
+              ref={row.active ? selected : null}
               onContextMenu={
                 context
                   ? (e) => {
@@ -290,6 +301,7 @@ function Workspace({
     return a && isCadelsa(a) ? date(a.pedido_fecha) : a?.pedido_numero || 'S/N'
   }
   function go(k: string, warehouse?: string) {
+    filterLots('')
     setClient(warehouse ?? orders.find((a) => a.pedido_id === k)?.almacen_id ?? '')
     Y('')
     F(1)
@@ -306,7 +318,14 @@ function Workspace({
   const inv = invoices.find((x) => x.factura_id === invoiceId) || invoices[0]
   const note = p.notes.find((x) => x.albaran_id === noteId) || p.notes[0]
   const receipt = note ? p.own.filter((x) => x.albaran_id === note.albaran_id) : []
-  const line = receipt.find((x) => x.item_id === lineId) || receipt[0]
+  const [filterNote, filterLots] = useState('')
+  const cases = groupCases(p.incidents)
+  const affected = receipt.filter((r) => cases.has(r.item_id))
+  const scope = JSON.stringify([pid, note?.albaran_id])
+  const filteredLots = filterNote === scope && affected.length > 0
+  const visibleLots = filteredLots ? affected : receipt
+  const line = visibleLots.find((x) => x.item_id === lineId) || visibleLots[0]
+  const selectedCases = line ? cases.get(line.item_id) : undefined
   const [caseView, showCase] = useState({ id: '', view: 'main' })
   const opened = p.incidents.filter((a) => a.shortage && a.shortage !== 'resuelta')
   const incident = p.incidents.find((x) => x.incidencia_id === incidentId) || opened[0] || p.incidents[0]
@@ -315,7 +334,7 @@ function Workspace({
   const product = (k: string) => d.products[k]?.name || 'Sin descripción'
   const weight = (r: Receipt) => d.products[r.articulo_id]?.weight || 0
   const ordered = orderTotals(p.items)
-  const delivered = receiptTotals(receipt, pid, weight)
+  const delivered = receiptTotals(visibleLots, pid, weight)
   const received = (r: Receipt) => (r.recepcion_fisica_pendiente ? 0 : r.units)
   const pending = (d.pending?.[o?.almacen_id || ''] ?? []).map((a) => ({ ...a, w: d.products[a.id]?.weight || 0 }))
   async function run(fn: () => Promise<unknown>) {
@@ -462,6 +481,7 @@ function Workspace({
           onClick={() => {
             say('')
             const r = p.own.find((r) => r.review) ?? p.own[0]
+            filterLots('')
             choose(1)
             N(r.albaran_id)
             L(r.item_id)
@@ -683,12 +703,14 @@ function Workspace({
                       aria-pressed={a === o}
                       onContextMenu={(e) => {
                         e.preventDefault()
+                        filterLots('')
                         pick(a.pedido_id)
                         N('')
                         L('')
                         showMenu({ id: a.pedido_id, x: e.clientX, y: e.clientY })
                       }}
                       onClick={() => {
+                        filterLots('')
                         pick(a.pedido_id)
                         N('')
                         L('')
@@ -778,13 +800,13 @@ function Workspace({
                     aria-selected={i === tab}
                     onClick={() => {
                       choose(i)
-                      L('')
+                      if (i !== 1 || tab !== 2) L('')
                     }}
                   >
                     <Icon />
                     {t}
                     {i > 0 && o && (
-                      <small>{[0, p.notes.length, opened.length, invoices.length, pending.length][i]}</small>
+                      <small>{[0, p.notes.length, p.incidents.length, invoices.length, pending.length][i]}</small>
                     )}
                   </button>
                 )
@@ -933,6 +955,7 @@ function Workspace({
                             key: n.albaran_id,
                             active: n === note,
                             select: () => {
+                              filterLots('')
                               N(n.albaran_id)
                               L('')
                             },
@@ -947,6 +970,21 @@ function Workspace({
                         })}
                       />
                     </div>
+                    {affected.length > 0 && (
+                      <div className="lot-bar">
+                        <b>Artículos del albarán</b>
+                        <button
+                          aria-pressed={filteredLots}
+                          onClick={() => {
+                            filterLots(filteredLots ? '' : scope)
+                            if (!filteredLots && !selectedCases) L(affected[0].item_id)
+                          }}
+                        >
+                          <TriangleAlert />
+                          {filteredLots ? 'Ver todas las líneas' : 'Con incidencias · ' + affected.length}
+                        </button>
+                      </div>
+                    )}
                     <Grid
                       title="Artículos del albarán"
                       context={context}
@@ -962,7 +1000,8 @@ function Workspace({
                       totals={{
                         span: 2,
                         tone: 'green',
-                        count: receipt.length,
+                        label: filteredLots ? 'SUBTOTAL' : 'TOTAL',
+                        count: visibleLots.length,
                         cells: [
                           delivered.units,
                           delivered.kg,
@@ -971,7 +1010,7 @@ function Workspace({
                           { value: delivered.other, kind: 'shared' },
                         ],
                       }}
-                      rows={receipt.map((r) => ({
+                      rows={visibleLots.map((r) => ({
                         key: r.item_id,
                         active: r === line,
                         sort: [
@@ -987,7 +1026,12 @@ function Workspace({
                         cells: [
                           r.articulo_codigo,
                           <>
-                            {product(r.articulo_id)}
+                            <LotBadge
+                              product={product(r.articulo_id)}
+                              lot={r.articulo_lote}
+                              cases={cases.get(r.item_id)}
+                              select={() => L(r.item_id)}
+                            />
                             <small>
                               {r.articulo_lote} · {date(r.articulo_caducidad)}
                             </small>
@@ -1007,6 +1051,18 @@ function Workspace({
                         ],
                       }))}
                     />
+                    {line && selectedCases && (
+                      <LotSummary
+                        key={line.item_id}
+                        lot={line.articulo_lote}
+                        cases={selectedCases}
+                        visit={(id) => {
+                          J(id)
+                          showCase({ id, view: 'main' })
+                          choose(2)
+                        }}
+                      />
+                    )}
                     {line && (
                       <div className="od-split">
                         <b>
