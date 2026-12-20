@@ -62,6 +62,7 @@ def test_order_desk_split(monkeypatch):
     assert c.put(url, json=body).status_code == 200
     assert c.put(url, json=body).status_code == 400
     data = c.get("/orders/desk/data").json()
+    assert isinstance(data["pending"], dict) and data["pending"]
     assert next(x for x in data["receipts"] if x["item_id"] == "b")["split"] == {"a":4,"b":10}
 
 

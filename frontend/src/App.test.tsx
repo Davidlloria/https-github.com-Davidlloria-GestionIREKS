@@ -6,7 +6,7 @@ vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
     path === '/orders/desk/data' ? Promise.resolve({
-      pending:{}, products:{}, cancelled:{}, warehouses:[], lines:[], receipts:[], notes:[],
+      pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[], receipts:[], notes:[],
       invoices:[], billed:[], incidents:[], images:[],
     }) : path === '/settings/users' ? Promise.resolve([]) : path === '/dashboard/summary' ? Promise.resolve({
       today: '2026-12-19', today_count: 0, courses: 0, expired: 0, expiring: 0,
@@ -728,7 +728,16 @@ describe('App shell smoke', () => {
     expect(screen.getByLabelText('Año')).toBeInTheDocument()
     expect(screen.getByLabelText('Mes inicial')).toBeInTheDocument()
     expect(screen.getByLabelText('Mes final')).toBeInTheDocument()
-    expect(screen.getByLabelText('Cliente/Distribuidor')).toBeInTheDocument()
+    expect(screen.getByLabelText('Cliente/Distribuidor')).toHaveValue('ALM-1')
+    fireEvent.change(screen.getByLabelText('Año'), {target:{value:''}})
+    fireEvent.contextMenu(screen.getByText('PED-1'))
+    expect(screen.getByText('Asignar recepciones')).toBeDisabled()
+    fireEvent.keyDown(window, {key:'Escape'})
+    expect(screen.queryByText('Asignar recepciones')).toBeNull()
+    for(const name of ['Albarán','Incidencias','Factura','Pendientes']){
+      fireEvent.click(screen.getByRole('tab',{name}))
+      expect(screen.getByRole('tabpanel',{name})).toBeInTheDocument()
+    }
     expect(screen.queryByRole('button', { name: 'Anterior' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Siguiente' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Pagina/i)).not.toBeInTheDocument()

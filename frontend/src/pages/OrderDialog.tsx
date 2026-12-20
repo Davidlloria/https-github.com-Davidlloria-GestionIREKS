@@ -13,6 +13,8 @@ import { useAsyncResource } from '../features/useAsyncResource'
 import { useCan } from '../session'
 import {
   base,
+  visibleNumber,
+  isCadelsa,
   date,
   fmt,
   today,
@@ -38,6 +40,7 @@ type Preview = {
   lines: { name: string; reference: string; issue: string; source: { units: number } }[]
 }
 type Props = {
+  selectReceipt: (r: Receipt) => void
   task: Task
   o?: Order
   d: Desk
@@ -56,7 +59,7 @@ function Picture({ id }: { id: string }) {
     <small>{q.error || 'Cargando…'}</small>
   )
 }
-export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: Props) {
+export function OrderDialog({ selectReceipt, task, o, d, orders, close, run, busy, msg, go }: Props) {
   const { kind: k, note, line, item, incident: x, bill: b } = task
   const can = useCan(),
     pid = o?.pedido_id || '',
@@ -67,6 +70,8 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
   const [warehouse, W] = useState(
     cad ? d.warehouses.find((a) => /cadelsa/i.test(a.label))?.value || '' : o?.almacen_id || '',
   )
+  const hideNumber =
+    isCadelsa(fresh ? undefined : o) || d.warehouses.some((w) => w.value === warehouse && /cadelsa/i.test(w.label))
   const [day, D] = useState(fresh || cad ? today() : o?.pedido_fecha || today())
   const [search, S] = useState(''),
     [filters, F] = useState(['', '', ''])
@@ -187,7 +192,11 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
       if (full) {
         const lines = keys.filter((id) => counts[id] > 0).map((id) => ({ articulo_id: id, uds: counts[id] }))
         if (!lines.length) throw new Error('Añade al menos una cantidad.')
-        const payload = { lines, pedido_fecha: day, pedido_numero: str('number') }
+        const payload = {
+          lines,
+          pedido_fecha: day,
+          pedido_numero: hideNumber && !fresh ? o!.pedido_numero : str('number'),
+        }
         const saved = fresh
           ? await createOrder({ ...payload, almacen_id: warehouse, is_pending: data.has('pending') })
           : await updateOrder(pid, { ...payload, submit_mode: data.has('pending') ? 'pendiente' : 'consignar' })
@@ -257,7 +266,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
     <div className="od-mask">
       <form role="dialog" aria-modal="true" aria-label={k} onSubmit={submit}>
         <h3>
-          {k} {o && !fresh && !cad ? ' · ' + o.pedido_numero : ''}
+          {k} {o && !fresh && !cad && !isCadelsa(o) ? ' · ' + visibleNumber(o) : ''}
         </h3>
         <fieldset disabled={busy || reading} className="od-dialog">
           {(full || cad) && (
@@ -292,17 +301,20 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
               </label>
               {full && (
                 <>
-                  <label>
-                    Número
-                    <input name="number" defaultValue={fresh ? '' : o?.pedido_numero} />
-                  </label>
+                  {!hideNumber && (
+                    <label>
+                      Número
+                      <input name="number" defaultValue={fresh ? '' : o?.pedido_numero} />
+                    </label>
+                  )}
                   <label>
                     Pedido anterior
                     <select value={prev} onChange={(e) => P(e.target.value)}>
                       <option value="">Último</option>
                       {previous.map((a) => (
                         <option key={a.pedido_id} value={a.pedido_id}>
-                          {a.pedido_numero} · {date(a.pedido_fecha)}
+                          {visibleNumber(a) && visibleNumber(a) + ' · '}
+                          {date(a.pedido_fecha)}
                         </option>
                       ))}
                     </select>
@@ -467,6 +479,33 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
           )}
           {line && (
             <>
+              <label>
+                Albarán · artículo · lote
+                <select
+                  disabled={busy}
+                  value={line.item_id}
+                  onChange={(e) => {
+                    const r = p.own.find((a) => a.item_id === e.target.value)
+                    if (!r) return
+                    const dirty =
+                      Object.keys({ ...line.split, ...allocation }).some(
+                        (id) => (allocation[id] || 0) !== (line.split[id] || 0),
+                      ) ||
+                      extra !==
+                        (line.review ? 0 : Math.max(0, line.units - sum(Object.values(line.split), (n) => n)))
+                    if (!dirty || window.confirm('¿Descartar el reparto sin guardar y cambiar de línea?'))
+                      selectReceipt(r)
+                  }}
+                >
+                  {p.own.map((r) => (
+                    <option key={r.item_id} value={r.item_id}>
+                      {r.review ? 'Revisar · ' : ''}
+                      {r.albaran_numero} · {product(r.articulo_id)} · {r.articulo_lote || 'Sin lote'} ·{' '}
+                      {fmt(r.units)} uds.
+                    </option>
+                  ))}
+                </select>
+              </label>
               <b>
                 {product(line.articulo_id)} · Lote {line.articulo_lote} · {fmt(line.units)} uds.
               </b>
@@ -474,7 +513,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg, go }: P
                 {review.error ||
                   review.data?.candidates.map((a) => (
                     <label key={a.pedido_id}>
-                      Pedido {a.numero} · {date(a.fecha)} · Disponible {fmt(a.pendiente)}
+                      Pedido {!hideNumber && a.numero} · {date(a.fecha)} · Disponible {fmt(a.pendiente)}
                       <input
                         type="number"
                         min="0"

@@ -445,3 +445,75 @@
 .od .od-order small {
   font-weight: 600;
 }
+
+.od .od-work :is(aside, article) > h3 {
+  height: clamp(40px, 5.4vh, 52px);
+  flex: none;
+  flex-wrap: nowrap;
+  padding: 0 12px;
+}
+.od .od-work aside > h3 {
+  background: #305bb4;
+  color: white;
+}
+.od .od-work aside > h3 small {
+  background: #ffffff26;
+  color: white;
+  padding: 3px 9px;
+  border-radius: 16px;
+}
+.od .od-work article > h3 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.od .od-work article > h3 button {
+  flex: none;
+}
+.od .od-client {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.od .od-client select {
+  flex: 1;
+  width: 0;
+  font-weight: 400;
+}
+.od .od-menu {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  width: 226px;
+  background: white;
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 28px #14294c33;
+  border-radius: 12px;
+  padding: 6px;
+}
+.od .od-menu button {
+  justify-content: start;
+  margin: 0 !important;
+  border: 0;
+  height: 37px;
+}
+.od .od-menu button:last-child {
+  border-top: 1px solid var(--edge);
+}
+.od [role='tab'] small {
+  background: #edf2fc;
+  border-radius: 10px;
+  padding: 1px 5px;
+}
+.od [role='tab'][aria-selected='true'] {
+  background: #eff4ff;
+  border-color: var(--blue);
+  color: var(--blue);
+}
+@media (max-width: 1200px) {
+  .od [role='tab'] small {
+    display: none;
+  }
+}

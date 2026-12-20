@@ -126,3 +126,10 @@ export function project(d: Desk, pid: string) {
             : ''
   return { lines, items, notes, own, links, incidents, status }
 }
+
+export function isCadelsa(o?: Order) {
+  return /cadelsa/i.test(o?.almacen_nombre ?? '')
+}
+export function visibleNumber(o: Order) {
+  return isCadelsa(o) ? '' : o.pedido_numero
+}

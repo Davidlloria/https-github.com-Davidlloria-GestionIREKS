@@ -34,10 +34,10 @@ def ledger():
         receipts = []
         for line in db.exec(select(AlbaranItem)):
             review = reviews.get(line.item_id)
-            pending = review and (review.estado in {"pendiente", "parcial"}
+            needs_review = review and (review.estado in {"pendiente", "parcial"}
                                   or receipt_fingerprint(line) != review.huella)
             receipts.append(dict(**line.model_dump(), units=line.cantidad_operativa,
-                                 review=bool(pending), split={pid: qty for pid, qty in
+                                 review=bool(needs_review), split={pid: qty for pid, qty in
                                  allocations.get(line.item_id, {}).items() if qty > 0}))
         makers = {m.fabricante_id: m.fabricante_nombre for m in db.exec(select(Fabricante))}
         families = {f.articulo_familia_id: f.articulo_familia_nombre for f in db.exec(select(Familia))}

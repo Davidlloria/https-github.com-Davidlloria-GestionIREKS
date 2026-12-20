@@ -21,7 +21,20 @@ import { useAsyncResource } from '../features/useAsyncResource'
 import { useCan } from '../session'
 import { apiDelete, apiPut } from '../api/http'
 import { deleteOrder } from '../api/orders'
-import { base, date, fmt, loadDesk, project, sum, today, type Order, type Desk, type Receipt } from './orderLedger'
+import {
+  isCadelsa,
+  visibleNumber,
+  base,
+  date,
+  fmt,
+  loadDesk,
+  project,
+  sum,
+  today,
+  type Order,
+  type Desk,
+  type Receipt,
+} from './orderLedger'
 import { OrderDialog, type Task } from './OrderDialog'
 import './OrdersPage.css'
 
@@ -43,7 +56,7 @@ function Grid({
   rows: { cells: ReactNode[]; sort?: (string | number)[]; key: string; select?: () => void; active?: boolean }[]
 }) {
   const [by, set] = useState({ i: -1, d: 1 })
-  if (!rows.length) return <p>Sin registros para esta selección.</p>
+
   const sorted =
     by.i < 0
       ? rows
@@ -67,6 +80,13 @@ function Grid({
           </tr>
         </thead>
         <tbody>
+          {!rows.length && (
+            <tr>
+              <td colSpan={heads.length} style={{ textAlign: 'center', padding: 18 }}>
+                Sin registros para esta selección.
+              </td>
+            </tr>
+          )}
           {sorted.map((row) => (
             <tr key={row.key} className={row.active ? 'picked' : ''} onClick={row.select}>
               {row.cells.map((cell, i) => (
@@ -108,10 +128,12 @@ function Header({
         Fecha
         <input type="date" disabled={disabled} value={day} onChange={(e) => setDay(e.target.value)} />
       </label>
-      <label>
-        N.º pedido
-        <input disabled={disabled} maxLength={100} value={num} onChange={(e) => setNum(e.target.value)} />
-      </label>
+      {!isCadelsa(o) && (
+        <label>
+          N.º pedido
+          <input disabled={disabled} maxLength={100} value={num} onChange={(e) => setNum(e.target.value)} />
+        </label>
+      )}
       <label>
         Llegada estimada<b>{isNaN(+eta) ? '—' : date(eta.toISOString().slice(0, 10))}</b>
       </label>
@@ -152,6 +174,35 @@ function Workspace({
     add = can('orders', 2),
     edit = can('orders', 4),
     del = can('orders', 8)
+  const [client, setClient] = useState(
+    () =>
+      d.warehouses.find((w) => /^igsa\b/i.test(w.label.trim()))?.value ??
+      orders.find((a) => /^igsa\b/i.test(a.almacen_nombre))?.almacen_id ??
+      '',
+  )
+  const [menu, showMenu] = useState<{ x: number; y: number; id: string } | null>(null)
+  useEffect(() => {
+    if (!menu) return
+    const close = () => showMenu(null)
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    const outside = (e: Event) => {
+      if (!(e.target instanceof Element && e.target.closest('.od-menu'))) close()
+    }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', key)
+    window.addEventListener('resize', close)
+    window.addEventListener('blur', close)
+    window.addEventListener('scroll', outside, true)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('blur', close)
+      window.removeEventListener('scroll', outside, true)
+    }
+  }, [menu])
   const [year, Y] = useState(current),
     [from, F] = useState(1),
     [to, T] = useState(12),
@@ -176,23 +227,28 @@ function Workspace({
     ({ E: 'Enviado', M: 'Modificado', P: 'Pendiente' } as Record<string, string>)[o.pedido_estado] ||
     'Borrador'
   const key = (o: Order) =>
-    [o.almacen_nombre, o.pedido_numero, o.pedido_fecha, o.semana, o.total_kg, state(o)][sort.i]
+    [o.almacen_nombre, visibleNumber(o), o.pedido_fecha, o.semana, o.total_kg, state(o)][sort.i]
   const filtered = orders
     .filter((o) => {
       const m = +o.pedido_fecha.slice(5, 7)
       return (
+        (!client || o.almacen_id === client) &&
         o.pedido_fecha.startsWith(year) &&
         m >= from &&
         m <= to &&
-        (o.almacen_nombre + ' ' + o.pedido_numero).toLowerCase().includes(search.toLowerCase())
+        (o.almacen_nombre + ' ' + visibleNumber(o)).toLowerCase().includes(search.toLowerCase())
       )
     })
     .sort((a, b) => sort.d * compare(key(a), key(b)))
   const o = filtered.find((x) => x.pedido_id === id) || filtered[0]
   const pid = o?.pedido_id || '',
     p = map.get(pid) ?? project(d, '')
-  const number = (k: string) => orders.find((a) => a.pedido_id === k)?.pedido_numero || 'S/N'
+  const number = (k: string) => {
+    const a = orders.find((x) => x.pedido_id === k)
+    return a && isCadelsa(a) ? date(a.pedido_fecha) : a?.pedido_numero || 'S/N'
+  }
   function go(k: string) {
+    setClient(orders.find((a) => a.pedido_id === k)?.almacen_id ?? '')
     Y('')
     F(1)
     T(12)
@@ -269,64 +325,105 @@ function Workspace({
   )
   const splits = line ? Object.entries(line.split) : []
   const years = [...new Set([current, ...orders.map((x) => x.pedido_fecha.slice(0, 4))])].sort().reverse()
-  return (
+  const actions = (context: boolean) => (
     <>
-      <fieldset disabled={busy || loading} className="od-toolbar">
-        <button
-          className="good"
-          aria-label="Nuevo pedido"
-          disabled={!add}
-          onClick={() => open({ kind: 'Nuevo pedido' })}
-        >
-          <Plus />
-          Nuevo
-        </button>
-        <button disabled={!o || !edit} onClick={() => open({ kind: 'Editar pedido' })}>
-          <FilePen />
-          Editar
-        </button>
-        <button
-          className="danger"
-          disabled={!o || !del}
-          onClick={() => ask('¿Eliminar el pedido ' + number(pid) + ' definitivamente?', () => deleteOrder(pid))}
-        >
-          <Trash2 />
-          Eliminar
-        </button>
+      <button
+        className="good"
+        aria-label="Nuevo pedido"
+        disabled={!add}
+        onClick={() => open({ kind: 'Nuevo pedido' })}
+      >
+        <Plus />
+        Nuevo
+      </button>
+      <button disabled={!o || !edit} onClick={() => open({ kind: 'Editar pedido' })}>
+        <FilePen />
+        Editar
+      </button>
+      <button
+        className="danger"
+        disabled={!o || !del}
+        onClick={() => ask('¿Eliminar el pedido ' + number(pid) + ' definitivamente?', () => deleteOrder(pid))}
+      >
+        <Trash2 />
+        Eliminar
+      </button>
+      {!context && (
         <button className="violet" disabled={!add || !edit} onClick={() => open({ kind: 'Importar Cadelsa' })}>
           <Sheet />
           Imp. Cadelsa
         </button>
-        <button
-          disabled={!edit || !o}
-          onClick={() =>
-            ask('¿Exportar a Excel y marcar como exportado?', () => apiPut(base + 'output/' + pid + '/excel'))
-          }
-        >
-          <Sheet />
-          Exportar
-        </button>
-        <button disabled={!edit || !o} onClick={() => open({ kind: 'Enviar' })}>
-          <Mail />
-          Enviar
-        </button>
-        <button
-          disabled={!edit || !o}
-          onClick={() =>
-            ask('¿Imprimir el pedido ' + number(pid) + '?', () => apiPut(base + 'output/' + pid + '/print'))
-          }
-        >
-          <Printer />
-          Imprimir
-        </button>
+      )}
+      <button
+        disabled={!edit || !o}
+        onClick={() =>
+          ask('¿Exportar a Excel y marcar como exportado?', () => apiPut(base + 'output/' + pid + '/excel'))
+        }
+      >
+        <Sheet />
+        Exportar
+      </button>
+      <button disabled={!edit || !o} onClick={() => open({ kind: 'Enviar' })}>
+        <Mail />
+        Enviar
+      </button>
+      <button
+        disabled={!edit || !o}
+        onClick={() =>
+          ask('¿Imprimir el pedido ' + number(pid) + '?', () => apiPut(base + 'output/' + pid + '/print'))
+        }
+      >
+        <Printer />
+        Imprimir
+      </button>
+      {!context && (
         <button onClick={refresh} aria-label="Actualizar pedidos">
           <RefreshCw />
         </button>
-        <button style={{ marginLeft: 'auto' }} onClick={() => open({ kind: 'Ayuda' })}>
-          <HelpCircle />
-          Ayuda
+      )}
+      <button style={{ marginLeft: 'auto' }} onClick={() => open({ kind: 'Ayuda' })}>
+        <HelpCircle />
+        Ayuda
+      </button>
+
+      {context && (
+        <button
+          className="violet"
+          disabled={!edit || !p.own.length}
+          onClick={() => {
+            const r = p.own.find((r) => r.review) ?? p.own[0]
+            choose(1)
+            N(r.albaran_id)
+            L(r.item_id)
+            open({ kind: 'Repartir', line: r })
+          }}
+        >
+          <ArrowLeftRight />
+          Asignar recepciones
         </button>
+      )}
+    </>
+  )
+  return (
+    <>
+      <fieldset disabled={busy || loading} className="od-toolbar">
+        {actions(false)}
       </fieldset>
+      {menu && menu.id === pid && (
+        <div
+          role="group"
+          aria-label="Acciones del pedido"
+          className="od-menu"
+          style={{
+            left: Math.max(0, Math.min(menu.x, window.innerWidth - 234)),
+            top: Math.max(0, Math.min(menu.y, window.innerHeight - 336)),
+          }}
+          onClick={() => showMenu(null)}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {actions(true)}
+        </div>
+      )}
       {msg && !task && (
         <div className="od-msg" role="status">
           {msg}
@@ -375,19 +472,35 @@ function Workspace({
                     ))}
                   </select>
                 ))}
+                <label className="od-client">
+                  Cliente/Distribuidor
+                  <select
+                    aria-label="Cliente/Distribuidor"
+                    value={client}
+                    onChange={(e) => {
+                      setClient(e.target.value)
+                      S('')
+                      pick('')
+                      L('')
+                    }}
+                  >
+                    <option value="">Todos</option>
+                    {d.warehouses
+                      .filter((w) => w.value)
+                      .map((w) => (
+                        <option key={w.value} value={w.value}>
+                          {w.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 <input
                   type="search"
-                  aria-label="Cliente/Distribuidor"
-                  placeholder="Cliente, distribuidor o pedido…"
+                  aria-label="Buscar pedido"
+                  placeholder="Buscar pedido o cliente…"
                   value={search}
                   onChange={(e) => S(e.target.value)}
-                  list="od-wh"
                 />
-                <datalist id="od-wh">
-                  {[...new Set(orders.map((x) => x.almacen_nombre))].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </datalist>
               </div>
               <div className="od-head">
                 {['Almacén', 'N.º', 'Fecha', 'Sem.', 'Kg', 'Estado'].map((s, i) => (
@@ -405,6 +518,13 @@ function Workspace({
                       key={a.pedido_id}
                       className={'od-order ' + (a === o ? 'picked' : '')}
                       aria-pressed={a === o}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        pick(a.pedido_id)
+                        N('')
+                        L('')
+                        showMenu({ id: a.pedido_id, x: e.clientX, y: e.clientY })
+                      }}
                       onClick={() => {
                         pick(a.pedido_id)
                         N('')
@@ -412,7 +532,7 @@ function Workspace({
                       }}
                     >
                       <span title={a.almacen_nombre}>{a.almacen_nombre}</span>
-                      <b title={a.pedido_numero}>{a.pedido_numero || '—'}</b>
+                      <b title={visibleNumber(a)}>{visibleNumber(a) || '—'}</b>
                       <span>{date(a.pedido_fecha).slice(0, 5)}</span>
                       <span>{a.semana}</span>
                       <b>{fmt(a.total_kg)}</b>
@@ -475,7 +595,7 @@ function Workspace({
           <article>
             <h3>
               <ClipboardList />
-              {o ? o.almacen_nombre + ' · ' + number(pid) : 'Detalle del pedido'}
+              <span>{o ? o.almacen_nombre + ' · ' + number(pid) : 'Detalle del pedido'}</span>
               <button style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
                 {wide ? <Minimize2 /> : <Maximize2 />}
                 {wide ? 'Restaurar' : 'Ampliar'}
@@ -491,6 +611,7 @@ function Workspace({
                   <button
                     key={t}
                     role="tab"
+                    aria-label={t}
                     aria-selected={i === tab}
                     onClick={() => {
                       choose(i)
@@ -499,6 +620,9 @@ function Workspace({
                   >
                     <Icon />
                     {t}
+                    {i > 0 && o && (
+                      <small>{[0, p.notes.length, p.incidents.length, invoices.length, pending.length][i]}</small>
+                    )}
                   </button>
                 )
               })}
@@ -506,7 +630,7 @@ function Workspace({
             {!o ? (
               <p>Selecciona un pedido.</p>
             ) : (
-              <div className="od-content" key={pid + tab}>
+              <div role="tabpanel" aria-label={tabs[tab]} className="od-content" key={pid + tab}>
                 {tab === 0 && (
                   <>
                     <div className="od-tools">
@@ -610,7 +734,7 @@ function Workspace({
                       </select>
                     )}
                     <Grid
-                      heads={['Código', 'Artículo / lote', 'Doc.', 'Recib.', 'Propias', 'Otros pedidos']}
+                      heads={['Código', 'Artículo / lote', 'Doc.', 'Kg', 'Recib.', 'Propias', 'Otros pedidos']}
                       rows={receipt.map((r) => ({
                         key: r.item_id,
                         active: r === line,
@@ -624,6 +748,7 @@ function Workspace({
                             </small>
                           </>,
                           fmt(r.articulo_cantidad),
+                          fmt(r.articulo_cantidad * weight(r)),
                           r.recepcion_fisica_pendiente ? '—' : fmt(r.units),
                           fmt(r.split[pid] || 0),
                           <>
@@ -710,7 +835,10 @@ function Workspace({
                             r?.articulo_lote,
                             r?.albaran_numero,
                             fmt(x.unidades_afectadas),
-                            x.shortage || 'Observación',
+                            (x.shortage || 'Observación') +
+                              ' · ' +
+                              d.images.filter((a) => a.incident === x.incidencia_id).length +
+                              ' fotos',
                           ],
                         }
                       })}
@@ -739,7 +867,7 @@ function Workspace({
                       )}
                     </div>
                     <Grid
-                      heads={['Código', 'Producto', 'Uds.', 'Kg/l', 'Precio', '']}
+                      heads={['Código', 'Producto', 'Uds.', 'Kg/l', 'Precio', 'Importe', '']}
                       rows={billed.map((b) => ({
                         key: b.item_id,
                         cells: [
@@ -748,13 +876,14 @@ function Workspace({
                           fmt(b.articulo_cantidad),
                           fmt(b.articulo_kilos),
                           fmt(b.precio_unitario) + ' €',
+                          fmt(b.total_linea) + ' €',
                           action('Editar', { kind: 'Editar factura', bill: b }, edit),
                         ],
                       }))}
                     />
                     {inv && (
                       <footer>
-                        Albarán {inv.albaran_numero}
+                        Albarán {inv.albaran_numero} · {fmt(sum(billed, (b) => b.articulo_kilos))} kg
                         <b>Total {fmt(inv.total_factura)} €</b>
                       </footer>
                     )}
@@ -803,7 +932,8 @@ function Workspace({
                       />
                     )}
                     <footer>
-                      Pendiente de albarán · almacén <b>{fmt(sum(pending, (a) => a.pending * a.w))} kg</b>
+                      {history ? 'Asignaciones del pedido' : 'Pendiente de albarán · almacén'}{' '}
+                      <b>{history ? p.links.length : fmt(sum(pending, (a) => a.pending * a.w)) + ' kg'}</b>
                     </footer>
                   </>
                 )}
@@ -814,6 +944,13 @@ function Workspace({
       </div>
       {task && (
         <OrderDialog
+          key={task.line?.item_id}
+          selectReceipt={(r) => {
+            N(r.albaran_id)
+            L(r.item_id)
+            say('')
+            open({ kind: 'Repartir', line: r })
+          }}
           task={task}
           o={o}
           d={d}
