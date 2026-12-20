@@ -8,7 +8,8 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
 
 from app.api.main import create_app
-from app.api.routers import order_desk, access
+from app.services import order_workspace_service as workspace
+from app.api.routers import access
 from app.models import Albaran, AlbaranItem, AlmacenMovimiento, IngredienteIreks, Pedido, PedidoItem
 
 
@@ -16,7 +17,7 @@ from app.models import Albaran, AlbaranItem, AlmacenMovimiento, IngredienteIreks
 def desk(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(engine)
-    monkeypatch.setattr(order_desk, "engine", engine)
+    monkeypatch.setattr(workspace, "engine", engine)
     with Session(engine) as db:
         db.add(Pedido(pedido_id="p", almacen_id="x", pedido_fecha=date(2026, 5, 4)))
         db.add(IngredienteIreks(articulo_id="a", articulo_referencia_corta="D1749044",
@@ -109,7 +110,7 @@ def test_atomic_rollback(desk, monkeypatch):
     def fail(*args, **kwargs):
         raise ValueError("Fallo simulado al recalcular pendientes")
 
-    monkeypatch.setattr(order_desk.OrderDocumentImportService, "rebuild_order_pendientes", fail)
+    monkeypatch.setattr(workspace.OrderDocumentImportService, "rebuild_order_pendientes", fail)
     response = post(data, confirm=plan["token"], accept=True)
     assert response.status_code == 400 and "simulado" in response.text
     with Session(engine) as db:

@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.api.main import create_app
+from app.services import order_workspace_service as workspace
 from app.models import AlbaranItem, IngredienteIreks, Pedido, PedidoItem
 from app.services import central_orders
 
@@ -38,12 +39,11 @@ def test_central_orders(monkeypatch):
 
 
 def test_order_desk_split(monkeypatch):
-    from app.api.routers import order_desk
     from app.services import order_desk as ledger, order_query_service, order_receipt_assignment_service
     from app.models import Albaran
     db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(db)
-    for module in (order_desk, ledger, order_query_service, order_receipt_assignment_service):
+    for module in (workspace, ledger, order_query_service, order_receipt_assignment_service):
         monkeypatch.setattr(module, "engine", db)
     with Session(db) as session:
         session.add(IngredienteIreks(articulo_id="x", articulo_referencia_corta="123"))
@@ -131,7 +131,7 @@ def test_incident_attachments(monkeypatch, tmp_path):
     from app.services.order_shortage_service import OrderShortageService
     db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(db)
-    monkeypatch.setattr(order_desk, "engine", db)
+    monkeypatch.setattr(workspace, "engine", db)
     monkeypatch.setattr(incidents, "engine", db)
     service = incidents.OrderIncidentService(data_dir=tmp_path)
     monkeypatch.setattr(order_desk, "OrderIncidentService", lambda: service)

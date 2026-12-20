@@ -11,7 +11,8 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session, create_engine, select
 
 from app.api.main import create_app
-from app.api.routers import order_desk, access
+from app.services import order_workspace_service as workspace
+from app.api.routers import access
 from app.models import Albaran, AlbaranItem, AlmacenMovimiento, IngredienteIreks, Pedido, PedidoItem
 
 
@@ -20,7 +21,7 @@ def desk(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr(imports, "engine", engine)
-    monkeypatch.setattr(order_desk, "engine", engine)
+    monkeypatch.setattr(workspace, "engine", engine)
     with Session(engine) as db:
         db.add(Pedido(pedido_id="p", almacen_id="x", pedido_fecha=date(2026, 5, 4)))
         db.add(IngredienteIreks(articulo_id="a", articulo_referencia_corta="D1749044",

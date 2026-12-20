@@ -6,7 +6,8 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.api.main import create_app
-from app.api.routers import order_desk, access
+from app.services import order_workspace_service as workspace
+from app.api.routers import access
 from app.models import (Albaran, AlbaranItem, Factura, FacturaItem, IngredienteIreks, Pedido,
                         TarifaPrecioIreks, AlmacenMovimiento)
 
@@ -21,7 +22,7 @@ HEADER = dict(factura_numero="22", factura_fecha="2026-12-02", factura_referenci
 def desk(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(engine)
-    monkeypatch.setattr(order_desk, "engine", engine)
+    monkeypatch.setattr(workspace, "engine", engine)
     with Session(engine) as db:
         db.add(Pedido(pedido_id="p", almacen_id="x", pedido_factura_numero="22"))
         db.add(IngredienteIreks(articulo_id="a", articulo_referencia_corta="A", articulo_envase_peso_total=25))

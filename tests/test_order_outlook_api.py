@@ -7,6 +7,7 @@ import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.api.main import create_app
+from app.services import order_workspace_service as workspace
 from app.api.routers import order_outlook as api
 from app.models import Pedido, PedidoItem
 from app.services import order_export_service as legacy
@@ -16,7 +17,7 @@ from app.services import order_export_service as legacy
 def desk(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'orders.db'}")
     SQLModel.metadata.create_all(engine)
-    monkeypatch.setattr(api, "engine", engine)
+    monkeypatch.setattr(workspace, "engine", engine)
     monkeypatch.setattr(legacy, "engine", engine)
     monkeypatch.setattr(api, "_pending", {})
     monkeypatch.setattr(api.OrdersMailSettingsService, "load",

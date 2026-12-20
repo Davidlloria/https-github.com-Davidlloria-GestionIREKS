@@ -11,9 +11,7 @@ from fastapi import APIRouter, Request
 from openpyxl import load_workbook
 from pydantic import BaseModel, Field
 
-from sqlmodel import Session
-from app.core.database import engine
-from app.models import Pedido
+from app.services.order_workspace_service import order_number
 from app.api.errors import bad_request
 from app.api.routers.order_excel import history_lock
 from app.services.order_mail_flow_service import OrderMailFlowResult, OrderMailFlowService
@@ -40,13 +38,12 @@ def prepare(pid: str, request: Request):
     address = str(OrdersMailSettingsService().load().get("destino_email") or "").strip()
     if not address:
         raise bad_request("Configura el destinatario en Configuración > API > Pedidos por Outlook.")
-    with Session(engine) as db:
-        order = db.get(Pedido, pid)
-        if not order:
-            raise bad_request("Pedido no encontrado.")
+    number = order_number(pid)
+    if number is None:
+        raise bad_request("Pedido no encontrado.")
     with history_lock:
         prep = OrderMailFlowService().prepare_mail(
-            pedido_id=pid, pedido_numero=order.pedido_numero, destino_email=address)
+            pedido_id=pid, pedido_numero=number, destino_email=address)
     path = prep.attachment_path
     if prep.status != "prepared" or not path:
         raise bad_request(prep.message or "No se pudo preparar el adjunto.")
