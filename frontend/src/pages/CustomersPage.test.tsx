@@ -97,6 +97,7 @@ vi.mock('../api/contacts', () => ({
 
 vi.mock('../api/http', () => ({
   apiGet: vi.fn(async (path: string) => {
+    if (path.endsWith('/monthly')) return [{ year: 2026, month: 2, kg: 15 }]
     if (path.endsWith('/years')) return { items: [{ year: 2026 }] }
     if (path === '/recipes') return { items: [{ nombre: 'Pan integral', codigo_receta: 'R01', version: '1' }], total: 1 }
     return { items: [{ codigo: 'P01', nombre: 'Malta', kg_curr: 15, unidades_curr: 1, euros_curr: 40, euros_prev: 10 }] }
@@ -113,8 +114,16 @@ describe('CustomersPage CRUD', () => {
       expect(screen.getByLabelText('Código del distribuidor')).toHaveValue('00-A7')
       expect(screen.queryByText('Prospección')).not.toBeInTheDocument()
       expect(within(screen.getByLabelText('Tipo de cliente')).getAllByRole('option').map(item => item.textContent)).toEqual(['Directo', 'Indirecto'])
+      fireEvent.click(screen.getByText(/Ampliar/))
+      expect(screen.getByText(/Restaurar/)).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(screen.getByText(/Restaurar/))
       fireEvent.click(screen.getByRole('button', { name: 'Comparar' }))
       expect(screen.getByText('Diferencia')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Gráfico' }))
+      fireEvent.click(await screen.findByLabelText('Detalle de Feb 2026'))
+      expect(screen.getByLabelText('Mes de compras')).toHaveValue('2')
+      fireEvent.click(await screen.findByText('Kg ↓'))
+      expect(screen.getByText('Kg ↑')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('tab', { name: 'Recetas' }))
       expect(await screen.findByText('Pan integral')).toBeInTheDocument()
       expect(screen.getByLabelText('Abrev. pedido')).toBeInTheDocument()
@@ -148,10 +157,10 @@ describe('CustomersPage CRUD', () => {
     try {
       expect(await screen.findByText('27 visibles')).toBeInTheDocument()
       expect(screen.getByText(counterNames[0])).toBeInTheDocument()
-      fireEvent.click(screen.getByLabelText('Página siguiente'))
+      expect(screen.queryByLabelText('Página siguiente')).toBeNull()
       expect(await screen.findByText('Contado IGSA LPA')).toBeInTheDocument()
       expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
-      expect(screen.getByText('26–27 de 27')).toBeInTheDocument()
+
       expect(listCustomers).toHaveBeenCalledWith('', 25, 25)
       counterNames.slice(1).forEach((name) => expect(screen.getByText(name)).toBeInTheDocument())
       expect(screen.queryByText('IGSA', { exact: true })).not.toBeInTheDocument()

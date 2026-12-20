@@ -17,6 +17,7 @@ EXPECTED_SALES_PATHS = {
     "/sales/annual-summary/filters/subfamilies",
     "/sales/annual-summary/igsa/filters/subfamilies",
     "/sales/annual-summary/clientes",
+    "/sales/annual-summary/clientes/monthly",
     "/sales/annual-summary/clientes/years",
     "/sales/annual-summary/clientes/filters/clients",
 }
@@ -72,7 +73,7 @@ def test_sales_openapi_contract_freezes_sales_paths_and_models() -> None:
         "$ref": "#/components/schemas/SalesAnnualSummaryResponse"
     }
     assert _get_param_names(clientes_summary) == [
-        "year",
+        "year", "month",
         "cliente_id",
         "producto_texto",
         "fabricante_id",

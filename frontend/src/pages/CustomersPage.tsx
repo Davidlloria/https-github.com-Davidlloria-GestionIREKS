@@ -563,9 +563,9 @@ export function CustomersPage() {
   const [sector, setSector] = useState('')
   const [panel, setPanel] = useState('catalog')
   const [help, setHelp] = useState(false)
-  const rowsRef = useRef<HTMLDivElement>(null)
+  const [expanded, expand] = useState(false)
   const historyRef = useRef<HTMLDivElement>(null)
-  const [capacity, setCapacity] = useState(PAGE_SIZE)
+
   const [historySize, setHistorySize] = useState(3)
 
   useEffect(() => {
@@ -574,11 +574,10 @@ export function CustomersPage() {
       for (const entry of entries) {
         const height = entry.contentRect.height
         if (!height) continue
-        if (entry.target === rowsRef.current) setCapacity(Math.max(1, Math.floor(height / 34)))
-        else setHistorySize(Math.max(1, Math.floor((height - 108) / 30)))
+        setHistorySize(Math.max(1, Math.floor((height - 108) / 30)))
       }
     })
-    if (rowsRef.current) observer.observe(rowsRef.current)
+
     if (historyRef.current) observer.observe(historyRef.current)
     return () => observer.disconnect()
   }, [])
@@ -1257,10 +1256,7 @@ export function CustomersPage() {
     </div>
   )
 
-  const index = sortedCustomerRows.findIndex(row => row.cliente_id === selectedCustomerId)
-  const start = Math.floor(Math.max(0, index) / capacity) * capacity
-  const end = Math.min(start + capacity, sortedCustomerRows.length)
-  const changePage = (at: number) => setSelectedCandidateId(sortedCustomerRows[at].cliente_id)
+
   const hasChanges = JSON.stringify(draftToPayload(draft)) !== JSON.stringify(draftToPayload(syncedDraft))
   const saveError = !isCreating && hasChanges
     ? (draft.cliente_nombre_comercial.trim() ? formError : 'El nombre comercial es obligatorio.')
@@ -1284,7 +1280,7 @@ export function CustomersPage() {
         {Object.entries({ catalog: 'Clientes', detail: 'Detalle', classification: 'Clasificación', history: 'Historial' }).map(([key, label]) =>
           <button key={key} aria-pressed={panel === key} onClick={() => setPanel(key)}>{label}</button>)}
       </div>
-      <div className="crm-work" data-panel={panel}>
+      <div className="crm-work" data-panel={panel} data-expanded={expanded && activeTab === 'sales'}>
         <aside className="crm-catalog">
           <div className="crm-head"><Users />
             Clientes
@@ -1394,7 +1390,7 @@ export function CustomersPage() {
                     {sortKey === 'island' && <span className="crm-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
                   </button>
                 </div>
-          <div className="crm-records" ref={rowsRef}>
+          <div className="crm-records">
             {customersQuery.loading && !listingAppliedRows && <span role="status" className="crm-loading">Actualizando…</span>}
             {!listingAppliedRows && !customersQuery.loading && customersQuery.error && (
               <AppStateBox kind="error" message={customersQuery.error} />
@@ -1403,7 +1399,7 @@ export function CustomersPage() {
             {(listingAppliedRows || (!customersQuery.loading && !customersQuery.error)) && !sortedCustomerRows.length && (
               <AppStateBox kind="empty" message="No hay clientes para los filtros actuales." />
             )}
-                  {sortedCustomerRows.slice(start, end).map((customer) => {
+                  {sortedCustomerRows.map((customer) => {
                     const islandLabel = resolveAddressLabel(customer.cliente_direccion_isla_id, islandNameById)
                     const islandAbbrev = islandInitialsById.get(normalizeLookupKey(customer.cliente_direccion_isla_id)) || '-'
                     const isSelected = customer.cliente_id === selectedCustomerId
@@ -1435,11 +1431,6 @@ export function CustomersPage() {
                     )
                   })}
           </div>
-          <footer>
-            <span>{end ? start + 1 : 0}–{end} de {sortedCustomerRows.length}</span>
-            <button aria-label="Página anterior" disabled={!start || saving || isCreating} onClick={() => changePage(start - capacity)}>‹</button>
-            <button aria-label="Página siguiente" disabled={end >= sortedCustomerRows.length || saving || isCreating} onClick={() => changePage(end)}>›</button>
-          </footer>
         </aside>
         <section className="crm-detail" inert={!can('customers', 4)}>
           <h2 className="crm-head"><Users />Detalle del cliente
@@ -1475,9 +1466,10 @@ export function CustomersPage() {
                     <tab.icon aria-hidden="true" />{tab.label}
                   </button>
                 ))}
+                {activeTab === 'sales' && <button className="purchase-expand" aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? '↙ Restaurar' : '↗ Ampliar'}</button>}
               </div>
           <div className="crm-relation" ref={historyRef}>
-            <CustomerRelations key={JSON.stringify([selectedCustomerId, activeTab, historySize, refreshTick])}
+            <CustomerRelations key={JSON.stringify([selectedCustomerId, activeTab, activeTab === 'sales' ? 0 : historySize, refreshTick])}
               id={selectedCustomerId} tab={activeTab} limit={historySize} />
           </div>
         </section>
@@ -1487,7 +1479,7 @@ export function CustomersPage() {
           <h2>Clientes</h2>
           <p>Busca por nombre o código y filtra por isla y actividad. Pulsa una cabecera para ordenar.</p>
           <p>La ficha y la clasificación se guardan automáticamente. El resultado del guardado aparece en la cabecera del detalle.</p>
-          <p>Compras muestra años completos. Consultas, Resumen IA, Agenda y Previsiones/Pedidos siguen disponibles en PySide6.</p>
+          <p>Compras permite consultar el detalle mensual y comparar años completos. Consultas, Resumen IA, Agenda y Previsiones/Pedidos siguen disponibles en PySide6.</p>
           <button autoFocus onClick={() => setHelp(false)}>Cerrar</button>
         </section>
       </div>}

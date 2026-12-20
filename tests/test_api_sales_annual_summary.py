@@ -538,3 +538,23 @@ def test_sales_filter_endpoints_return_empty_lists_and_stable_shape(api_client: 
     igsa_subfamilies = api_client.get("/sales/annual-summary/igsa/filters/subfamilies")
     assert igsa_subfamilies.status_code == 200
     assert igsa_subfamilies.json() == {"items": []}
+
+
+def test_customer_months(api_client):
+    from app.models import VentaClientesRaw
+    with Session(sales_annual_service_module.engine) as session:
+        _seed_sales_summary_data(session)
+        for i, (year, month, customer) in enumerate([(2022, 1, "cli-1"), (2023, 2, "cli-1"),
+                (2026, 1, "cli-1"), (2026, 2, "cli-1"), (2026, 2, "other")]):
+            session.add(VentaClientesRaw(raw_id=str(i), lote_id="test", cliente_id=customer,
+                        anio=year, mes=month, articulo_id="art-1", articulo_codigo_origen="A",
+                        kg=10, euros=20))
+        session.commit()
+    url = "/sales/annual-summary/clientes"
+    params = dict(year=2026, cliente_id="cli-1")
+    assert api_client.get(url + "/monthly", params=params).json() == [
+        dict(year=y, month=m, kg=10) for y, m in [(2023, 2), (2026, 1), (2026, 2)]]
+    for month, kg in [(0, 20), (1, 10)]:
+        data = api_client.get(url, params=params | {"month": month}).json()
+        assert sum(row["kg_curr"] for row in data["items"]) == kg
+    assert api_client.get(url, params=params | {"month": 13}).status_code == 422

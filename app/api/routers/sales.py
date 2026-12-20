@@ -280,9 +280,19 @@ def annual_summary_clientes_clients(
     )
 
 
+@router.get("/annual-summary/clientes/monthly")
+def customer_monthly_kg(
+    year: Annotated[int, Query(ge=4, le=9999)],
+    cliente_id: Annotated[str, Query(min_length=1, max_length=120, pattern=r"\S")],
+    service: SalesAnnualComparisonService = Depends(get_sales_annual_comparison_service),
+) -> list[dict[str, int | float]]:
+    return service.monthly_customer_kg(cliente_id, year)
+
+
 @router.get("/annual-summary/clientes", response_model=SalesClientsAnnualSummaryResponse)
 def annual_summary_clientes(
     year: Annotated[int, Query(ge=1)],
+    month: Annotated[int, Query(ge=0, le=12)] = 0,
     cliente_id: Annotated[str, Query(max_length=120)] = "",
     producto_texto: Annotated[str, Query(max_length=120)] = "",
     fabricante_id: Annotated[str, Query(max_length=120)] = "",
@@ -293,6 +303,7 @@ def annual_summary_clientes(
     rows = service.listar_resumen_anual_clientes(
         year=year,
         cliente_id=cliente_id,
+        month_from=month or 1, month_to=month or 12,
         producto_texto=producto_texto,
         fabricante_id=fabricante_id,
         familia_id=familia_id,

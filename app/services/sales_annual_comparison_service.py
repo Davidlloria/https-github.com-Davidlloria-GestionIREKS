@@ -225,6 +225,19 @@ class SalesAnnualComparisonService:
             months = list(session.exec(stmt))
         return tuple(sorted({int(month or 0) for month in months if 1 <= int(month or 0) <= 12}))
 
+    def monthly_customer_kg(self, customer: str, year: int) -> list[dict[str, int | float]]:
+        with Session(self._engine) as session:
+            ids = self._resolve_sales_party_ids(session, customer.strip())
+            sale = VentaClientesRaw
+            rows = session.exec(
+                select(sale.anio, sale.mes, func.sum(sale.kg))
+                .where(col(sale.cliente_id).in_(sorted(ids)),
+                       col(sale.anio).between(year - 3, year), col(sale.mes).between(1, 12))
+                .group_by(sale.anio, sale.mes)
+                .order_by(sale.anio, sale.mes)
+            )
+            return [dict(year=y, month=m, kg=float(kg or 0)) for y, m, kg in rows]
+
     def annual_kg_series_clientes(self, cliente_id: str, end_year: int) -> list[tuple[int, float]]:
         clean_cliente_id = str(cliente_id or "").strip()
         clean_end_year = int(end_year or 0)
