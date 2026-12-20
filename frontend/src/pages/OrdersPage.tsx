@@ -41,6 +41,7 @@ import {
   type Desk,
   type Receipt,
 } from './orderLedger'
+import { OrderOutlook } from './OrderOutlook'
 import { OrderExcel } from './OrderExcel'
 import { CadelsaImport } from './CadelsaImport'
 import { OrderDialog, type Task } from './OrderDialog'
@@ -1200,7 +1201,17 @@ function Workspace({
         </div>
       </div>
       {excel && !task && <OrderExcel pid={excel} close={() => setExcel('')} refresh={refresh} />}
-      {task?.kind === 'Importar factura' && o ? (
+      {task?.kind === 'Enviar' ? (
+        <OrderOutlook
+          key={pid}
+          pid={pid}
+          close={() => open(null)}
+          done={(status) => {
+            open(null)
+            say(status === 'drafted' ? 'Borrador abierto en Outlook.' : 'Envío solicitado a Outlook.')
+          }}
+        />
+      ) : task?.kind === 'Importar factura' && o ? (
         <InvoiceImport
           key={pid}
           order={o}

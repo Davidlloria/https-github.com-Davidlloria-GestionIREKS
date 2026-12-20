@@ -1,0 +1,102 @@
+.od .od-mask form.di.om-mail:has(.od-scroll) {
+  width: min(1080px, 97%);
+  height: 96%;
+  gap: 8px;
+}
+.od .om-mail .om-fields,
+.od .om-file {
+  margin: 0 14px;
+  background: white;
+  border: 1px solid #d9e2ee;
+  border-radius: 9px;
+  padding: 10px 14px;
+}
+.od .om-mail .om-fields:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.od .om-mail .om-fields[hidden] {
+  display: none;
+}
+.od .om-fields label {
+  display: grid;
+  gap: 3px;
+  color: #425570;
+  font-weight: 600;
+  min-width: 0;
+}
+.od .om-fields label:last-child {
+  grid-column: 1/-1;
+}
+.od .om-fields :is(input, textarea) {
+  width: 100%;
+  font-weight: 400;
+  min-width: 0;
+}
+.od .om-fields textarea {
+  resize: none;
+  line-height: 1.35;
+  height: clamp(85px, 12vh, 144px);
+}
+.od .om-file,
+.od .om-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.od .om-file {
+  color: #14694e;
+}
+.od .om-file div,
+.od .om-mode {
+  margin-right: auto;
+}
+.od .om-file small {
+  display: block;
+  color: #425570;
+  overflow-wrap: anywhere;
+}
+.od .om-file button {
+  flex: none;
+}
+.od .om-mail td {
+  cursor: default;
+}
+.od .om-mail footer .om-direct {
+  background: #a64620;
+  color: white;
+}
+.od .om-mail .om-mode [aria-pressed='true'] {
+  border-color: #4058c7;
+  color: #334caa;
+  background: #e8efff;
+}
+.od .om-mail .di-error {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 750px), (max-width: 1050px) {
+  .od .od-mask form.di.om-mail:has(.od-scroll) {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .od .om-mail .om-fields:not([hidden]),
+  .od .om-file {
+    gap: 4px;
+    padding: 4px 10px;
+  }
+  .od .om-mail footer button,
+  .od .om-mail .di-warning,
+  .od .om-mail .di-detail {
+    padding: 5px 8px;
+  }
+  .od .om-mail .om-fields textarea {
+    height: 90px;
+    min-height: 0;
+    padding: 3px 6px;
+  }
+  .od .om-mail .om-fields input {
+    height: 26px;
+  }
+}

@@ -1,6 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { apiGet, apiPut } from '../api/http'
-import { useAsyncResource } from '../features/useAsyncResource'
+import { type FormEvent } from 'react'
+import { apiPut } from '../api/http'
 
 import {
   base,
@@ -24,7 +23,6 @@ export type Task = {
   all?: boolean
   focusId?: string
 }
-type Mail = { to_email: string; subject: string; body: string }
 type Props = {
   task: Task
   o?: Order
@@ -39,12 +37,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props
   const { kind: k, note } = task
   const pid = o?.pedido_id || '',
     p = project(d, pid)
-  const [direct, M] = useState(false)
-  const mail = useAsyncResource(
-    () => (k === 'Enviar' ? apiGet<Mail>(base + 'mail/' + pid) : Promise.resolve(null)),
-    null,
-    [k, pid],
-  )
   const pending = p.own.filter((r) => note && note.albaran_id === r.albaran_id && r.recepcion_fisica_pendiente)
   const product = (id: string) => d.products[id]?.name || 'Sin descripción'
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -52,11 +44,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props
     const data = new FormData(e.currentTarget),
       str = (key: string) => String(data.get(key) || ''),
       num = (key: string) => Number(str(key))
-    if (
-      (direct || k === 'Confirmar recepción') &&
-      !confirm(direct ? '¿Enviar ahora a ' + str('to_email') + '?' : '¿Confirmar la operación «' + k + '»?')
-    )
-      return
+    if (k === 'Confirmar recepción' && !confirm('¿Confirmar la operación «' + k + '»?')) return
     void run(async () => {
       if (task.pending) {
         const a = task.pending
@@ -72,7 +60,7 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props
           ),
         })
         if (!result) throw new Error('No se ha confirmado ninguna línea. Actualiza el pedido.')
-      } else if (k === 'Enviar') return apiPut(base + 'mail/' + pid, { ...Object.fromEntries(data), direct })
+      }
     })
   }
   return (
@@ -140,25 +128,6 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props
               </div>
             </>
           )}
-          {k === 'Enviar' &&
-            (mail.error ||
-              (mail.data && (
-                <>
-                  <label>
-                    Destinatario
-                    <input required name="to_email" defaultValue={mail.data.to_email} />
-                  </label>
-                  <label>
-                    Asunto
-                    <input name="subject" required defaultValue={mail.data.subject} />
-                  </label>
-                  <textarea name="body" rows={6} defaultValue={mail.data.body} />
-                  <label>
-                    <input type="checkbox" checked={direct} onChange={(e) => M(e.target.checked)} /> Enviar
-                    directamente con Outlook
-                  </label>
-                </>
-              )))}
         </fieldset>
         {msg && (
           <div role="alert" className="od-msg">
@@ -170,14 +139,8 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props
             Cerrar
           </button>
           {k !== 'Ayuda' && (
-            <button className="primary" disabled={busy || (k === 'Enviar' && !mail.data)}>
-              {busy
-                ? 'Procesando…'
-                : k === 'Enviar'
-                  ? direct
-                    ? 'Enviar'
-                    : 'Abrir borrador en Outlook'
-                  : 'Guardar'}
+            <button className="primary" disabled={busy}>
+              {busy ? 'Procesando…' : 'Guardar'}
             </button>
           )}
         </footer>

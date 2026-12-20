@@ -110,33 +110,7 @@ export function OrderExcel({ pid, close, refresh }: Props) {
                     {review ? 'Ocultar artículos' : 'Revisar artículos del pedido'}
                   </button>
                 </div>
-                {review && (
-                  <div className="od-scroll">
-                    <table aria-label="Líneas del Excel">
-                      <thead>
-                        <tr>
-                          <th>Ref.</th>
-                          <th>Producto</th>
-                          <th>Kg/env.</th>
-                          <th>Uds.</th>
-                          <th>Total kg</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {p.lines.map(([ref, label, w, n, total], i) => (
-                          <tr key={i}>
-                            <td>{ref}</td>
-                            <td>{label}</td>
-                            <td>{fmt(w)}</td>
-                            <td>{fmt(n)}</td>
-                            <td>{fmt(total)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <AppTableTotals span={2} cells={[null, units, kg]} />
-                    </table>
-                  </div>
-                )}
+                {review && <ExcelLines lines={p.lines} />}
                 <div className="xl-dest">
                   <div>
                     <span>
@@ -218,6 +192,38 @@ export function OrderExcel({ pid, close, refresh }: Props) {
           )}
         </footer>
       </form>
+    </div>
+  )
+}
+
+export function ExcelLines({ lines }: { lines: Plan['lines'] }) {
+  const units = sum(lines, (l) => l[3]),
+    kg = sum(lines, (l) => l[4])
+  return (
+    <div className="od-scroll">
+      <table aria-label="Líneas del Excel">
+        <thead>
+          <tr>
+            <th>Ref.</th>
+            <th>Producto</th>
+            <th>Kg/env.</th>
+            <th>Uds.</th>
+            <th>Total kg</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map(([ref, label, w, n, total], i) => (
+            <tr key={i}>
+              <td>{ref}</td>
+              <td>{label}</td>
+              <td>{fmt(w)}</td>
+              <td>{fmt(n)}</td>
+              <td>{fmt(total)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <AppTableTotals span={2} cells={[null, units, kg]} />
+      </table>
     </div>
   )
 }

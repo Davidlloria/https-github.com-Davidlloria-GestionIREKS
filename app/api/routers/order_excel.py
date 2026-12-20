@@ -19,7 +19,7 @@ from app.services.order_export_service import OrderExportService
 
 router = APIRouter(prefix="/excel")
 PREFS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "GestionIREKSReact"
-_lock = Lock()
+history_lock = Lock()
 
 
 @dataclass
@@ -105,7 +105,7 @@ def prepare(pid: str, request: Request):
     actor = request.state.actor
     folder = last_folder(actor)
     token = secrets.token_urlsafe()
-    with _lock:
+    with history_lock:
         for old in list(_jobs):
             if _jobs[old].expires < monotonic():
                 del _jobs[old]
@@ -120,7 +120,7 @@ def folder(token: str, request: Request):
     job = lookup(request, token)
     try:
         selected = choose_folder(job.folder)
-        with _lock:
+        with history_lock:
             if selected and not job.saved:
                 path = Path(selected).resolve(strict=True)
                 if not path.is_dir():
@@ -162,7 +162,7 @@ def write_book(book, path, replace):
 
 @router.put("/save/{token}")
 def save_excel(token: str, body: Destination, request: Request):
-    with _lock:
+    with history_lock:
         job = lookup(request, token)
         if job.saved:
             raise bad_request("Ya se ha guardado este Excel.")
