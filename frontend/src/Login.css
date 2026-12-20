@@ -1,0 +1,116 @@
+.login {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #eff4fb;
+  color: #182b48;
+  font:
+    14px/1.2 'Segoe UI',
+    sans-serif;
+}
+.login form {
+  width: min(420px, 95vw);
+  display: grid;
+  gap: clamp(6px, 1.45vh, 16px);
+  background: white;
+  padding: clamp(12px, 3vh, 32px);
+  box-shadow:
+    0 3px #8db8ff,
+    0 8px 24px #18458115;
+  border-radius: 16px;
+}
+.login form > b,
+.login h1,
+.login form > svg {
+  text-align: center;
+  margin: auto;
+}
+.login form > svg {
+  color: #2362d6;
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  background: #eaf2ff;
+  border-radius: 12px;
+}
+.login h1 {
+  font-size: 22px;
+}
+.login label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.login :is(input, select, button) {
+  box-sizing: border-box;
+  background: white;
+  border: 1px solid #cad7e7;
+  border-radius: 8px;
+  padding: 0 10px;
+  height: clamp(28px, 5vh, 44px);
+  font: inherit;
+  color: inherit;
+  width: 100%;
+}
+.login label span {
+  display: flex;
+}
+.login button {
+  border: 0;
+  color: #245cc4;
+  cursor: pointer;
+}
+.login label button {
+  width: auto;
+}
+.login button[type='submit'] {
+  background: #245fd6;
+  color: white;
+  font-weight: 600;
+}
+.login small {
+  color: #506482;
+}
+.login [role='alert'] {
+  color: #a62945;
+}
+@media (max-height: 690px) {
+  .login form {
+    gap: 6px;
+    padding: 12px;
+  }
+  .login form > svg {
+    display: none;
+  }
+  .login {
+    font-size: 12px;
+  }
+}
+.db-shell aside .account {
+  margin-top: auto;
+  display: grid;
+  gap: 3px;
+  color: #34527c;
+}
+.account b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-shell aside .account button {
+  height: 26px;
+  font-size: 12px;
+  padding: 0 4px;
+}
+@media (max-height: 710px) {
+  .db-shell > aside {
+    gap: 2px;
+    padding: 4px;
+  }
+  .db-shell > aside > button {
+    height: clamp(26px, 6vh, 38px);
+  }
+  .account b {
+    font-size: 11px;
+  }
+}

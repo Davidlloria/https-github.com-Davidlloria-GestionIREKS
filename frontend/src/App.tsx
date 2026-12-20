@@ -1,3 +1,4 @@
+import { useCan } from './session'
 import { useState } from 'react'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { AppShell, type TopbarItem } from './components/AppShell'
@@ -114,19 +115,20 @@ const VIEW_META: Record<ViewKey, ViewMeta> = {
 
 function App() {
   const [activeView, setActiveView] = useState<ViewKey>('dashboard')
+  const can=useCan()
   const currentView = VIEW_META[activeView]
 
   return (
     <AppShell
       activeView={activeView}
-      onChangeView={setActiveView}
+      onChangeView={key=>{if(can(key))setActiveView(key)}}
       currentTitle={currentView.title}
       currentSubtitle={currentView.subtitle}
-      navItems={VIEWS}
+      navItems={VIEWS.filter(v=>can(v.key))}
     >
       <section className="view-panel">
         <AppErrorBoundary>
-          {activeView === 'dashboard' && <DashboardPage onChangeView={setActiveView} />}
+          {activeView === 'dashboard' && <DashboardPage onChangeView={key=>{if(can(key))setActiveView(key)}} />}
           {activeView === 'sales' && <SalesPage />}
           {activeView === 'recipes' && <RecipesPage />}
           {activeView === 'courses' && <CoursesPage />}

@@ -1,3 +1,15 @@
+let sessionToken = ''
+export function setToken(token: string) { sessionToken = token }
+
+async function request(input:string, init:RequestInit={}){
+  const headers=new Headers(init.headers)
+  const sent=sessionToken
+  if(sent) headers.set('Authorization','Bearer '+sent)
+  const response=await fetch(input,sent || input.includes('/auth/') ? {...init,headers,cache:'no-store'} : init)
+  if(response.status===401 && sent && sent===sessionToken && !input.endsWith('/auth/password')) window.dispatchEvent(new Event('session-ended'))
+  return response
+}
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000'
 
 function buildUrl(path: string, params?: Record<string, string | number | undefined>) {
@@ -15,7 +27,7 @@ function buildUrl(path: string, params?: Record<string, string | number | undefi
 }
 
 async function fetchJson<T>(input: string, init?: RequestInit, expectJson = true): Promise<T> {
-  const response = await fetch(input, init)
+  const response = await request(input, init)
   if (!response.ok) {
     const message = await response.text()
     throw new Error(message || `Error HTTP ${response.status}`)
@@ -41,7 +53,7 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export async function apiPostBlob(path: string, body?: unknown): Promise<Blob> {
-  const response = await fetch(buildUrl(path), {
+  const response = await request(buildUrl(path), {
     method: 'POST',
     headers: { Accept: 'application/pdf', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

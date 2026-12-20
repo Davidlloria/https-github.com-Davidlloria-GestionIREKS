@@ -1,3 +1,4 @@
+import { useCan } from '../session'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { type LucideIcon, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
 import {
@@ -553,6 +554,7 @@ function PostalCodeField({
 }
 
 export function CustomersPage() {
+  const can = useCan()
   const [search, setSearch] = useState('')
 
   const [islandFilter, setIslandFilter] = useState('')
@@ -1270,8 +1272,8 @@ export function CustomersPage() {
   return (
     <section className="customers-saas-page crm-page">
       <div className="crm-toolbar">
-        <button className="crm-new" disabled={isCreating} onClick={openCreateForm}><UserRoundPlus />Nuevo</button>
-        <button className="crm-delete" disabled={isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</button>
+        <button className="crm-new" disabled={isCreating || !can('customers', 2)} onClick={openCreateForm}><UserRoundPlus />Nuevo</button>
+        <button className="crm-delete" disabled={!can('customers', 8) || isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</button>
         <button onClick={openListingsModal}><List />Listados</button>
         <button className="crm-refresh" disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
         <button className="crm-ai" disabled title="Disponible en PySide6"><Brain />Consultas</button>
@@ -1439,7 +1441,7 @@ export function CustomersPage() {
             <button aria-label="Página siguiente" disabled={end >= sortedCustomerRows.length || saving || isCreating} onClick={() => changePage(end)}>›</button>
           </footer>
         </aside>
-        <section className="crm-detail">
+        <section className="crm-detail" inert={!can('customers', 4)}>
           <h2 className="crm-head"><Users />Detalle del cliente
             {!isCreating && selectedDetail && (
               <small className="crm-detail-status">
@@ -1455,7 +1457,7 @@ export function CustomersPage() {
           {saveError && <div className="crm-error" role="alert">{saveError}</div>}
           {!isCreating && selectedDetail ? fields : <QueryState loading={detailQuery.loading} error={detailQuery.error} empty={!selectedDetail} emptyMessage="Selecciona un cliente." />}
         </section>
-        <aside className="crm-classification">
+        <aside className="crm-classification" inert={!can('customers', 4)}>
           <h2 className="crm-head"><Briefcase />Clasificación del cliente</h2>
           {!isCreating && selectedDetail && classification}
         </aside>

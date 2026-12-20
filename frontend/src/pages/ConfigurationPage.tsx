@@ -1,5 +1,8 @@
+import { Permissions } from './Permissions'
+import { useSession } from '../session'
 import { useState, useEffect, type FormEvent, type CSSProperties } from 'react'
 import {
+  ShieldCheck,
   Users,
   UserRound,
   UserPlus,
@@ -125,12 +128,27 @@ const descriptions = {
   Gestión: 'Consulta y edición de datos operativos.',
   Consulta: 'Lectura de datos sin modificaciones.',
 }
-const icons = [Users, DatabaseBackup, Database, Wrench, Plug, Mail, SlidersHorizontal]
-const colors = ['#245dd9', '#087c61', '#af640a', '#7751bf', '#087e9b', '#b23e63', '#476285']
+const icons = [Users, ShieldCheck, DatabaseBackup, Database, Wrench, Plug, Mail, SlidersHorizontal]
+const colors = ['#245dd9', '#764dc8', '#087c61', '#af640a', '#7751bf', '#087e9b', '#b23e63', '#476285']
 const url = '/settings/users'
 
 export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
-  const [tab, setTab] = useState<ConfigTabKey | 'users'>('users')
+  const [tab, setTab] = useState<ConfigTabKey | 'users' | 'permissions'>('users')
+  const session = useSession()
+  const [temporary, setTemporary] = useState('')
+  async function resetAccess() {
+    if (!id || !window.confirm('¿Generar una contraseña temporal e invalidar la anterior?')) return
+    setSaving(true)
+    try {
+      const result = await apiPost<{ password: string }>('/auth/reset/' + id)
+      setTemporary(result.password)
+      setStatus('Contraseña temporal creada.')
+    } catch {
+      setStatus('No se pudo generar la contraseña.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const [users, setUsers] = useState<User[]>([])
   const [draft, setDraft] = useState(blank)
   const [id, setId] = useState<number>()
@@ -160,6 +178,7 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
     }
   }, [attempt])
   function edit(user?: User) {
+    setTemporary('')
     setId(user?.id)
     setDraft(
       user ? { name: user.name, username: user.username, profile: user.profile, active: user.active } : blank,
@@ -198,7 +217,7 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
     }
   }
   const active = users.filter((u) => u.active).length
-  const other = tab === 'users' ? null : CONFIG_TAB_CONTENT[tab]
+  const other = tab === 'users' || tab === 'permissions' ? null : CONFIG_TAB_CONTENT[tab]
   return (
     <section className="db-main cfg">
       <header className="db-title">
@@ -209,7 +228,7 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
         <button disabled={saving} onClick={onBack}>
           Volver al inicio
         </button>
-        {!other && (
+        {tab === 'users' && (
           <button className="db-primary" disabled={saving || loading || error} onClick={() => edit()}>
             <UserPlus />
             Nuevo usuario
@@ -217,7 +236,11 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
         )}
       </header>
       <div className="cfg-tabs">
-        {[{ key: 'users' as const, label: 'Usuarios' }, ...CONFIG_TABS].map(({ key, label }, i) => {
+        {[
+          { key: 'users' as const, label: 'Usuarios' },
+          { key: 'permissions' as const, label: 'Permisos' },
+          ...CONFIG_TABS,
+        ].map(({ key, label }, i) => {
           const Icon = icons[i]
           return (
             <button
@@ -225,7 +248,10 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
               disabled={saving}
               style={{ '--metric-color': colors[i] } as CSSProperties}
               aria-pressed={tab === key}
-              onClick={() => setTab(key)}
+              onClick={() => {
+                setTemporary('')
+                setTab(key)
+              }}
             >
               <Icon />
               {label}
@@ -233,7 +259,9 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
           )
         })}
       </div>
-      {other ? (
+      {tab === 'permissions' ? (
+        <Permissions />
+      ) : other ? (
         <article className="cfg-info">
           <h2>{other.title}</h2>
           <p>{other.description}</p>
@@ -367,16 +395,28 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                 </label>
               </div>
               <div className="cfg-note">
-                <b>Perfil previsto · {draft.profile}</b> {descriptions[draft.profile]}
+                <b>{draft.profile}</b> {descriptions[draft.profile]}
                 <br />
-                El perfil y el estado aún no restringen el acceso.
+                {temporary ? (
+                  <span>
+                    Temporal · <code>{temporary}</code>
+                  </span>
+                ) : id && id !== session?.account.id && draft.active ? (
+                  <button type="button" disabled={saving} onClick={resetAccess}>
+                    Generar contraseña temporal
+                  </button>
+                ) : id === session?.account.id && id ? (
+                  'Tu cuenta se gestiona desde Inicio.'
+                ) : (
+                  'Guarda el usuario para activar su acceso.'
+                )}
               </div>
               <footer>
                 <button type="button" disabled={saving} onClick={() => edit()}>
                   Cancelar
                 </button>
                 <span role="status">{status}</span>
-                <button disabled={saving} className="db-primary">
+                <button disabled={saving || Boolean(id && id === session?.account.id)} className="db-primary">
                   <Check />
                   {saving ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear usuario'}
                 </button>

@@ -204,3 +204,16 @@
     overflow-wrap: anywhere;
   }
 }
+
+.cfg .cfg-tabs{grid-template-columns:repeat(8,1fr)}
+.cfg .policy{flex:1;gap:2px}
+.policy-grid{display:grid;grid-template-columns:2fr repeat(4,1fr);text-align:center;align-items:center;flex:1;border-bottom:1px solid #edf2f9}
+.policy-grid>:first-child{text-align:left}
+.policy-grid input{margin:auto;width:16px;height:16px;accent-color:#245edb}
+.policy header button{padding:5px 8px}
+.policy button[aria-pressed=true]{background:#e9f2ff;color:#245edb}
+.cfg .policy footer button{flex:none}
+.cfg .cfg-note button{color:#1b54c4;text-decoration:underline}
+.cfg .cfg-note code{user-select:all;overflow-wrap:anywhere}
+.cfg .cfg-tabs button{overflow-wrap:anywhere}
+@media(max-height:630px){.cfg .cfg-tabs svg{display:none}.cfg .policy footer{font-size:10px}}

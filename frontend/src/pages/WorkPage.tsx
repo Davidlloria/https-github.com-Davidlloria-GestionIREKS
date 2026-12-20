@@ -1,3 +1,4 @@
+import { useCan } from '../session'
 import { useState, useEffect, useRef, Fragment, type CSSProperties, type FormEvent } from 'react'
 import {
   ArrowLeft,
@@ -118,7 +119,9 @@ export function WorkPage({ active }: { active: boolean }) {
     const idx = history.index + step
     if (idx >= 0 && idx < history.paths.length) navigate(history.paths[idx], idx)
   }
+  const can = useCan()
   async function launch(target: string) {
+    if (!can('work', 4)) return
     setBusy(true)
     setError('')
     try {
@@ -149,7 +152,7 @@ export function WorkPage({ active }: { active: boolean }) {
         } else moveHistory(e.key === 'ArrowLeft' ? -1 : 1)
       }
       if (chosen && (e.target as HTMLElement)?.closest?.('.wk-item')) {
-        if (e.key === 'Delete' || e.key === 'F2') {
+        if ((e.key === 'Delete' || e.key === 'F2') && can('work', e.key === 'Delete' ? 8 : 4)) {
           e.preventDefault()
           setContext(undefined)
           setAction({ key: e.key === 'Delete' ? 'recycle' : 'rename', path, item: chosen })
@@ -169,7 +172,7 @@ export function WorkPage({ active }: { active: boolean }) {
     <>
       <button
         className="wk-open"
-        disabled={!ready || !chosen}
+        disabled={!ready || !chosen || (!chosen.folder && !can('work', 4))}
         title="Abrir"
         aria-label="Abrir"
         onClick={() => chosen && open(chosen)}
@@ -186,7 +189,7 @@ export function WorkPage({ active }: { active: boolean }) {
       ).map(([key, label, Icon]) => (
         <button
           key={key}
-          disabled={!ready || !chosen}
+          disabled={!ready || !chosen || !can('work', key === 'recycle' ? 8 : 4)}
           title={label}
           aria-label={label}
           className={key === 'recycle' ? 'wk-delete' : ''}
@@ -205,7 +208,7 @@ export function WorkPage({ active }: { active: boolean }) {
           <h1>Trabajo</h1>
           <span>Carpetas y archivos de trabajo</span>
         </div>
-        <button disabled={!ready} onClick={() => launch(path)}>
+        <button disabled={!ready || !can('work', 4)} onClick={() => launch(path)}>
           <ExternalLink />
           Abrir en Windows
         </button>
@@ -265,7 +268,11 @@ export function WorkPage({ active }: { active: boolean }) {
           />
         </div>
         <div className="wk-actions">
-          <button className="wk-create" disabled={!ready} onClick={() => setAction({ key: 'create', path })}>
+          <button
+            className="wk-create"
+            disabled={!ready || !can('work', 2)}
+            onClick={() => setAction({ key: 'create', path })}
+          >
             <FolderPlus />
             <span>Nueva carpeta</span>
           </button>

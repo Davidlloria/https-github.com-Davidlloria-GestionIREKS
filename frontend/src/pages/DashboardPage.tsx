@@ -1,3 +1,4 @@
+import { useCan, useSession } from '../session'
 import { SalesSummary } from './SalesSummary'
 import { WarehouseSummary } from './WarehouseSummary'
 import { OrdersSummary } from './OrdersSummary'
@@ -199,6 +200,7 @@ function Agenda({
   selected: string
   setSelected: (s: string) => void
 }) {
+  const can = useCan()
   const [week, setWeek] = useState(false)
   const [picked, setPicked] = useState('')
   const date = new Date(selected + 'T12:00:00')
@@ -237,7 +239,7 @@ function Agenda({
           setSelected(row.fecha_actividad)
           setPicked(row.agenda_id)
         }}
-        onDoubleClick={() => edit(row)}
+        onDoubleClick={() => can('agenda', 12) && edit(row)}
       >
         <b>{row.cliente_nombre || row.tipo}</b>
         <span>{row.estado}</span>
@@ -409,7 +411,7 @@ function Agenda({
           <header>
             <h3>Detalle de actividad</h3>
             {detail && (
-              <button className="ag-edit" onClick={() => edit(detail)}>
+              <button className="ag-edit" disabled={!can('agenda', 12)} onClick={() => edit(detail)}>
                 Editar actividad
               </button>
             )}
@@ -437,6 +439,7 @@ function Agenda({
 }
 
 function Overview({ mode }: { mode: Mode }) {
+  const can = useCan()
   const [data, setData] = useState<Summary>()
   const [error, setError] = useState(false)
   const [refresh, setRefresh] = useState(0)
@@ -503,7 +506,7 @@ function Overview({ mode }: { mode: Mode }) {
         </div>
         {mode === 'agenda' ? (
           <>
-            <button className="db-primary" onClick={() => setEditor('new')}>
+            <button className="db-primary" disabled={!can('agenda', 2)} onClick={() => setEditor('new')}>
               <Plus />
               Nueva actividad
             </button>
@@ -609,6 +612,8 @@ function Overview({ mode }: { mode: Mode }) {
 }
 
 export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) => void }) {
+  const session = useSession()
+  const can = useCan()
   const [mode, setMode] = useState<Mode | 'sales' | 'warehouse' | 'orders' | 'settings' | 'work' | 'summary'>(
     'summary',
   )
@@ -617,6 +622,7 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
     <div className="db-shell">
       <aside aria-label="Paneles de Inicio">
         {sections.map(([key, label, Icon]) => {
+          if (!can(key)) return null
           const pending = key === 'queries'
           return (
             <button
@@ -634,6 +640,13 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
             </button>
           )
         })}
+        {session && (
+          <div className="account">
+            <b title={session.account.name}>{session.account.name}</b>
+            <button onClick={session.change}>Contraseña</button>
+            <button onClick={session.logout}>Cerrar sesión</button>
+          </div>
+        )}
       </aside>
       {visitedWork && (
         <div className="wk-host" hidden={mode !== 'work'}>
@@ -641,7 +654,14 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
         </div>
       )}
       {mode === 'summary' ? (
-        <HomeSummary agenda={() => setMode('agenda')} open={onChangeView} />
+        !can('summary') ? (
+          <section className="db-main">
+            <h1>Inicio</h1>
+            <p>Selecciona un módulo disponible.</p>
+          </section>
+        ) : (
+          <HomeSummary agenda={() => setMode('agenda')} open={onChangeView} />
+        )
       ) : mode === 'sales' ? (
         <SalesSummary open={() => onChangeView('sales')} />
       ) : mode === 'warehouse' ? (

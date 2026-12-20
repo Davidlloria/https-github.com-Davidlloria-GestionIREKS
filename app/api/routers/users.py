@@ -1,4 +1,4 @@
-"""Local user directory. Profiles are descriptive until authentication is implemented."""
+"""Local user directory. Credentials are stored separately."""
 import sqlite3
 from contextlib import closing
 from typing import Literal
@@ -9,6 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import DATA_DIR
 
 DATABASE = DATA_DIR / "usuarios_react.sqlite3"
+
+
+SCHEMA = """CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            profile TEXT NOT NULL, active INTEGER NOT NULL
+        )"""
 
 
 def check_origin(request: Request):
@@ -45,11 +52,8 @@ def save(data: UserInput, user_id: int | None = None) -> User:
     if user_id is not None and not DATABASE.exists():
         raise HTTPException(404, "Usuario no encontrado")
     with closing(sqlite3.connect(DATABASE)) as db, db:
-        db.execute("""CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY, name TEXT NOT NULL,
-            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            profile TEXT NOT NULL, active INTEGER NOT NULL
-        )""")
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(SCHEMA)
         values = (data.name, data.username, data.profile, data.active)
         try:
             if user_id is None:
@@ -60,6 +64,11 @@ def save(data: UserInput, user_id: int | None = None) -> User:
                                     (*values, user_id))
                 if not result.rowcount:
                     raise HTTPException(404, "Usuario no encontrado")
+                if db.execute("SELECT 1 FROM sqlite_master WHERE name='credentials'").fetchone():
+                    if not db.execute("""SELECT 1 FROM users JOIN credentials USING(id)
+                            WHERE active=1 AND profile='Administrador' AND temporary=0""").fetchone():
+                        raise HTTPException(409, "Debe quedar un administrador activo con contraseña definitiva")
+                    db.execute("DELETE FROM sessions WHERE id=?", (user_id,))
         except sqlite3.IntegrityError as exc:
             raise HTTPException(409, "Nombre de usuario en uso") from exc
         return User(id=user_id, **data.model_dump())
@@ -71,5 +80,7 @@ def create_user(data: UserInput) -> User:
 
 
 @router.put("/{user_id}")
-def edit_user(user_id: int, data: UserInput) -> User:
+def edit_user(user_id: int, data: UserInput, request: Request) -> User:
+    if user_id == request.state.actor:
+        raise HTTPException(409, "No puedes editar tu propia cuenta desde esta ficha")
     return save(data, user_id)

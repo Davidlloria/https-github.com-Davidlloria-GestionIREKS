@@ -1,3 +1,4 @@
+import { useCan } from '../session'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CalendarDays, ChevronLeft, ChevronRight, FilePen, Plus, Save, Trash, X } from 'lucide-react'
@@ -92,6 +93,7 @@ export function AgendaList({
   open: (mode: Mode) => void
   close: () => void
 }) {
+  const can = useCan()
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState(0)
   const size = 8
@@ -102,11 +104,11 @@ export function AgendaList({
     <Modal title="Agenda completa" close={close}>
       <div className="ag-list">
         <div className="ag-tools">
-          <button className="ag-primary" onClick={() => open('new')}>
+          <button className="ag-primary" disabled={!can('agenda', 2)} onClick={() => open('new')}>
             <Plus />
             Nueva actividad
           </button>
-          <button disabled={!current} onClick={() => open(current)}>
+          <button disabled={!current || !can('agenda', 12)} onClick={() => open(current)}>
             <FilePen />
             Editar
           </button>
@@ -129,9 +131,9 @@ export function AgendaList({
                 aria-selected={row === current}
                 tabIndex={0}
                 onClick={() => setSelected(row.agenda_id)}
-                onDoubleClick={() => open(row)}
+                onDoubleClick={() => can('agenda', 12) && open(row)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') open(row)
+                  if (e.key === 'Enter' && can('agenda', 12)) open(row)
                   if (e.key === ' ') {
                     e.preventDefault()
                     setSelected(row.agenda_id)
@@ -201,6 +203,7 @@ export function ActivityEditor({
   close: () => void
   changed: () => void
 }) {
+  const can = useCan()
   const [draft, setDraft] = useState<Draft>()
   const [choices, setChoices] = useState<Choice[]>([])
   const [busy, setBusy] = useState(false)
@@ -306,7 +309,7 @@ export function ActivityEditor({
             <button disabled={busy} onClick={cancel}>
               Cancelar
             </button>
-            <button className="ag-danger" disabled={busy} onClick={remove}>
+            <button className="ag-danger" disabled={busy || !can('agenda', 8)} onClick={remove}>
               <Trash />
               Confirmar eliminación
             </button>
@@ -405,7 +408,12 @@ export function ActivityEditor({
           {error && <div role="alert">{error}</div>}
           <footer>
             {row && draft && (
-              <button type="button" className="ag-danger" disabled={busy} onClick={() => setConfirm(true)}>
+              <button
+                type="button"
+                className="ag-danger"
+                disabled={busy || !can('agenda', 8)}
+                onClick={() => setConfirm(true)}
+              >
                 <Trash />
                 Eliminar
               </button>
@@ -413,7 +421,7 @@ export function ActivityEditor({
             <button type="button" className="ag-end" disabled={busy} onClick={cancel}>
               Cancelar
             </button>
-            <button type="submit" className="ag-primary" disabled={!draft || busy}>
+            <button type="submit" className="ag-primary" disabled={!draft || busy || !can('agenda', row ? 4 : 2)}>
               <Save />
               {busy ? 'Guardando…' : 'Guardar'}
             </button>
