@@ -52,6 +52,13 @@ import './OrdersPage.css'
 import { groupCases } from './orderLedger'
 import { LotBadge, LotSummary } from './LotIncidents'
 
+function receptionState(entries: Receipt[]) {
+  const transit = entries.some((r) => r.recepcion_fisica_pendiente)
+  const arrived = entries.map((r) => r.fecha_recepcion_fisica).filter(Boolean).sort().at(-1) || ''
+  const status = !entries.length ? 'Sin líneas' : transit ? 'En tránsito' : 'Recibido'
+  return { transit, arrived, status }
+}
+
 const tabs = ['Pedido', 'Albarán', 'Incidencias', 'Factura', 'Pendientes']
 const icons = [ClipboardList, Package, TriangleAlert, FileText, Clock]
 const months = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(
@@ -318,6 +325,7 @@ function Workspace({
   const inv = invoices.find((x) => x.factura_id === invoiceId) || invoices[0]
   const note = p.notes.find((x) => x.albaran_id === noteId) || p.notes[0]
   const receipt = note ? p.own.filter((x) => x.albaran_id === note.albaran_id) : []
+  const reception = receptionState(receipt)
   const [filterNote, filterLots] = useState('')
   const cases = groupCases(p.incidents)
   const affected = receipt.filter((r) => cases.has(r.item_id))
@@ -917,11 +925,25 @@ function Workspace({
                       >
                         Eliminar
                       </button>
-                      {action(
-                        'Confirmar recepción',
-                        { kind: 'Confirmar recepción', note },
-                        edit && receipt.some((r) => r.recepcion_fisica_pendiente),
-                      )}
+                      <button
+                        type="button"
+                        className="od-reception"
+                        data-state={!receipt.length ? 'empty' : reception.transit ? 'pending' : 'received'}
+                        disabled={!edit || !reception.transit}
+                        title={reception.transit && !edit ? 'Necesitas permiso de edición en Pedidos' : undefined}
+                        onClick={() => {
+                          say('')
+                          open({ kind: 'Confirmar recepción', note })
+                        }}
+                      >
+                        {!note
+                          ? 'Sin albarán'
+                          : reception.transit
+                            ? 'Confirmar recepción'
+                            : reception.arrived
+                              ? 'Recibido · ' + date(reception.arrived)
+                              : reception.status}
+                      </button>
                       {action('Repartir', { kind: 'Repartir', line }, edit && !!line)}
                       <button
                         className="od-short"
@@ -944,14 +966,7 @@ function Workspace({
                         heads={['Albarán', 'Fecha del documento', 'Estado de recepción', 'Fecha de llegada']}
                         rows={p.notes.map((n) => {
                           const entries = p.own.filter((r) => r.albaran_id === n.albaran_id)
-                          const transit = entries.some((r) => r.recepcion_fisica_pendiente)
-                          const arrived =
-                            entries
-                              .map((r) => r.fecha_recepcion_fisica)
-                              .filter(Boolean)
-                              .sort()
-                              .at(-1) || ''
-                          const status = !entries.length ? 'Sin líneas' : transit ? 'En tránsito' : 'Recibido'
+                          const { transit, arrived, status } = receptionState(entries)
                           return {
                             key: n.albaran_id,
                             active: n === note,

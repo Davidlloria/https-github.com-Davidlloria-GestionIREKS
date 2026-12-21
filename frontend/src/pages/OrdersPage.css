@@ -580,6 +580,29 @@
   background: #e5efff;
   color: #234ca1;
 }
+.od .od-tools .od-reception {
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  opacity: 1;
+}
+.od .od-tools .od-reception[data-state='pending'] {
+  color: white;
+  background: #305ac7;
+  border-color: #305ac7;
+}
+.od .od-tools .od-reception[data-state='pending']:enabled:hover {
+  background: #2145a3;
+}
+.od .od-tools .od-reception[data-state='pending']:disabled {
+  opacity: 0.6;
+}
+.od .od-tools .od-reception[data-state='received'] {
+  color: #14623f;
+  background: #e0f6eb;
+  border-color: #9ed7b9;
+}
 .od .od-tools .od-short {
   background: #fff4e6;
   color: #96420a;
