@@ -46,8 +46,9 @@ class ReceiptReview:
 
 
 def receipt_candidates(session: Session, item: AlbaranItem, *,
-                       current: dict[str, float] | None = None) -> list[ReceiptCandidate]:
-    from app.services.order_query_service import OrderQueryService
+                       current: dict[str, float] | None = None,
+                       automatic: bool = False) -> list[ReceiptCandidate]:
+    from app.services.order_query_service import OrderQueryService, open_shortage_units
     applied = {}
     _, stats, orders = OrderQueryService()._build_operational_assignment(
         session, item.pedido_id, receipt_allocations=applied)
@@ -66,11 +67,14 @@ def receipt_candidates(session: Session, item: AlbaranItem, *,
             own = applied.get(item.item_id, {})
     if current is not None:
         current.update(own)
+    # Manual splits must still allow explicit replacements for open shortages.
+    shortages = open_shortage_units(session, list(orders)) if automatic else {}
     delivered = set(session.exec(select(Albaran.pedido_id)))
     result = []
     for (pid, article_id), values in stats.items():
         order = orders[pid]
         remaining = min(values["ordered"], values["ordered"] - values["received"] - values.get("cancelled", 0.0) + own.get(pid, 0))
+        remaining -= shortages.get((pid, article_id), 0.0)
         if (article_id == item.articulo_id and remaining > 1e-9
                 and order.pedido_fecha <= item.albaran_fecha
                 and (pid in delivered or pid == item.pedido_id)):
@@ -149,7 +153,7 @@ def automate_receipts(session: Session, pedido_id: str) -> None:
             continue  # Changed confirmed data always needs human review.
         if review.estado != "pendiente":
             continue
-        candidates = receipt_candidates(session, item)
+        candidates = receipt_candidates(session, item, automatic=True)
         if len(candidates) == 1 and 0 < item.cantidad_operativa <= candidates[0].pendiente + 1e-6:
             save_receipt_split(session, item, {candidates[0].pedido_id: item.cantidad_operativa}, 0,
                                fingerprint=receipt_fingerprint(item), version=review.version, automatic=True)

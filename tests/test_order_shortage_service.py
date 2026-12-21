@@ -495,3 +495,42 @@ def test_react_shortage_tracking(context, monkeypatch):
     assert case["resolution"] == "abono" and case["counted"] == 19
     assert case["history"][-1]["detalle"] == "RC-42"
     assert data["images"][0]["name"] == "warehouse.pdf"
+
+
+@pytest.mark.parametrize("claimed,extra", [(False, 0), (True, 0), (True, 2)])
+def test_auto_split_excludes_only_confirmed_shortage_units(context, claimed, extra):
+    from app.services.order_receipt_assignment_service import (
+        automate_receipts, receipt_candidates, track_receipt,
+    )
+    db, service, _, _ = context
+    key = create(context)
+    service.confirm(key)
+    if claimed:
+        service.mark_claimed(key, "Reclamado")
+    with Session(db) as session:
+        if extra:
+            session.exec(select(PedidoItem)).one().articulo_cantidad += extra
+        day = date(2026, 12, 14)
+        session.add(Pedido(pedido_id="new", pedido_numero="3616", almacen_id="w", pedido_fecha=day))
+        session.flush()
+        session.add(PedidoItem(pedido_id="new", articulo_id="lemon", articulo_cantidad=18))
+        session.add(Albaran(albaran_id="new-note", pedido_id="new", almacen_id="w",
+                            albaran_numero="164", albaran_fecha=day))
+        session.flush()
+        item = AlbaranItem(item_id="new-item", pedido_id="new", albaran_id="new-note",
+                           albaran_numero="164", albaran_fecha=day, articulo_id="lemon",
+                           articulo_cantidad=18.0, recepcion_fisica_pendiente=True)
+        session.add(item)
+        session.flush()
+        track_receipt(session, item)
+        manual = {c.pedido_id: c.pendiente for c in receipt_candidates(session, item)}
+        assert manual == {"p": 6 + extra, "new": 18}
+        auto = {c.pedido_id: c.pendiente for c in receipt_candidates(session, item, automatic=True)}
+        assert auto == ({"p": extra, "new": 18} if extra else {"new": 18})
+        automate_receipts(session, "new")
+        automate_receipts(session, "new")
+        splits = session.exec(select(PedidoRecepcionReparto).where(
+            PedidoRecepcionReparto.albaran_item_id == item.item_id)).all()
+        assert [(r.pedido_id, r.cantidad) for r in splits] == ([] if extra else [("new", 18)])
+        assert item.recepcion_fisica_pendiente
+        assert session.get(PedidoFaltante, key).estado == ("reclamada" if claimed else "confirmado")
