@@ -265,22 +265,24 @@ function Form({
                 Estatus
               </h4>
               <div className="pr-switch">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={p.articulo_status_activo}
-                    onChange={(e) => change({ articulo_status_activo: e.target.checked })}
-                  />
-                  Activo
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={p.articulo_status_en_lista}
-                    onChange={(e) => change({ articulo_status_en_lista: e.target.checked })}
-                  />
-                  En lista de pedidos
-                </label>
+                {(
+                  [
+                    ['articulo_status_activo', 'Activo'],
+                    ['articulo_status_en_lista', 'En lista de pedidos'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    role="switch"
+                    aria-label={label}
+                    aria-checked={p[key]}
+                    onClick={() => change({ [key]: !p[key] })}
+                  >
+                    {label}
+                    <span aria-hidden="true">{p[key] ? 'ON' : 'OFF'}</span>
+                  </button>
+                ))}
                 {pick('Categoría', 'categoria', [
                   { id: 'harina', name: 'Harina' },
                   { id: 'liquido', name: 'Líquido' },

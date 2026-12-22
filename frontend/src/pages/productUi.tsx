@@ -46,6 +46,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
 }
 export function Grid({
   heads,
+  groups = [],
   rows,
   totals = [],
   selected,
@@ -56,6 +57,7 @@ export function Grid({
   wide = false,
 }: {
   heads: string[]
+  groups?: { start: number; count: number; title: string }[]
   rows: Cell[][]
   totals?: number[]
   selected?: number
@@ -66,6 +68,7 @@ export function Grid({
   wide?: boolean
 }) {
   const [sort, set] = useState({ i: -1, d: 1 })
+  const [focused, focus] = useState<string>()
   const data = rows.map((r, i) => ({ r, i }))
   if (sort.i >= 0)
     data.sort((a, b) => {
@@ -78,20 +81,36 @@ export function Grid({
           : String(x ?? '').localeCompare(String(y ?? ''), 'es', { numeric: true }))
       )
     })
+  const column = (i: number, span = 1) => (
+    <th
+      key={i}
+      scope="col"
+      rowSpan={span}
+      aria-sort={sort.i === i ? (sort.d === 1 ? 'ascending' : 'descending') : undefined}
+    >
+      <button onClick={() => set({ i, d: sort.i === i ? -sort.d : 1 })}>
+        {heads[i]}
+        {sort.i === i && (sort.d === 1 ? <ArrowUp /> : <ArrowDown />)}
+      </button>
+    </th>
+  )
+  const groupAt = (i: number) => groups.find((g) => i >= g.start && i < g.start + g.count)
   return (
     <div className="pr-list">
       <table className={wide ? 'wide' : ''}>
         <thead>
           <tr>
-            {heads.map((h, i) => (
-              <th key={i}>
-                <button onClick={() => set({ i, d: sort.i === i ? -sort.d : 1 })}>
-                  {h}
-                  {sort.i === i && (sort.d === 1 ? <ArrowUp /> : <ArrowDown />)}
-                </button>
-              </th>
-            ))}
+            {heads.map((_, i) => {
+              const group = groupAt(i)
+              if (!group) return column(i, groups.length ? 2 : 1)
+              return group.start === i ? (
+                <th scope="colgroup" key={i} colSpan={group.count}>
+                  {group.title}
+                </th>
+              ) : null
+            })}
           </tr>
+          {groups.length > 0 && <tr>{heads.map((_, i) => (groupAt(i) ? column(i) : null))}</tr>}
         </thead>
         <tbody>
           {!rows.length && (
@@ -102,12 +121,17 @@ export function Grid({
           {data.map(({ r, i }) => (
             <tr
               key={i}
-              className={selected === i ? 'current' : ''}
+              className={
+                (selected === undefined ? focused === JSON.stringify([i, r]) : selected === i) ? 'current' : ''
+              }
+              onFocus={() => {
+                if (selected === undefined) focus(JSON.stringify([i, r]))
+              }}
               onClick={() => choose?.(i)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') choose?.(i)
               }}
-              tabIndex={choose ? 0 : undefined}
+              tabIndex={0}
             >
               {r.map((v, j) => (
                 <td

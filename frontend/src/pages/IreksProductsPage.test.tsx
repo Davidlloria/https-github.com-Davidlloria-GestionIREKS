@@ -5,7 +5,7 @@ import { apiPatch } from '../api/http'
 vi.mock('../session', () => ({ useCan: () => () => true }))
 vi.mock('../api/http', () => ({
   apiGet: vi.fn(async (s: string) =>
-    s.endsWith('references')
+    s.endsWith('references') || s.endsWith('tarifas')
       ? []
       : {
           rows: [],
@@ -26,6 +26,7 @@ vi.mock('../api/ingredients', () => ({
       articulo_descripcion: name,
       articulo_referencia: 'A' + i,
       articulo_status_activo: true,
+      articulo_status_en_lista: false,
       articulo_envase_peso: 1,
       articulo_envase_cantidad: 2,
       transporte_capas_por_pallet: 2,
@@ -65,6 +66,27 @@ it('guarda en el producto editado aunque cambie la selección', async () => {
         transporte_capas_por_pallet: 2,
         transporte_cajas_por_capa: 3,
       }),
+    ),
+  )
+})
+
+it('usa IGSA en movimientos y agrupa las tarifas como en escritorio', async () => {
+  render(<IreksProductsPage />)
+  fireEvent.click(await screen.findByText('Movimientos'))
+  await waitFor(() => expect((screen.getByLabelText('Almacén') as HTMLSelectElement).value).toBe('i'))
+  fireEvent.click(screen.getByText('Tarifa'))
+  expect((await screen.findByText('IREKS')).getAttribute('colspan')).toBe('3')
+  expect(screen.getByText('DISTRIBUIDOR').getAttribute('colspan')).toBe('5')
+})
+it('alterna el estatus de pedidos y conserva el producto', async () => {
+  render(<IreksProductsPage />)
+  const toggle = await screen.findByRole('switch', { name: 'En lista de pedidos' })
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  await waitFor(() =>
+    expect(apiPatch).toHaveBeenCalledWith(
+      '/ingredients/ireks/1',
+      expect.objectContaining({ articulo_status_en_lista: true }),
     ),
   )
 })

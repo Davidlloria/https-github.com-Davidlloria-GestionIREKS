@@ -43,7 +43,7 @@ function Activity({ p, tab }: Props) {
   const options = data?.options ?? [],
     current =
       options.find((o) => o.value === wh) ??
-      (tab === 4 ? options.find((o) => o.label.trim().toUpperCase() === 'IGSA') : undefined) ??
+      (tab === 4 || tab === 5 ? options.find((o) => o.label.trim().toUpperCase() === 'IGSA') : undefined) ??
       options[0],
     y = yr || data?.year || year,
     weight = p.articulo_envase_peso_total
@@ -299,7 +299,12 @@ function Prices({ p }: { p: Product }) {
       ) : (
         <>
           <Grid
-            heads={['Año', 'IREKS €', '€/kg', 'Δ %', 'Dto. %', 'Coste €', 'Distr. €', '€/kg', 'Δ %', 'Margen %']}
+            heads={['Año', '€/Env.', '€/kg', 'Delta', 'Dto %', 'Costo', '€/Env.', '€/kg', 'Delta', 'Margen']}
+            groups={[
+              { start: 1, count: 3, title: 'IREKS' },
+              { start: 5, count: 5, title: 'DISTRIBUIDOR' },
+            ]}
+            units={{ 1: ' €', 2: ' €', 3: ' %', 4: ' %', 5: ' €', 6: ' €', 7: ' €', 8: ' %', 9: ' %' }}
             rows={rows}
             selected={selected}
             choose={pick}

@@ -225,10 +225,14 @@
 }
 .pr .pr-groups {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--g);
 }
 .pr .pr-groups section {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 9em minmax(0, 1fr);
+  gap: var(--g);
   padding: 5px 9px;
   background: #f1f5fd;
   border: 1px solid #dce5f6;
@@ -247,19 +251,54 @@
 .pr .pr-groups section:last-child h4 {
   color: var(--green);
 }
+.pr .pr-switch,
 .pr-classify {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--g);
 }
-.pr .pr-switch label:last-child {
-  flex: 1;
+.pr .pr-switch button[role='switch'] {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  justify-content: space-between;
 }
-.pr .pr-switch label:has(input) {
+.pr .pr-switch button span {
   display: flex;
   align-items: center;
-  gap: 2px;
-  max-width: 33%;
+  justify-content: space-between;
+  gap: 4px;
+  border-radius: 20px;
+  padding: 3px 6px;
+  background: #536781;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 52px;
+}
+.pr .pr-switch button span::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  background: white;
+  border-radius: 50%;
+}
+.pr .pr-switch button[aria-checked='true'] span {
+  background: var(--green);
+  flex-direction: row-reverse;
+}
+.pr .pr-list thead:has(th[scope='colgroup']) th {
+  text-align: center;
+  padding: 4px;
+  white-space: nowrap;
+}
+.pr .pr-list thead tr:nth-child(2) th:first-child {
+  border-left: 1px solid var(--line);
+}
+.pr .pr-list tbody tr:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
 .pr .pr-bottom > .pr-tools {
   justify-content: flex-start;
@@ -298,9 +337,6 @@
   .pr .pr-tabs button svg {
     width: 12px;
     height: 12px;
-  }
-  .pr .pr-groups {
-    grid-template-columns: 1fr 1fr;
   }
 }
 @media (max-height: 700px) {
@@ -417,28 +453,46 @@
 .pr aside .pr-list {
   margin-inline: calc(-1 * var(--g));
 }
-.pr aside thead {
+.pr .pr-list thead {
   background: #edf2f8;
   color: #506780;
 }
-.pr aside :is(th, td) {
+.pr .pr-list :is(th, td) {
   padding: 6px 10px;
 }
-.pr aside tbody tr:nth-child(even):not(.current):not(:hover) {
+.pr tbody tr:nth-child(even):not(.current):not(:hover) {
   background: #f2f6fb;
 }
-.pr aside tbody tr:not(.current):hover {
+.pr tbody tr:not(.current):hover {
   background: #e6f2ff;
 }
 .pr tbody tr:hover {
   background: #f0f6ff;
   cursor: pointer;
 }
-.pr tbody tr.current {
+.pr tbody tr.current,
+.pr tbody tr:focus-visible {
   background: #e5f1ff;
   color: var(--blue);
   font-weight: 700;
   box-shadow: inset 3px 0 var(--blue);
+}
+@media (max-height: 850px) {
+  .pr .pr-fields {
+    gap: 4px;
+  }
+  .pr .pr-groups section {
+    padding: 2px 7px;
+  }
+  .pr .pr-fields :is(input:not([type='checkbox']), select, output) {
+    min-height: 25px;
+  }
+  .pr .pr-pair section {
+    gap: 4px;
+  }
+  .pr .pr-pair section > h4 {
+    min-height: 25px;
+  }
 }
 .pr .due,
 .pr [role='alert'] {
