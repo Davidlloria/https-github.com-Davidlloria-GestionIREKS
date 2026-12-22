@@ -1,17 +1,7 @@
 import { useState } from 'react'
 import { apiPost, apiPut, apiDelete } from '../api/http'
 import { Grid, Modal, Select, ImportFile } from './productUi'
-import {
-  base,
-  useRights,
-  errorText,
-  norm,
-  type Catalogs,
-  type Option,
-  type Ref,
-  type Cell,
-  type loadProducts,
-} from './productData'
+import { base, useRights, errorText, type Catalogs, type Option, type Cell } from './productData'
 type Props = { close: () => void; refresh: () => Promise<void> }
 function useTask() {
   const [busy, set] = useState(false),
@@ -124,116 +114,6 @@ export function CatalogEditor({
           }
         >
           {row.id ? 'Guardar' : 'Crear'}
-        </button>
-      </footer>
-    </Modal>
-  )
-}
-export function References({ data, refresh, close }: Props & { data: Awaited<ReturnType<typeof loadProducts>> }) {
-  const blank = {
-    articulo_id: '',
-    distribuidor_id: '',
-    articulo_referencia_distribuidor: '',
-    articulo_descripcion_distribuidor: '',
-  }
-  const [row, set] = useState<Ref>(blank),
-    [q, search] = useState(''),
-    { busy, notice, run } = useTask(),
-    { add, edit, del } = useRights()
-  const options = data.items.map((x) => ({
-    id: x.articulo_id,
-    name: x.articulo_referencia + ' · ' + x.articulo_descripcion,
-  }))
-  const dist = data.catalogs.distribuidores
-  const rows = data.refs
-    .map((r) => ({
-      r,
-      values: [
-        options.find((x) => x.id === r.articulo_id)?.name ?? '—',
-        dist.find((x) => x.id === r.distribuidor_id)?.name ?? '—',
-        r.articulo_referencia_distribuidor,
-        r.articulo_descripcion_distribuidor,
-      ],
-    }))
-    .filter((x) => norm(x.values.join(' ')).includes(norm(q)))
-  const match = (r: Ref) => r.articulo_id === row.articulo_id && r.distribuidor_id === row.distribuidor_id
-  return (
-    <Modal title="Referencias de distribuidores" close={close}>
-      <div className="pr-tools">
-        <input
-          type="search"
-          placeholder="Buscar producto o distribuidor"
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
-        {add && edit && <ImportFile kind="referencias" refresh={refresh} />}
-      </div>
-      <Grid
-        heads={['Producto', 'Distribuidor', 'Referencia', 'Descripción']}
-        rows={rows.map((x) => x.values)}
-        selected={rows.findIndex((x) => match(x.r))}
-        choose={(i) => set(rows[i].r)}
-      />
-      <div className="pr-grid">
-        <Select
-          label="Producto"
-          value={row.articulo_id}
-          options={options}
-          empty="Producto"
-          onChange={(v) => set({ ...row, articulo_id: v })}
-        />
-        <Select
-          label="Distribuidor"
-          value={row.distribuidor_id}
-          options={dist}
-          empty="Distribuidor"
-          onChange={(v) => set({ ...row, distribuidor_id: v })}
-        />
-        <input
-          placeholder="Referencia"
-          value={row.articulo_referencia_distribuidor}
-          onChange={(e) => set({ ...row, articulo_referencia_distribuidor: e.target.value })}
-        />
-        <input
-          placeholder="Descripción"
-          value={row.articulo_descripcion_distribuidor}
-          onChange={(e) => set({ ...row, articulo_descripcion_distribuidor: e.target.value })}
-        />
-      </div>
-      {notice}
-      <footer>
-        <button onClick={() => set(blank)}>Nueva</button>
-        <button
-          disabled={!del || busy || !data.refs.some(match)}
-          onClick={() =>
-            confirm('¿Eliminar la referencia?') &&
-            run(async () => {
-              await apiDelete(
-                base +
-                  'references/' +
-                  encodeURIComponent(row.articulo_id) +
-                  '/' +
-                  encodeURIComponent(row.distribuidor_id),
-              )
-              await refresh()
-              set(blank)
-            })
-          }
-        >
-          Eliminar
-        </button>
-        <button
-          className="primary"
-          disabled={!edit || busy || !row.articulo_id || !row.distribuidor_id}
-          onClick={() =>
-            run(async () => {
-              await apiPut(base + 'references', row)
-              await refresh()
-              set(blank)
-            })
-          }
-        >
-          Guardar referencia
         </button>
       </footer>
     </Modal>

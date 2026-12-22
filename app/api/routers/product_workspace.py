@@ -73,7 +73,7 @@ def remove_entry(kind: Kind, identity: str, parent: str = ""):
 
 
 @router.post("/import/{kind}")
-async def load_catalog(kind: Literal["productos", "referencias", "fabricantes", "familias",
+async def load_catalog(kind: Literal["productos", "fabricantes", "familias",
                                      "subfamilias", "envases"], file: UploadFile):
     path = await upload_to_temp_file_path(file, field_name="Catálogo", allowed_suffixes={".csv", ".xlsx", ".json"})
     try:
@@ -99,12 +99,6 @@ def references():
 def save_reference(row: Reference):
     with checked():
         WarehouseReferenceService().upsert_reference(row.model_dump())
-
-
-@router.delete("/references/{aid}/{distributor}")
-def delete_reference(aid: str, distributor: str):
-    with checked():
-        WarehouseReferenceService().delete_reference(aid, distributor)
 
 
 @router.get("/documents/{aid}")

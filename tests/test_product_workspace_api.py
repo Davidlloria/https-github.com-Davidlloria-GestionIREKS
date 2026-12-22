@@ -47,6 +47,10 @@ def test_product(client):
 
 
 def test_contract(client):
-    assert base + "activity/{row_id}/{section}" in client.app.openapi()["paths"]
+    paths = client.app.openapi()["paths"]
+    assert base + "activity/{row_id}/{section}" in paths
+    assert base + "references/{aid}/{distributor}" not in paths
+    assert {"get", "put"} <= paths[base+"references"].keys()
+    assert client.post(base+"import/referencias", files={"file": ("x.csv", b"test")}).status_code == 422
     client.app.dependency_overrides[access.principal] = lambda: {"id": -1, "rights": [1]*8}
     assert client.put(base+"nutrition", json={"articulo_id":"test"}).status_code == 403

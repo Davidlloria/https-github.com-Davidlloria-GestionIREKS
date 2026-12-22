@@ -1,5 +1,15 @@
 import { useRef, useState } from 'react'
 import {
+  Tags,
+  ClipboardList,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Warehouse,
+  ArrowLeftRight,
+  ShoppingCart,
+  Apple,
+  Files,
+  Users,
   Boxes,
   PackageCheck,
   Plus,
@@ -31,9 +41,21 @@ import {
   errorText,
 } from './productData'
 import { ProductTabs } from './ProductTabs'
-import { CatalogEditor, Reports, References } from './ProductTools'
+import { CatalogEditor, Reports } from './ProductTools'
 import './Products.css'
 
+const tabIcons = [
+  ClipboardList,
+  Tags,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Warehouse,
+  ArrowLeftRight,
+  ShoppingCart,
+  Apple,
+  Files,
+  Users,
+]
 const tabs = [
   'Datos',
   'Tarifa',
@@ -220,37 +242,51 @@ function Form({
       )}
       {mode !== 'head' && (
         <>
-          <div className="pr-tax">
-            {pick('Fabricante', 'fabricante_id', c.fabricantes, {
-              articulo_familia_id: '',
-              articulo_subfamilia_id: '',
-            })}
-            {pick('Familia', 'articulo_familia_id', children(c.familias, p.fabricante_id), {
-              articulo_subfamilia_id: '',
-            })}
-            {pick('Subfamilia', 'articulo_subfamilia_id', children(c.subfamilias, p.articulo_familia_id))}
-            {pick('Categoría', 'categoria', [
-              { id: 'harina', name: 'Harina' },
-              { id: 'liquido', name: 'Líquido' },
-            ])}
-          </div>
-          <div className="pr-switch">
-            <label>
-              <input
-                type="checkbox"
-                checked={p.articulo_status_activo}
-                onChange={(e) => change({ articulo_status_activo: e.target.checked })}
-              />
-              Activo
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={p.articulo_status_en_lista}
-                onChange={(e) => change({ articulo_status_en_lista: e.target.checked })}
-              />
-              En lista de pedidos
-            </label>
+          <div className="pr-groups">
+            <section>
+              <h4>
+                <Network />
+                Clasificación
+              </h4>
+              <div className="pr-classify">
+                {pick('Fabricante', 'fabricante_id', c.fabricantes, {
+                  articulo_familia_id: '',
+                  articulo_subfamilia_id: '',
+                })}
+                {pick('Familia', 'articulo_familia_id', children(c.familias, p.fabricante_id), {
+                  articulo_subfamilia_id: '',
+                })}
+                {pick('Subfamilia', 'articulo_subfamilia_id', children(c.subfamilias, p.articulo_familia_id))}
+              </div>
+            </section>
+            <section>
+              <h4>
+                <PackageCheck />
+                Estatus
+              </h4>
+              <div className="pr-switch">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={p.articulo_status_activo}
+                    onChange={(e) => change({ articulo_status_activo: e.target.checked })}
+                  />
+                  Activo
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={p.articulo_status_en_lista}
+                    onChange={(e) => change({ articulo_status_en_lista: e.target.checked })}
+                  />
+                  En lista de pedidos
+                </label>
+                {pick('Categoría', 'categoria', [
+                  { id: 'harina', name: 'Harina' },
+                  { id: 'liquido', name: 'Líquido' },
+                ])}
+              </div>
+            </section>
           </div>
           <div className="pr-pair">
             <section>
@@ -433,11 +469,9 @@ function Desk({ initial }: { initial: Data }) {
   const buttons = [
     ['Nuevo', Plus, add],
     ['Eliminar', Trash2, del && !!p],
-    ['ID', Fingerprint, !!p],
     ['Listados', List, edit],
     ['Clasificación', Network, true],
     ['Envases', Package, true],
-    ['Referencias de distribuidores', Truck, true],
   ] as const
   return (
     <>
@@ -592,6 +626,10 @@ function Desk({ initial }: { initial: Data }) {
               <h3 aria-label="Detalle del producto">
                 <PackageCheck />
                 DETALLE DEL PRODUCTO{' '}
+                <button className="pr-id" disabled={busy || !!saving} onClick={() => open('ID')}>
+                  <Fingerprint />
+                  ID
+                </button>
                 <small>
                   {!edit
                     ? 'Solo lectura'
@@ -623,11 +661,15 @@ function Desk({ initial }: { initial: Data }) {
                 </button>
               </h3>
               <div className="pr-tabs">
-                {tabs.map((x, i) => (
-                  <button key={x} aria-pressed={tab === i} onClick={() => select(i)}>
-                    {x}
-                  </button>
-                ))}
+                {tabs.map((x, i) => {
+                  const Icon = tabIcons[i]
+                  return (
+                    <button key={x} aria-pressed={tab === i} onClick={() => select(i)}>
+                      <Icon />
+                      {x}
+                    </button>
+                  )
+                })}
               </div>
               {tab === 0 ? (
                 <Form
@@ -698,7 +740,7 @@ function Desk({ initial }: { initial: Data }) {
       {['Clasificación', 'Envases'].includes(modal) && (
         <CatalogEditor key={modal} mode={modal} catalogs={c} close={close} refresh={refresh} />
       )}
-      {modal === 'Referencias de distribuidores' && <References data={data} close={close} refresh={refresh} />}
+
       {modal && message && (
         <div role="alert" onClick={() => say('')}>
           {message}

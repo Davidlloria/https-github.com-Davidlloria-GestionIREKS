@@ -4,7 +4,18 @@ import { IreksProductsPage } from './IreksProductsPage'
 import { apiPatch } from '../api/http'
 vi.mock('../session', () => ({ useCan: () => () => true }))
 vi.mock('../api/http', () => ({
-  apiGet: vi.fn(async (s: string) => (s.endsWith('references') ? [] : { rows: [], options: [] })),
+  apiGet: vi.fn(async (s: string) =>
+    s.endsWith('references')
+      ? []
+      : {
+          rows: [],
+          options: [
+            { label: 'Central', value: 'c' },
+            { label: 'Contado IGSA LPA', value: 'other' },
+            { label: 'IGSA', value: 'i' },
+          ],
+        },
+  ),
   apiPatch: vi.fn(),
 }))
 vi.mock('../api/ingredients', () => ({
@@ -32,6 +43,10 @@ it('filtra y amplía el stock del producto', async () => {
   fireEvent.click(screen.getByText('Stock'))
   fireEvent.click(screen.getByText('Ampliar'))
   expect(await screen.findByText('Caducidad')).toBeTruthy()
+  const store = screen.getByLabelText('Almacén') as HTMLSelectElement
+  expect(store.value).toBe('i')
+  fireEvent.change(store, { target: { value: 'c' } })
+  expect(store.value).toBe('c')
   fireEvent.click(screen.getByText('Restaurar'))
 })
 it('guarda en el producto editado aunque cambie la selección', async () => {

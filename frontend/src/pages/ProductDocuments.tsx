@@ -1,3 +1,4 @@
+import { FileText, FolderOpen, Mail, MessageCircle, Link2, X } from 'lucide-react'
 import { useState } from 'react'
 import { apiGet, apiPut } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -90,27 +91,6 @@ export function Documents({
   const notice = msg || docs.error || contacts.error || sheets.error
   return (
     <>
-      <div className="pr-tools">
-        <button
-          disabled={!edit || busy}
-          onClick={() => {
-            choose('')
-            open('Vincular')
-          }}
-        >
-          Vincular ficha
-        </button>
-        {['open', 'folder', 'mail', 'chat'].map((cmd, i) => (
-          <button
-            key={cmd}
-            disabled={!edit || busy || !ids.length || (cmd !== 'mail' && ids.length !== 1)}
-            onClick={() => (i < 2 ? act(cmd) : open(i === 2 ? 'Correo' : 'WhatsApp'))}
-          >
-            {['Abrir PDF', 'Carpeta', 'Correo', 'WhatsApp'][i]}
-          </button>
-        ))}
-        {ids.length} seleccionadas {ids.length > 0 && <button onClick={() => attach({})}>Limpiar</button>}
-      </div>
       {notice && !modal && <div role="alert">{notice}</div>}
       <Grid
         heads={['Ficha técnica', 'Categoría', 'Fecha', 'Origen']}
@@ -129,6 +109,43 @@ export function Documents({
           attach(next)
         }}
       />
+      <div className="pr-tools">
+        <button
+          disabled={!edit || busy}
+          onClick={() => {
+            choose('')
+            open('Vincular')
+          }}
+        >
+          <Link2 />
+          Vincular ficha
+        </button>
+        {['open', 'folder', 'mail', 'chat'].map((cmd, i) => (
+          <button
+            key={cmd}
+            data-action={cmd}
+            disabled={!edit || busy || !ids.length || (cmd !== 'mail' && ids.length !== 1)}
+            onClick={() => (i < 2 ? act(cmd) : open(i === 2 ? 'Correo' : 'WhatsApp'))}
+          >
+            {
+              [
+                <FileText key="pdf" />,
+                <FolderOpen key="folder" />,
+                <Mail key="mail" />,
+                <MessageCircle key="chat" />,
+              ][i]
+            }
+            {['Abrir PDF', 'Carpeta', 'Correo', 'WhatsApp'][i]}
+          </button>
+        ))}
+        {ids.length} seleccionadas{' '}
+        {ids.length > 0 && (
+          <button onClick={() => attach({})}>
+            <X />
+            Limpiar
+          </button>
+        )}
+      </div>
       {modal && (
         <Modal title={modal} close={() => open('')}>
           {notice && <div role="alert">{notice}</div>}

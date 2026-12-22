@@ -1,3 +1,4 @@
+import { Plus, Pencil, Trash2, Copy, CalendarRange } from 'lucide-react'
 import { useState } from 'react'
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -29,18 +30,21 @@ export function ProductTabs(props: Props) {
 function Activity({ p, tab }: Props) {
   const [from, start] = useState(year + '-01-01'),
     [to, end] = useState(year + '-12-31'),
-    [wh, set] = useState(''),
+    [wh, set] = useState<string | undefined>(),
     [yr, annual] = useState(0),
     [compare, toggle] = useState(false)
   const mode = tab === 9 ? 'customers' : tab === 6 ? 'orders' : 'stock'
-  const warehouse = tab === 6 ? wh : ''
+  const warehouse = tab === 6 ? (wh ?? '') : ''
   const { data, error, loading } = useAsyncResource(
     () => apiGet<Payload>(base + 'activity/' + p.id + '/' + mode, { year: yr || undefined, warehouse }),
     null,
     [p.id, mode, yr, warehouse],
   )
   const options = data?.options ?? [],
-    current = options.find((o) => o.value === wh) ?? options[0],
+    current =
+      options.find((o) => o.value === wh) ??
+      (tab === 4 ? options.find((o) => o.label.trim().toUpperCase() === 'IGSA') : undefined) ??
+      options[0],
     y = yr || data?.year || year,
     weight = p.articulo_envase_peso_total
   const period = (r: Cell[]) => !!r[0] && (!from || r[0] >= from) && (!to || r[0] <= to)
@@ -139,7 +143,7 @@ function Activity({ p, tab }: Props) {
         {[4, 5, 6].includes(tab) && (
           <select
             aria-label={tab === 6 ? 'Pedidos de' : 'Almacén'}
-            value={tab === 6 ? wh : current?.value || ''}
+            value={tab === 6 ? (wh ?? '') : current?.value || ''}
             onChange={(e) => set(e.target.value)}
           >
             {options.map((o) => (
@@ -159,11 +163,13 @@ function Activity({ p, tab }: Props) {
                 <input type="date" aria-label="Desde" value={from} onChange={(e) => start(e.target.value)} />
                 <input type="date" aria-label="Hasta" value={to} onChange={(e) => end(e.target.value)} />
                 <button
+                  className="pr-edit"
                   onClick={() => {
                     start('')
                     end('')
                   }}
                 >
+                  <CalendarRange />
                   Todo
                 </button>
               </>
@@ -245,6 +251,7 @@ function Prices({ p }: { p: Product }) {
           ))}
         </select>
         <button
+          className="pr-new"
           disabled={!add || busy}
           onClick={() =>
             open({
@@ -257,18 +264,23 @@ function Prices({ p }: { p: Product }) {
             })
           }
         >
+          <Plus />
           Añadir tarifa
         </button>
-        <button disabled={!edit || !current || busy} onClick={() => open(current)}>
+        <button className="pr-edit" disabled={!edit || !current || busy} onClick={() => open(current)}>
+          <Pencil />
           Editar
         </button>
         <button
+          className="pr-delete"
           disabled={!del || !current || busy}
           onClick={() => confirm('¿Eliminar tarifa de ' + current.tarifa_ano + '?') && void submit(current, true)}
         >
+          <Trash2 />
           Eliminar
         </button>
         <button
+          className="pr-copy"
           disabled={!rows.length}
           onClick={() =>
             void navigator.clipboard.writeText(
@@ -276,6 +288,7 @@ function Prices({ p }: { p: Product }) {
             )
           }
         >
+          <Copy />
           Copiar filas
         </button>
       </div>

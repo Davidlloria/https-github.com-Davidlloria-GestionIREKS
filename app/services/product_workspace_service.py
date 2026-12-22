@@ -10,7 +10,6 @@ from app.services.order_query_service import OrderQueryService
 from app.services.warehouse_inventory_service import compute_current_stock_rows
 from app.services.sales_annual_comparison_service import SalesAnnualComparisonService
 from app.services.warehouse_catalog_service import WarehouseCatalogService
-from app.services.warehouse_reference_service import WarehouseReferenceService
 from app.services.document_library_service import DocumentLibraryService
 from app.services.document_product_link_service import TECHNICAL_SHEET_AREA
 from app.services.whatsapp_share_service import WhatsAppShareService
@@ -90,13 +89,7 @@ def remove_catalog(kind, identity, parent):
 def import_catalog(kind, path):
     if kind == "productos":
         return IngredientProductsImportFlowService().import_products(path)
-    if kind == "referencias":
-        schema = [{"name": k, "label": k} for k in (
-            "articulo_id", "distribuidor_id", "articulo_referencia_distribuidor",
-            "articulo_descripcion_distribuidor")]
-        count, errors = WarehouseReferenceService().import_references(str(path), schema)
-    else:
-        count, errors = getattr(WarehouseCatalogService(), "import_" + kind)(str(path))
+    count, errors = getattr(WarehouseCatalogService(), "import_" + kind)(str(path))
     return dict(imported=count, errors=errors)
 
 
