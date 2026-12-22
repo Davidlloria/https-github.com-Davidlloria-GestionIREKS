@@ -16,7 +16,7 @@ vi.mock('../api/http', () => ({
           ],
         },
   ),
-  apiPatch: vi.fn(),
+  apiPatch: vi.fn(async (_url: string, body: object) => body),
 }))
 vi.mock('../api/ingredients', () => ({
   listIreksIngredients: async () => ({
@@ -89,4 +89,35 @@ it('alterna el estatus de pedidos y conserva el producto', async () => {
       expect.objectContaining({ articulo_status_en_lista: true }),
     ),
   )
+})
+
+it('mantiene la ficha al desactivar y guarda los dos interruptores de forma independiente', async () => {
+  render(<IreksProductsPage />)
+  const active = await screen.findByRole('switch', { name: 'Estado del producto' })
+  const orders = screen.getByRole('switch', { name: 'En lista de pedidos' })
+  fireEvent.click(active)
+  expect(screen.getByDisplayValue('Todos')).toBeTruthy()
+  expect(screen.getByDisplayValue('Limón')).toBeTruthy()
+  fireEvent.click(orders)
+  await screen.findByText('✓ Autoguardado')
+  expect(active.getAttribute('aria-checked')).toBe('false')
+  expect(orders.getAttribute('aria-checked')).toBe('true')
+  expect(apiPatch).toHaveBeenCalledWith(
+    '/ingredients/ireks/1',
+    expect.objectContaining({ articulo_status_activo: false }),
+  )
+  fireEvent.click(active)
+  fireEvent.click(orders)
+  await screen.findByText('✓ Autoguardado')
+  expect(active.getAttribute('aria-checked')).toBe('true')
+  expect(orders.getAttribute('aria-checked')).toBe('false')
+})
+it('revierte un cambio rechazado sin tocar otra ficha', async () => {
+  render(<IreksProductsPage />)
+  const active = await screen.findByRole('switch', { name: 'Estado del producto' })
+  vi.mocked(apiPatch).mockRejectedValueOnce(new Error('Sin conexión'))
+  fireEvent.click(active)
+  await screen.findByRole('alert')
+  expect(active.getAttribute('aria-checked')).toBe('true')
+  expect(screen.queryByText('✓ Autoguardado')).toBeNull()
 })

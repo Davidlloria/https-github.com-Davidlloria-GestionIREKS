@@ -267,21 +267,23 @@ function Form({
               <div className="pr-switch">
                 {(
                   [
-                    ['articulo_status_activo', 'Activo'],
-                    ['articulo_status_en_lista', 'En lista de pedidos'],
+                    ['articulo_status_activo', 'Estado del producto', 'Activo', 'Inactivo'],
+                    ['articulo_status_en_lista', 'En lista de pedidos', 'Incluido', 'No incluido'],
                   ] as const
-                ).map(([key, label]) => (
-                  <button
-                    type="button"
-                    key={key}
-                    role="switch"
-                    aria-label={label}
-                    aria-checked={p[key]}
-                    onClick={() => change({ [key]: !p[key] })}
-                  >
+                ).map(([key, label, on, off]) => (
+                  <label key={key}>
                     {label}
-                    <span aria-hidden="true">{p[key] ? 'ON' : 'OFF'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label={label}
+                      aria-checked={p[key]}
+                      onClick={() => change({ [key]: !p[key] })}
+                    >
+                      {p[key] ? on : off}
+                      <span aria-hidden="true" />
+                    </button>
+                  </label>
                 ))}
                 {pick('Categoría', 'categoria', [
                   { id: 'harina', name: 'Harina' },
@@ -380,6 +382,8 @@ function Desk({ initial }: { initial: Data }) {
     [busy, lock] = useState(false),
     [saving, count] = useState(0),
     [failed, fail] = useState('')
+  // Keep the confirmed value for each switch until its last queued save completes.
+  const switches = useRef(new Map<string, { confirmed: boolean; pending: number }>())
   const queue = useRef(Promise.resolve())
   const c = data.catalogs
   const rows = data.items.filter(
@@ -411,6 +415,10 @@ function Desk({ initial }: { initial: Data }) {
       .finally(() => count((n) => n - 1))
   }
   function change(v: Partial<Product>) {
+    if (v.articulo_status_activo !== undefined) {
+      pick(p.id)
+      status('Todos')
+    }
     const next = { ...p, ...v }
     next.articulo_envase_peso_total = next.articulo_envase_peso * next.articulo_envase_cantidad
     set((d) => ({ ...d, items: d.items.map((x) => (x.id === p.id ? next : x)) }))
@@ -424,7 +432,30 @@ function Desk({ initial }: { initial: Data }) {
         transporte_pallet_tipo: next.transporte_pallet_tipo,
         transporte_observaciones: next.transporte_observaciones,
       }
-    save(() => apiPatch(ireks + '/' + rowId, payload))
+    const key = (['articulo_status_activo', 'articulo_status_en_lista'] as const).find((k) => v[k] !== undefined)
+    const url = ireks + '/' + rowId
+    if (!key) return save(() => apiPatch(url, payload))
+    const token = rowId + ':' + key
+    const state = switches.current.get(token) ?? { confirmed: p[key], pending: 0 }
+    state.pending++
+    switches.current.set(token, state)
+    save(async () => {
+      try {
+        const result = await apiPatch<Product>(url, payload)
+        if (result[key] !== next[key]) throw Error('El servidor no confirmó el cambio de estatus.')
+        state.confirmed = result[key]
+      } finally {
+        if (--state.pending === 0) {
+          switches.current.delete(token)
+          if (state.confirmed !== next[key]) {
+            set((d) => ({
+              ...d,
+              items: d.items.map((x) => (x.id === rowId ? { ...x, [key]: state.confirmed } : x)),
+            }))
+          }
+        }
+      }
+    })
   }
   function changeRef(r: Ref) {
     set((d) => ({

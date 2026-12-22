@@ -149,7 +149,8 @@
 }
 .pr-box,
 .pr-pop,
-.pr-pair section {
+.pr-pair section,
+.pr-groups section {
   background: white;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -161,6 +162,7 @@
 }
 .pr .pr-box > h3,
 .pr .pr-pop > h3,
+.pr .pr-groups section > h4,
 .pr .pr-pair section > h4 {
   --tone: var(--blue);
   flex: none;
@@ -175,6 +177,7 @@
   background: color-mix(in srgb, var(--tone) 9%, white);
 }
 .pr .pr-box.pr-detail > h3,
+.pr .pr-groups section:last-child > h4,
 .pr .pr-pair section:last-child > h4 {
   --tone: var(--green);
 }
@@ -228,65 +231,65 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--g);
 }
-.pr .pr-groups section {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 9em minmax(0, 1fr);
-  gap: var(--g);
-  padding: 5px 9px;
-  background: #f1f5fd;
-  border: 1px solid #dce5f6;
-  border-radius: 10px;
-}
-.pr .pr-groups section:last-child {
-  background: #f0f8f5;
-  border-color: #d7ebe4;
-}
-.pr .pr-groups h4 {
-  background: transparent;
-  justify-content: start;
-  padding: 0 0 3px;
-  color: var(--blue);
-}
-.pr .pr-groups section:last-child h4 {
-  color: var(--green);
-}
 .pr .pr-switch,
 .pr-classify {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--g);
 }
-.pr .pr-switch button[role='switch'] {
-  background: transparent;
-  border: 0;
+.pr .pr-groups section > h4 {
+  justify-content: flex-start;
+  margin: 0;
+  text-transform: uppercase;
+}
+.pr .pr-groups section {
   padding: 0;
-  color: inherit;
+}
+.pr .pr-groups :is(.pr-classify, .pr-switch) {
+  padding: var(--g) 12px;
+}
+.pr .pr-switch button[role='switch'] {
+  display: flex;
+  width: 100%;
+  margin-top: 2px;
+  padding: 0 9px;
+  color: #445871;
   justify-content: space-between;
 }
+.pr .pr-switch button[aria-checked='true'] {
+  color: var(--green);
+  background: #eff8f4;
+  border-color: #b5d8ca;
+}
+.pr .pr-switch button[role='switch']:enabled:hover {
+  border-color: var(--blue);
+}
+.pr .pr-switch button[role='switch']:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
 .pr .pr-switch button span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
+  flex: none;
+  width: 36px;
+  height: 20px;
   border-radius: 20px;
-  padding: 3px 6px;
-  background: #536781;
-  color: white;
-  font-size: 11px;
-  font-weight: 700;
-  min-width: 52px;
+  padding: 3px;
+  background: #738297;
 }
 .pr .pr-switch button span::before {
   content: '';
-  width: 13px;
-  height: 13px;
-  background: white;
+  display: block;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
 }
 .pr .pr-switch button[aria-checked='true'] span {
   background: var(--green);
-  flex-direction: row-reverse;
+}
+.pr .pr-switch button[aria-checked='true'] span::before {
+  transform: translateX(16px);
 }
 .pr .pr-list thead:has(th[scope='colgroup']) th {
   text-align: center;
@@ -340,9 +343,6 @@
   }
 }
 @media (max-height: 700px) {
-  .pr .pr-groups section {
-    padding: 2px 5px;
-  }
   .pr .pr-pair section > h4 {
     min-height: 23px;
   }
@@ -477,23 +477,6 @@
   font-weight: 700;
   box-shadow: inset 3px 0 var(--blue);
 }
-@media (max-height: 850px) {
-  .pr .pr-fields {
-    gap: 4px;
-  }
-  .pr .pr-groups section {
-    padding: 2px 7px;
-  }
-  .pr .pr-fields :is(input:not([type='checkbox']), select, output) {
-    min-height: 25px;
-  }
-  .pr .pr-pair section {
-    gap: 4px;
-  }
-  .pr .pr-pair section > h4 {
-    min-height: 25px;
-  }
-}
 .pr .due,
 .pr [role='alert'] {
   color: #ac2344;
@@ -563,5 +546,39 @@
   }
   .pr .pr-chart {
     display: none;
+  }
+}
+
+@media (max-height: 1040px) {
+  .pr .pr-fields,
+  .pr .pr-groups,
+  .pr .pr-pair section {
+    gap: 4px;
+  }
+  .pr .pr-groups section {
+    padding: 0;
+  }
+  .pr .pr-groups :is(.pr-switch, .pr-classify) {
+    padding: 4px 9px;
+  }
+  .pr :is(.pr-pair, .pr-groups) section > h4 {
+    min-height: 25px;
+  }
+  .pr .pr-fields :is(button[role='switch'], input:not([type='checkbox']), select, output) {
+    min-height: clamp(24px, 3.2vh, 29px);
+  }
+}
+@media (max-height: 780px) {
+  .pr .pr-fields :is(.pr-grid, .pr-fields3, .pr-pair) {
+    gap: 3px;
+  }
+  .pr .pr-pair .pr-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pr .pr-pair .pr-grid > :nth-child(5) {
+    grid-column: 2/-1;
+  }
+  .pr .pr-groups :is(.pr-switch, .pr-classify) {
+    padding-block: 2px;
   }
 }
