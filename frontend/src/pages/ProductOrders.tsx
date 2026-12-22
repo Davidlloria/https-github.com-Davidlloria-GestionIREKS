@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { List, ChartLine, CalendarDays, Package, History, ShoppingCart } from 'lucide-react'
+import { Repeat2, List, ChartLine, CalendarDays, Package, History, ShoppingCart } from 'lucide-react'
 import { apiGet } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { Grid } from './productUi'
@@ -130,6 +130,14 @@ function Trend({
   const [month, focus] = useState(now.getMonth())
   const f = forecast(rows, year, days, now)
   const max = 4 * Math.ceil(Math.max(1, ...f.values, ...f.previous) / 4)
+  const rhythm = f.rhythm
+  const cadence = !rhythm
+    ? ''
+    : rhythm.interval === 0
+      ? 'el mismo día'
+      : rhythm.interval === 1
+        ? 'cada día'
+        : 'cada ' + rhythm.interval + ' días'
   const cards = [
     [Package, 'Total ' + year, fmt(f.total), year === now.getFullYear() ? 'Uds. hasta hoy' : 'Uds. · Ene–Dic'],
     [History, 'Total ' + (year - 1), fmt(f.prior), 'Uds. · Ene–Dic'],
@@ -138,6 +146,12 @@ function Trend({
       'Media mensual',
       f.average === null ? '—' : fmt(f.average),
       'Uds. · ' + f.closed + ' meses cerrados',
+    ],
+    [
+      Repeat2,
+      'Ritmo habitual',
+      rhythm ? fmt(rhythm.units) + ' uds. ' + cadence : 'Histórico insuficiente',
+      rhythm ? 'Últimos ' + rhythm.count + ' pedidos' : 'Mínimo 2 pedidos',
     ],
     [ShoppingCart, 'Próximo pedido', fmt(f.estimate), 'Uds. para ' + days + ' días'],
   ] as const

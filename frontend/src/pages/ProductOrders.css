@@ -41,7 +41,7 @@
 }
 .pr .po-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr 1.1fr 1.65fr 1.1fr;
   gap: var(--g);
   padding-bottom: 3px;
 }
@@ -53,7 +53,8 @@
   box-shadow: 0 3px 1px color-mix(in srgb, var(--tone) 55%, white);
   font-weight: 600;
 }
-.pr .po-cards div:nth-child(2) {
+.pr .po-cards div:nth-child(2),
+.pr .po-cards div:nth-child(4) {
   --tone: var(--purple);
 }
 .pr .po-cards div:nth-child(3) {
@@ -169,5 +170,23 @@
   }
   .pr .po-cards strong {
     font-size: 13px;
+  }
+}
+
+.pr .po-cards div:nth-child(4) strong {
+  font-size: clamp(13px, min(2cqw, 5cqh), 23px);
+}
+@container (max-width: 920px) {
+  .pr .po-cards div {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .pr .po-cards span {
+    gap: 3px;
+  }
+}
+@container (max-height:295px) {
+  .pr .po-cards div {
+    display: block;
   }
 }

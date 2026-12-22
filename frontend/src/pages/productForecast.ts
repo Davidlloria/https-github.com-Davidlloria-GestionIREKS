@@ -7,6 +7,20 @@ export function localDay(now: Date) {
     String(now.getDate()).padStart(2, '0'),
   ].join('-')
 }
+function orderRhythm(rows: OrderRow[], today: string) {
+  const last = rows
+    .filter((r) => r.day && r.day <= today)
+    .sort((a, b) => b.day.localeCompare(a.day))
+    .slice(0, 6)
+  if (last.length < 2) return null
+  const span = (Date.parse(last[0].day) - Date.parse(last[last.length - 1].day)) / 86400000
+  return {
+    count: last.length,
+    units: last.reduce((sum, row) => sum + row.units, 0) / last.length,
+    interval: Math.round(span / (last.length - 1)),
+  }
+}
+
 export function forecast(rows: OrderRow[], year: number, days: number, now: Date) {
   const current = now.getFullYear(),
     month = now.getMonth(),
@@ -26,6 +40,7 @@ export function forecast(rows: OrderRow[], year: number, days: number, now: Date
   const recent = sum([3, 2, 1].map((offset) => totals.get(current * 12 + month - offset) ?? 0))
   const span = (Date.UTC(current, month, 1) - Date.UTC(current, month - 3, 1)) / 86400000
   return {
+    rhythm: orderRhythm(rows, today),
     values,
     previous,
     total: sum(values),
