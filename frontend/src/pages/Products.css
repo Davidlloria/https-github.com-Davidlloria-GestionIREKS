@@ -1,0 +1,341 @@
+#root .app-shell:has(.pr) {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+}
+#root .app-shell:has(.pr) :is(.app-content, .view-panel) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.pr {
+  --g: clamp(5px, 1vh, 12px);
+  --line: #dbe4ef;
+  --h: clamp(24px, 4vh, 36px);
+  background: #eff4fa;
+  color: #284063;
+  font:
+    clamp(11px, 0.95vw, 14px)/1.25 'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.pr * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.pr,
+.pr-box,
+.pr-right,
+.pr-pop,
+.pr-bottom > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--g);
+}
+.pr :is(button, input, select, textarea, output, .pr-upload) {
+  font: inherit;
+  color: inherit;
+  min-height: var(--h);
+  border-radius: 6px;
+  background: white;
+  border: 1px solid #d4dfec;
+  padding: 2px 0.5em;
+}
+.pr :is(button, .pr-upload) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  font-weight: 600;
+  cursor: pointer;
+  color: #3659ab;
+}
+.pr svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex-shrink: 0;
+}
+.pr button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pr button:hover:enabled,
+.pr .pr-upload:hover {
+  background: #dfebff;
+  color: #214eb3;
+}
+.pr button:is(.primary, [aria-pressed='true']) {
+  background: #435ed4;
+  color: white;
+  border-color: transparent;
+}
+.pr :is(.pr-actions, .pr-tools, footer, h3, h4, .pr-tabs, .pr-switch) {
+  display: flex;
+  align-items: center;
+  gap: var(--g);
+  margin: 0;
+}
+.pr .pr-actions {
+  padding: var(--g);
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.pr .pr-actions button:first-child {
+  background: #e2f6ee;
+  color: #247254;
+}
+.pr .pr-actions button:nth-child(2) {
+  background: #ffebef;
+  color: #ac2948;
+}
+.pr .pr-actions button:last-child,
+.pr h3 > :is(small, button) {
+  margin-left: auto;
+}
+.pr .pr-upload {
+  background: #f2ecff;
+  color: #67449f;
+}
+.pr .pr-upload input {
+  display: none;
+}
+.pr-desk {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: var(--g);
+  padding: 0 var(--g) var(--g);
+}
+.pr-desk.expanded {
+  grid-template-columns: 1fr;
+}
+.pr-desk.expanded :is(aside, .pr-detail) {
+  display: none;
+}
+.pr-box,
+.pr-pop,
+.pr-pair section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: 0 3px 7px #2545710a;
+  padding: var(--g);
+}
+.pr .pr-detail {
+  flex: none;
+}
+.pr h3 {
+  background: #e1ecff;
+  color: #284f9e;
+  font-size: 1.05em;
+  border-radius: 7px;
+  padding: 0 0.7em;
+  min-height: calc(var(--h) + 4px);
+}
+.pr .pr-detail h3 {
+  background: #e4f4ed;
+  color: #27745c;
+}
+.pr .pr-bottom h3 {
+  background: #f1ebfc;
+  color: #643e97;
+}
+.pr .pr-tools,
+.pr .pr-tabs {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pr .pr-tabs button {
+  flex: auto;
+  padding: 1px 0.25em;
+}
+.pr .pr-fields {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  gap: var(--g);
+}
+.pr :is(.pr-grid, .pr-fields3, .pr-tax, .pr-pair, .pr-filter, .pr-bars) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g);
+}
+.pr .pr-fields3 {
+  grid-template-columns: 1fr 1fr 2fr;
+}
+.pr .pr-tax,
+.pr .pr-bars {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pr .pr-grid > :nth-child(5),
+.pr-filter input {
+  grid-column: 1/-1;
+}
+.pr label {
+  font-weight: 600;
+}
+.pr label :is(input:not([type='checkbox']), select, output) {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.pr input[type='checkbox'] {
+  vertical-align: middle;
+  min-height: 0;
+  accent-color: #415ed5;
+}
+.pr h4,
+.pr footer {
+  justify-content: space-between;
+  padding: 3px 5px;
+  background: #edf3fe;
+  color: #37588c;
+  border-radius: 5px;
+  font-size: 1em;
+}
+.pr .pr-pair section {
+  display: grid;
+  gap: var(--g);
+}
+.pr .pr-pair h4 {
+  justify-content: start;
+}
+.pr .pr-pair section:last-child :is(h4, footer) {
+  color: #266756;
+  background: #e7f6f0;
+}
+.pr .pr-list {
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pr table {
+  width: 100%;
+  border-spacing: 0;
+  font: inherit;
+  color: inherit;
+}
+.pr :is(td, th) {
+  text-align: left;
+  padding: 0.42em;
+  border-bottom: 1px solid #e3ebf3;
+}
+.pr :is(td, th) button {
+  background: none;
+  min-height: 0;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  font-weight: inherit;
+  padding: 0;
+}
+.pr thead,
+.pr tfoot {
+  position: sticky;
+  top: 0;
+  background: #edf2fa;
+  z-index: 1;
+}
+.pr tfoot {
+  top: auto;
+  bottom: 0;
+}
+.pr .numeric {
+  text-align: right;
+  white-space: nowrap;
+}
+.pr tbody tr:hover {
+  background: #f0f6ff;
+  cursor: pointer;
+}
+.pr tbody tr.current {
+  background: #e1ecff;
+  color: #24469b;
+  font-weight: 700;
+  box-shadow: inset 3px 0 #466ad3;
+}
+.pr .due,
+.pr [role='alert'] {
+  color: #ac2344;
+  background: #ffeef1;
+}
+.pr-mask {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #15264255;
+  z-index: 100;
+}
+.pr-pop {
+  width: min(92vw, 930px);
+  max-height: 97dvh;
+  box-shadow: 0 15px 40px #20345630;
+}
+.pr-pop:has(.pr-list) {
+  height: 85dvh;
+}
+.pr .pr-tools :is(select, input) {
+  flex: 1;
+}
+.pr .pr-chart {
+  display: flex;
+  align-items: end;
+  justify-content: space-evenly;
+}
+.pr .pr-chart div,
+.pr .pr-bars span {
+  display: grid;
+  justify-items: center;
+}
+.pr .pr-chart i,
+.pr .pr-bars i {
+  background: #5476dc;
+  border-radius: 4px;
+  width: 55%;
+  height: 8px;
+  justify-self: center;
+}
+.pr .pr-bars i {
+  justify-self: start;
+}
+.pr .pr-bars span:last-child i {
+  background: #98acd4;
+}
+.pr-mask ~ [role='alert'] {
+  position: fixed;
+  bottom: 3vh;
+  left: 10%;
+  z-index: 110;
+  padding: 1em;
+}
+@media (max-height: 795px), (max-width: 1100px) {
+  .pr {
+    --g: 4px;
+    --h: 23px;
+    font-size: 11px;
+  }
+  .pr .pr-actions {
+    flex-wrap: wrap;
+  }
+  .pr .pr-tabs button {
+    padding: 0 2px;
+  }
+  .pr .pr-chart {
+    display: none;
+  }
+}

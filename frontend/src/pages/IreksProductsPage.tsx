@@ -1,611 +1,709 @@
-﻿import { useMemo, useState } from 'react'
-import { getIreksIngredientDetail, listIreksIngredients } from '../api/ingredients'
-import { AppButton } from '../components/AppButton'
-import { AppListingGrid } from '../components/AppListingGrid'
-import { AppSectionHeader } from '../components/AppSectionHeader'
-import { CategorySelect } from '../components/CategorySelect'
-import { QueryState } from '../components/QueryState'
-import { YesNoSliderToggle } from '../components/ui/YesNoSliderToggle'
-import { FileDown, List, Plus, Trash2, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  Boxes,
+  PackageCheck,
+  Plus,
+  Trash2,
+  Fingerprint,
+  List,
+  Network,
+  Package,
+  Truck,
+  RefreshCw,
+  Maximize2,
+  Minimize2,
+  Check,
+} from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
-import type { IngredientIreksListPayload, IngredientIreksRead } from '../types/api'
+import { apiPatch, apiPost, apiDelete, apiPut } from '../api/http'
+import { Select, Modal, ImportFile } from './productUi'
+import {
+  type Product,
+  type Ref,
+  type Option,
+  type Catalogs,
+  loadProducts,
+  base,
+  ireks,
+  fmt,
+  norm,
+  useRights,
+  errorText,
+} from './productData'
+import { ProductTabs } from './ProductTabs'
+import { CatalogEditor, Reports, References } from './ProductTools'
+import './Products.css'
 
-const PAGE_SIZE = 100
-
-type IreksTab = 'Datos' | 'Tarifa' | 'Entradas' | 'Salidas' | 'Stock' | 'Mensual' | 'Pedidos' | 'Nutrición' | 'Clientes'
-type IreksSortKey = 'ref' | 'name' | 'sel'
-
-interface LoadedIreksData {
-  items: IngredientIreksRead[]
-  total: number
-  catalogs: IngredientIreksListPayload['catalogs']
+const tabs = [
+  'Datos',
+  'Tarifa',
+  'Entradas',
+  'Salidas',
+  'Stock',
+  'Movimientos',
+  'Pedidos',
+  'Nutrición',
+  'Documentos',
+  'Clientes',
+]
+type Data = Awaited<ReturnType<typeof loadProducts>>
+const blank: Product = {
+  id: null,
+  articulo_id: '',
+  almacen_id: '',
+  articulo_grupo_id: '',
+  articulo_familia_id: '',
+  articulo_subfamilia_id: '',
+  fabricante_id: '',
+  distribuidor_id: '',
+  articulo_descripcion: '',
+  articulo_referencia: '',
+  articulo_referencia_corta: '',
+  articulo_envase_id: '',
+  articulo_envase_cantidad: 1,
+  articulo_envase_peso: 0,
+  articulo_envase_unidad_medida: 'kg',
+  articulo_envase_peso_total: 0,
+  articulo_contenido_unidad: '',
+  transporte_pallet_tipo: '',
+  transporte_cajas_por_capa: 0,
+  transporte_capas_por_pallet: 0,
+  transporte_cajas_por_pallet: 0,
+  transporte_unidades_por_pallet: 0,
+  transporte_kg_por_pallet: 0,
+  transporte_observaciones: '',
+  categoria: '',
+  articulo_status_activo: true,
+  articulo_status_en_lista: true,
 }
-const EMPTY_DATA: LoadedIreksData = {
-  items: [],
-  total: 0,
-  catalogs: {
-    distribuidores: [],
-    fabricantes: [],
-    familias: [],
-    subfamilias: [],
-    envases: [],
-  },
+function clean(p: Product) {
+  return Object.fromEntries(
+    Object.entries(p).filter(
+      ([k]) =>
+        ![
+          'articulo_envase_peso_total',
+          'transporte_cajas_por_pallet',
+          'transporte_unidades_por_pallet',
+          'transporte_kg_por_pallet',
+        ].includes(k),
+    ),
+  )
 }
-
-const TABS: IreksTab[] = ['Datos', 'Tarifa', 'Entradas', 'Salidas', 'Stock', 'Mensual', 'Pedidos', 'Nutrición', 'Clientes']
-
-function formatText(value: string | number | boolean | null | undefined) {
-  if (value === null || value === undefined) {
-    return '-'
-  }
-  if (typeof value === 'boolean') {
-    return value ? 'Si' : 'No'
-  }
-  const text = String(value).trim()
-  return text || '-'
-}
-
-function formatNumber(value: number | null | undefined) {
-  const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0
-  return new Intl.NumberFormat('es-ES', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(safeValue)
-}
-
-function buildLookup(options: Array<{ id: string; name: string }>) {
-  return new Map(options.map((item) => [item.id, item.name]))
-}
-
-function buildUniqueCatalogOptions(
-  rows: IngredientIreksRead[],
-  key: 'fabricante_id' | 'articulo_familia_id' | 'articulo_subfamilia_id',
-  lookup: Map<string, string>,
-) {
-  const seen = new Set<string>()
-
-  return rows.reduce<Array<{ id: string; name: string }>>((options, row) => {
-    const id = row[key]
-    if (!id || seen.has(id)) {
-      return options
-    }
-
-    seen.add(id)
-    options.push({ id, name: lookup.get(id) || id })
-    return options
-  }, [])
-}
-
-function ReadonlyField({
+const opts = (names: string[]) => names.map((name) => ({ name, id: name }))
+const children = (list: Option[], parent: string) => list.filter((x) => !parent || x.parent_id === parent)
+const code = (p: Product) => p.articulo_referencia_corta || p.articulo_referencia
+function Field({
   label,
   value,
-  kind = 'text',
-  className = '',
+  save,
+  disabled = false,
 }: {
   label: string
-  value: string | number | boolean | null | undefined
-  kind?: 'text' | 'number'
-  className?: string
+  value: string | number
+  save: (s: string) => void
+  disabled?: boolean
 }) {
-  const displayValue =
-    kind === 'number' ? formatNumber(typeof value === 'number' ? value : Number(value)) : formatText(value)
-
+  const numeric = typeof value === 'number',
+    text = numeric ? fmt(value) : value
   return (
-    <label className={`ireks-field ${className}`.trim()}>
-      <span>{label}</span>
-      <input className="input" value={displayValue} readOnly />
+    <label>
+      {label}
+      <input
+        key={text}
+        defaultValue={text}
+        disabled={disabled}
+        inputMode={numeric ? 'decimal' : 'text'}
+        onFocus={(e) => {
+          if (numeric) {
+            e.target.value = String(value).replace('.', ',')
+            e.target.select()
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            e.currentTarget.value = text
+            e.currentTarget.blur()
+          }
+        }}
+        onBlur={(e) => {
+          const v = e.target.value.trim()
+          if (v === text) return
+          if (numeric) {
+            const n = Number(v.replace(',', '.'))
+            if (!Number.isFinite(n) || n < 0) {
+              e.target.value = text
+              alert('Introduce una cantidad válida.')
+              return
+            }
+            e.target.value = fmt(n)
+            if (n !== value) save(String(n))
+          } else save(v)
+        }}
+      />
     </label>
   )
 }
-
-function ProductStatusFields({ detail }: { detail: IngredientIreksRead }) {
-  const [statusActivo, setStatusActivo] = useState(detail.articulo_status_activo)
-  const [statusEnLista, setStatusEnLista] = useState(detail.articulo_status_en_lista)
-  const initialCategory = (detail.categoria || '').trim().toUpperCase()
-  const [categoria, setCategoria] = useState<'HARINA' | 'LIQUIDO' | null>(
-    initialCategory === 'HARINA' || initialCategory === 'LIQUIDO' ? initialCategory : null,
-  )
-
-  return (
-    <div className="ireks-products-toggle-grid">
-      <label className="ireks-products-toggle-field">
-        <span>Status activo</span>
-        <YesNoSliderToggle
-          value={statusActivo}
-          onChange={setStatusActivo}
-          yesLabel="SI"
-          noLabel="NO"
-          ariaLabel="Status activo del producto"
-        />
-      </label>
-      <label className="ireks-products-toggle-field">
-        <span>Status en lista</span>
-        <YesNoSliderToggle
-          value={statusEnLista}
-          onChange={setStatusEnLista}
-          yesLabel="SI"
-          noLabel="NO"
-          ariaLabel="Status en lista del producto"
-        />
-      </label>
-      <label className="ireks-products-toggle-field">
-        <span>Categoría</span>
-        <CategorySelect value={categoria} onChange={setCategoria} noneLabel="NADA" ariaLabel="Categoría del producto" />
-      </label>
-    </div>
-  )
-}
-
-function TabButton({
-  tab,
-  active,
-  onClick,
+function Form({
+  p,
+  c,
+  refRow,
+  change,
+  changeRef,
+  mode,
+  disabled,
 }: {
-  tab: IreksTab
-  active: boolean
-  onClick: (tab: IreksTab) => void
+  p: Product
+  c: Catalogs
+  refRow?: Ref
+  change: (v: Partial<Product>) => void
+  changeRef?: (r: Ref) => void
+  mode: 'head' | 'data' | 'new'
+  disabled: boolean
 }) {
-  return (
-    <button type="button" className={`ireks-tab ${active ? 'ireks-tab-active' : ''}`} onClick={() => onClick(tab)}>
-      {tab}
-    </button>
+  const input = (label: string, k: keyof Product) => (
+    <Field
+      label={label}
+      value={p[k] as string | number}
+      save={(v) => change({ [k]: typeof p[k] === 'number' ? Number(v) : v })}
+    />
   )
-}
-
-async function loadAllIreksIngredients(search: string): Promise<LoadedIreksData> {
-  const items: IngredientIreksRead[] = []
-  let offset = 0
-  let catalogs: LoadedIreksData['catalogs'] = EMPTY_DATA.catalogs
-
-  while (true) {
-    const payload = await listIreksIngredients(search, PAGE_SIZE, offset)
-    catalogs = payload.catalogs ?? catalogs
-    items.push(...payload.items)
-
-    const fetched = payload.items.length
-    if (!fetched || items.length >= payload.total) {
-      break
-    }
-    offset += fetched
+  const pick = (label: string, k: keyof Product, options: Option[], reset: Partial<Product> = {}) => (
+    <label>
+      {label}
+      <Select
+        label={label}
+        value={String(p[k])}
+        options={options}
+        empty="—"
+        onChange={(v) => change({ ...reset, [k]: v })}
+      />
+    </label>
+  )
+  const reference: Ref = refRow ?? {
+    articulo_id: p.articulo_id,
+    distribuidor_id: p.distribuidor_id,
+    articulo_referencia_distribuidor: '',
+    articulo_descripcion_distribuidor: '',
   }
-
-  return { items, total: items.length, catalogs }
+  const cartons = p.transporte_capas_por_pallet * p.transporte_cajas_por_capa,
+    total = p.articulo_envase_cantidad * p.articulo_envase_peso
+  return (
+    <fieldset disabled={disabled} className="pr-fields">
+      {mode !== 'data' && (
+        <>
+          <div className="pr-fields3">
+            {input('Referencia', 'articulo_referencia')}
+            {input('Ref. corta', 'articulo_referencia_corta')}
+            {input('Descripción del producto', 'articulo_descripcion')}
+          </div>
+          <div className="pr-fields3">
+            {pick('Distribuidor', 'distribuidor_id', c.distribuidores)}
+            {mode === 'head' ? (
+              <>
+                <Field
+                  label="Ref. distribuidor"
+                  disabled={!p.distribuidor_id}
+                  value={reference.articulo_referencia_distribuidor}
+                  save={(v) => changeRef?.({ ...reference, articulo_referencia_distribuidor: v })}
+                />
+                <Field
+                  label="Descripción del distribuidor"
+                  disabled={!p.distribuidor_id}
+                  value={reference.articulo_descripcion_distribuidor}
+                  save={(v) => changeRef?.({ ...reference, articulo_descripcion_distribuidor: v })}
+                />
+              </>
+            ) : null}
+          </div>
+        </>
+      )}
+      {mode !== 'head' && (
+        <>
+          <div className="pr-tax">
+            {pick('Fabricante', 'fabricante_id', c.fabricantes, {
+              articulo_familia_id: '',
+              articulo_subfamilia_id: '',
+            })}
+            {pick('Familia', 'articulo_familia_id', children(c.familias, p.fabricante_id), {
+              articulo_subfamilia_id: '',
+            })}
+            {pick('Subfamilia', 'articulo_subfamilia_id', children(c.subfamilias, p.articulo_familia_id))}
+            {pick('Categoría', 'categoria', [
+              { id: 'harina', name: 'Harina' },
+              { id: 'liquido', name: 'Líquido' },
+            ])}
+          </div>
+          <div className="pr-switch">
+            <label>
+              <input
+                type="checkbox"
+                checked={p.articulo_status_activo}
+                onChange={(e) => change({ articulo_status_activo: e.target.checked })}
+              />
+              Activo
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={p.articulo_status_en_lista}
+                onChange={(e) => change({ articulo_status_en_lista: e.target.checked })}
+              />
+              En lista de pedidos
+            </label>
+          </div>
+          <div className="pr-pair">
+            <section>
+              <h4>
+                <Package />
+                Presentación
+              </h4>
+              <div className="pr-grid">
+                {pick('Envase', 'articulo_envase_id', c.envases)}
+                {input('Contenido', 'articulo_envase_cantidad')}
+                {pick(
+                  'Unidad contenido',
+                  'articulo_contenido_unidad',
+                  opts(['BOLSA', 'BOTELLA', 'SACO', 'LATA', 'CUBO', 'UNIDAD']),
+                )}
+                {input('Peso unidad', 'articulo_envase_peso')}
+                {pick('Unidad peso', 'articulo_envase_unidad_medida', opts(['kg', 'g', 'L', 'Unidades']))}
+              </div>
+              <footer>
+                Total presentación{' '}
+                <b>
+                  {fmt(total)} {p.articulo_envase_unidad_medida}
+                </b>
+              </footer>
+            </section>
+            <section>
+              <h4>
+                <Truck />
+                Transporte
+              </h4>
+              <div className="pr-grid">
+                {pick('Palé', 'transporte_pallet_tipo', opts(['EUR', 'Americano', 'Medio pallet', 'Otro']))}
+                {input('Envases / capa', 'transporte_cajas_por_capa')}
+                {input('Capas', 'transporte_capas_por_pallet')}
+                <label>
+                  Envases / palé<output>{fmt(cartons)}</output>
+                </label>
+                {input('Observaciones', 'transporte_observaciones')}
+              </div>
+              <footer>
+                {fmt(cartons * p.articulo_envase_cantidad)} uds. / palé{' '}
+                <b>
+                  {fmt(cartons * total)} {p.articulo_envase_unidad_medida}
+                </b>
+              </footer>
+            </section>
+          </div>
+        </>
+      )}
+    </fieldset>
+  )
 }
 
 export function IreksProductsPage() {
-  const [search, setSearch] = useState('')
-  const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(null)
-  const [checkedCandidateId, setCheckedCandidateId] = useState<number | null>(null)
-  const [activeTab, setActiveTab] = useState<IreksTab>('Datos')
-  const [sortKey, setSortKey] = useState<IreksSortKey>('ref')
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
-  const [selectedFabricanteId, setSelectedFabricanteId] = useState('')
-  const [selectedFamiliaId, setSelectedFamiliaId] = useState('')
-  const [selectedSubfamiliaId, setSelectedSubfamiliaId] = useState('')
-
-  const query = useAsyncResource<LoadedIreksData>(() => loadAllIreksIngredients(search), EMPTY_DATA, [search])
-  const rows = query.data.items
-  const catalogs = query.data.catalogs
-
-  const filteredRows = useMemo(() => {
-    return rows.filter((row) => {
-      if (selectedFabricanteId && row.fabricante_id !== selectedFabricanteId) {
-        return false
-      }
-      if (selectedFamiliaId && row.articulo_familia_id !== selectedFamiliaId) {
-        return false
-      }
-      if (selectedSubfamiliaId && row.articulo_subfamilia_id !== selectedSubfamiliaId) {
-        return false
-      }
-      return true
-    })
-  }, [rows, selectedFabricanteId, selectedFamiliaId, selectedSubfamiliaId])
-
-  const fabricanteLookup = useMemo(() => buildLookup(catalogs.fabricantes), [catalogs.fabricantes])
-  const familiaLookup = useMemo(() => buildLookup(catalogs.familias), [catalogs.familias])
-  const subfamiliaLookup = useMemo(() => buildLookup(catalogs.subfamilias), [catalogs.subfamilias])
-  const distribuidorLookup = useMemo(() => buildLookup(catalogs.distribuidores), [catalogs.distribuidores])
-  const envaseLookup = useMemo(() => buildLookup(catalogs.envases), [catalogs.envases])
-
-  const fabricanteOptions = useMemo(() => buildUniqueCatalogOptions(rows, 'fabricante_id', fabricanteLookup), [rows, fabricanteLookup])
-  const familyBaseRows = useMemo(
-    () => rows.filter((row) => !selectedFabricanteId || row.fabricante_id === selectedFabricanteId),
-    [rows, selectedFabricanteId],
-  )
-  const familiaOptions = useMemo(
-    () => buildUniqueCatalogOptions(familyBaseRows, 'articulo_familia_id', familiaLookup),
-    [familyBaseRows, familiaLookup],
-  )
-  const subfamilyBaseRows = useMemo(
-    () =>
-      rows.filter(
-        (row) =>
-          (!selectedFabricanteId || row.fabricante_id === selectedFabricanteId) &&
-          (!selectedFamiliaId || row.articulo_familia_id === selectedFamiliaId),
-      ),
-    [rows, selectedFabricanteId, selectedFamiliaId],
-  )
-  const subfamiliaOptions = useMemo(
-    () => buildUniqueCatalogOptions(subfamilyBaseRows, 'articulo_subfamilia_id', subfamiliaLookup),
-    [subfamilyBaseRows, subfamiliaLookup],
-  )
-
-  const sortedRows = useMemo(() => {
-    const sorted = [...filteredRows]
-
-    sorted.sort((left, right) => {
-      let comparison: number
-
-      if (sortKey === 'ref') {
-        comparison = (left.articulo_referencia_corta || left.articulo_referencia || left.articulo_id).localeCompare(
-          right.articulo_referencia_corta || right.articulo_referencia || right.articulo_id,
-          'es',
-          { sensitivity: 'base', numeric: true },
-        )
-      } else if (sortKey === 'name') {
-        comparison = (left.articulo_descripcion || '').localeCompare(right.articulo_descripcion || '', 'es', {
-          sensitivity: 'base',
-          numeric: true,
-        })
-      } else {
-        const leftSelected = checkedCandidateId !== null && left.id === checkedCandidateId
-        const rightSelected = checkedCandidateId !== null && right.id === checkedCandidateId
-        comparison = Number(leftSelected) - Number(rightSelected)
-      }
-
-      if (comparison === 0) {
-        comparison =
-          (left.articulo_referencia_corta || left.articulo_referencia || left.articulo_id).localeCompare(
-            right.articulo_referencia_corta || right.articulo_referencia || right.articulo_id,
-            'es',
-            { sensitivity: 'base', numeric: true },
-          )
-      }
-
-      return sortDirection === 'asc' ? comparison : -comparison
-    })
-
-    return sorted
-  }, [filteredRows, checkedCandidateId, sortDirection, sortKey])
-
-  const selectedRowId = useMemo(() => {
-    if (!sortedRows.length) {
-      return null
-    }
-    if (selectedCandidateId !== null && sortedRows.some((row) => row.id === selectedCandidateId)) {
-      return selectedCandidateId
-    }
-    return sortedRows[0].id ?? null
-  }, [selectedCandidateId, sortedRows])
-
-  const updateSort = (nextKey: IreksSortKey) => {
-    if (sortKey === nextKey) {
-      setSortDirection((currentDirection) => (currentDirection === 'asc' ? 'desc' : 'asc'))
-      return
-    }
-
-    setSortKey(nextKey)
-    setSortDirection('asc')
-  }
-
-  const detailQuery = useAsyncResource(
-    () => {
-      if (selectedRowId === null) {
-        return Promise.resolve(null as IngredientIreksRead | null)
-      }
-      return getIreksIngredientDetail(selectedRowId)
-    },
-    null as IngredientIreksRead | null,
-    [selectedRowId],
-  )
-
-  const formatCatalog = (value: string, lookup: Map<string, string>) => lookup.get(value) || 'Pendiente de catálogo'
-
-  const dataTab = detailQuery.data ? (
-    <div className="ireks-products-data-grid">
-      <ReadonlyField label="Fabricante" value={formatCatalog(detailQuery.data.fabricante_id, fabricanteLookup)} />
-      <ReadonlyField label="Familia" value={formatCatalog(detailQuery.data.articulo_familia_id, familiaLookup)} />
-      <ReadonlyField label="Subfamilia" value={formatCatalog(detailQuery.data.articulo_subfamilia_id, subfamiliaLookup)} />
-      <ReadonlyField label="Presentación" value={formatCatalog(detailQuery.data.articulo_envase_id, envaseLookup)} />
-      <ReadonlyField label="Contenido" value={detailQuery.data.articulo_envase_cantidad} kind="number" />
-      <ReadonlyField label="Unidad contenido" value={detailQuery.data.articulo_contenido_unidad} />
-      <ReadonlyField label="Peso unidad" value={detailQuery.data.articulo_envase_peso} kind="number" />
-      <ReadonlyField label="Unidad peso" value={detailQuery.data.articulo_envase_unidad_medida} />
-      <ReadonlyField label="Total presentación" value={detailQuery.data.articulo_envase_peso_total} kind="number" />
-      <ReadonlyField label="Pallet" value={detailQuery.data.transporte_pallet_tipo} />
-      <ReadonlyField label="Presentaciones/capa" value={detailQuery.data.transporte_cajas_por_capa} kind="number" />
-      <ReadonlyField label="Capas" value={detailQuery.data.transporte_capas_por_pallet} kind="number" />
-      <ReadonlyField label="Presentaciones/pallet" value={detailQuery.data.transporte_cajas_por_pallet} kind="number" />
-      <ReadonlyField label="Uds/pallet" value={detailQuery.data.transporte_unidades_por_pallet} kind="number" />
-      <ReadonlyField label="Total pallet" value={detailQuery.data.transporte_kg_por_pallet} kind="number" />
-      <ReadonlyField label="Obs." value={detailQuery.data.transporte_observaciones} />
-    </div>
-  ) : (
-    <div className="ireks-products-tab-empty">Selecciona un producto para ver los datos.</div>
-  )
-
-  const clearFilters = () => {
-    setSearch('')
-    setSelectedFabricanteId('')
-    setSelectedFamiliaId('')
-    setSelectedSubfamiliaId('')
-    setSelectedCandidateId(null)
-  }
-
+  const [tick, reload] = useState(0)
+  const result = useAsyncResource(loadProducts, null, [tick])
   return (
-    <section className="page-grid ireks-products-page">
-      <div className="ireks-products-workspace">
-        <section className="panel-section ireks-products-list-panel">
-          <AppSectionHeader
-            title="Productos IREKS"
-            rightSlot={<span className="surface-chip">{filteredRows.length} visibles</span>}
-            className="ireks-products-page__header"
-          />
-
-          <div className="ireks-products-action-ribbon" aria-label="Acciones de productos IREKS">
-            <AppButton variant="primary" disabled icon={<Plus size={18} strokeWidth={2.6} />}>
-              Nuevo
-            </AppButton>
-            <AppButton variant="danger" disabled icon={<Trash2 size={18} strokeWidth={2.4} />}>
-              Eliminar
-            </AppButton>
-            <AppButton variant="ghost" disabled icon={<List size={18} strokeWidth={2.4} />}>
-              Listados
-            </AppButton>
-            <AppButton variant="secondary" disabled className="ireks-export-button" icon={<FileDown size={18} strokeWidth={2.4} />}>
-              Exportar
-            </AppButton>
-          </div>
-
-          <div className="ireks-products-filters">
-            <label className="ireks-filter">
-              <span>Fabricante</span>
-              <select
-                className="select"
-                value={selectedFabricanteId}
-                onChange={(event) => {
-                  const nextValue = event.target.value
-                  setSelectedFabricanteId(nextValue)
-                  setSelectedFamiliaId('')
-                  setSelectedSubfamiliaId('')
-                }}
-              >
-                <option value="">Todos</option>
-                {fabricanteOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ireks-filter">
-              <span>Familia</span>
-              <select
-                className="select"
-                value={selectedFamiliaId}
-                onChange={(event) => {
-                  const nextValue = event.target.value
-                  setSelectedFamiliaId(nextValue)
-                  setSelectedSubfamiliaId('')
-                }}
-              >
-                <option value="">Todos</option>
-                {familiaOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ireks-filter">
-              <span>Subfamilia</span>
-              <select
-                className="select"
-                value={selectedSubfamiliaId}
-                onChange={(event) => setSelectedSubfamiliaId(event.target.value)}
-              >
-                <option value="">Todos</option>
-                {subfamiliaOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="toolbar ingredients-search-toolbar">
-            <input
-              className="input"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setSelectedCandidateId(null)
-              }}
-              placeholder="Buscar producto por referencia o nombre"
-            />
-            <AppButton
-              variant="danger"
-              size="sm"
-              onClick={clearFilters}
-              disabled={!search && !selectedFabricanteId && !selectedFamiliaId && !selectedSubfamiliaId}
-              icon={<X size={16} strokeWidth={2.4} />}
-            >
-              Limpiar
-            </AppButton>
-          </div>
-
-          <QueryState
-            loading={query.loading}
-            error={query.error}
-            empty={!filteredRows.length}
-            emptyMessage="No hay productos IREKS para los filtros actuales."
-          />
-
-          {!!filteredRows.length && (
-            <AppListingGrid
-              rows={sortedRows}
-              getRowKey={(row, index) => row.id ?? row.articulo_id ?? index}
-              rowClassName={(row) => {
-                const rowId = row.id ?? null
-                return rowId !== null && rowId === selectedRowId ? 'is-selected' : undefined
-              }}
-              onRowClick={(row) => {
-                if (row.id !== null) {
-                  setSelectedCandidateId(row.id)
-                }
-              }}
-              columns={[
-                {
-                  key: 'ref',
-                  header: (
-                    <button type="button" className="customers-list-header-cell" onClick={() => updateSort('ref')}>
-                      <span>Ref.</span>
-                      {sortKey === 'ref' && <span className="customers-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                    </button>
-                  ),
-                  render: (row) => row.articulo_referencia_corta || row.articulo_referencia || row.articulo_id,
-                },
-                {
-                  key: 'name',
-                  header: (
-                    <button type="button" className="customers-list-header-cell" onClick={() => updateSort('name')}>
-                      <span>Nombre</span>
-                      {sortKey === 'name' && <span className="customers-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                    </button>
-                  ),
-                  render: (row) => row.articulo_descripcion || '-',
-                },
-                {
-                  key: 'sel',
-                  header: (
-                    <button type="button" className="customers-list-header-cell" onClick={() => updateSort('sel')}>
-                      <span>Sel.</span>
-                      {sortKey === 'sel' && <span className="customers-sort-indicator">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
-                    </button>
-                  ),
-                  cellClassName: 'customers-list-cell-center',
-                  render: (row) => {
-                    const rowId = row.id ?? null
-                    const isChecked = rowId !== null && rowId === checkedCandidateId
-                    return (
-                      <input
-                        type="checkbox"
-                        className="customers-list-cell-checkbox"
-                        checked={isChecked}
-                        aria-label={`Seleccionar ${row.articulo_descripcion || row.articulo_referencia || row.articulo_id}`}
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={() => {
-                          if (rowId === null) {
-                            return
-                          }
-                          setCheckedCandidateId((currentId) => (currentId === rowId ? null : rowId))
-                        }}
-                      />
-                    )
-                  },
-                },
-              ]}
-            />
-          )}
-        </section>
-
-        <div className="ireks-products-right-stack">
-          <section className="panel-section ireks-products-detail-panel">
-            <div className="section-heading section-heading-compact">
-              <div>
-                <h3>Detalle del producto</h3>
-              </div>
-            </div>
-
-            <div className="ireks-products-detail-scroll">
-              <QueryState
-                loading={detailQuery.loading}
-                error={detailQuery.error}
-                empty={!detailQuery.data}
-                emptyMessage="Selecciona un producto para ver el detalle read-only."
-              />
-
-              {!!detailQuery.data && (
-                <div className="ireks-products-detail-grid">
-                  <div className="ireks-field-inline-group">
-                    <ReadonlyField
-                      label="Ref."
-                      value={detailQuery.data.articulo_referencia || detailQuery.data.articulo_id}
-                      className="ireks-field--compact ireks-field--ref"
-                    />
-                    <AppButton variant="secondary" disabled className="ireks-inline-id-button">
-                      ID
-                    </AppButton>
-                  </div>
-                  <ReadonlyField
-                    label="Ref. corta"
-                    value={detailQuery.data.articulo_referencia_corta}
-                    className="ireks-field--compact ireks-field--ref-corta"
-                  />
-                  <ReadonlyField
-                    label="Descripción"
-                    value={detailQuery.data.articulo_descripcion}
-                    className="ireks-field--description"
-                  />
-                  <ReadonlyField label="Distribuidor" value={formatCatalog(detailQuery.data.distribuidor_id, distribuidorLookup)} />
-                  <ReadonlyField
-                    label="Referencia"
-                    value={detailQuery.data.articulo_referencia || detailQuery.data.articulo_id}
-                    className="ireks-field--compact ireks-field--distributor-reference"
-                  />
-                  <ReadonlyField label="Descripción comercial" value={detailQuery.data.articulo_descripcion} />
-                  <ProductStatusFields key={selectedRowId ?? 'empty'} detail={detailQuery.data} />
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section className="panel-section ireks-products-tabs-panel">
-            <div className="section-heading">
-              <div>
-                <h3>Información del producto</h3>
-                <p>Tabs read-only del producto seleccionado.</p>
-              </div>
-            </div>
-
-            <div className="ireks-tabs">
-              {TABS.map((tab) => (
-                <TabButton key={tab} tab={tab} active={activeTab === tab} onClick={setActiveTab} />
-              ))}
-            </div>
-
-            <div className="ireks-products-tab-body">
-              {activeTab === 'Datos' ? dataTab : <div className="ireks-products-tab-empty">{tabPlaceholder(activeTab)}</div>}
-            </div>
-          </section>
-        </div>
-      </div>
-    </section>
+    <div className="pr">
+      {result.error ? (
+        <p role="alert">
+          {errorText(Error(result.error))}
+          <button onClick={() => reload(tick + 1)}>Reintentar</button>
+        </p>
+      ) : result.data ? (
+        <Desk initial={result.data} />
+      ) : (
+        <p>Cargando catálogo…</p>
+      )}
+    </div>
   )
 }
 
-function tabPlaceholder(tab: IreksTab) {
-  switch (tab) {
-    case 'Tarifa':
-      return 'Tarifa pendiente de migración read-only'
-    case 'Entradas':
-      return 'Entradas pendientes de migración read-only'
-    case 'Salidas':
-      return 'Salidas pendientes de migración read-only'
-    case 'Stock':
-      return 'Stock pendiente de migración read-only'
-    case 'Mensual':
-      return 'Mensual pendiente de migración read-only'
-    case 'Pedidos':
-      return 'Pedidos pendientes de migración read-only'
-    case 'Nutrición':
-      return 'Nutrición pendiente de migración read-only'
-    case 'Clientes':
-      return 'Clientes pendientes de migración read-only'
-    case 'Datos':
-    default:
-      return 'Datos del producto'
+function Desk({ initial }: { initial: Data }) {
+  const { add, edit, del } = useRights()
+  const [data, set] = useState(initial),
+    [id, pick] = useState<number | null>(null),
+    [q, search] = useState(''),
+    [active, status] = useState('Activos'),
+    [m, maker] = useState(''),
+    [f, family] = useState(''),
+    [s, sub] = useState(''),
+    [checked, check] = useState<number[]>([]),
+    [tab, select] = useState(0),
+    [wide, expand] = useState(false),
+    [modal, open] = useState(''),
+    [draft, create] = useState(blank),
+    [sort, order] = useState(1),
+    [message, say] = useState(''),
+    [busy, lock] = useState(false),
+    [saving, count] = useState(0),
+    [failed, fail] = useState('')
+  const queue = useRef(Promise.resolve())
+  const c = data.catalogs
+  const rows = data.items.filter(
+    (a) =>
+      (!m || a.fabricante_id === m) &&
+      (!f || a.articulo_familia_id === f) &&
+      (!s || a.articulo_subfamilia_id === s) &&
+      (active === 'Todos' || a.articulo_status_activo === (active === 'Activos')) &&
+      norm([a.articulo_descripcion, a.articulo_referencia, a.articulo_referencia_corta].join(' ')).includes(
+        norm(q.trim()),
+      ),
+  )
+  const val = (x: Product) =>
+    Math.abs(sort) === 1
+      ? code(x)
+      : Math.abs(sort) === 2
+        ? x.articulo_descripcion
+        : String(checked.includes(x.id!))
+  rows.sort((a, b) => Math.sign(sort) * val(a).localeCompare(val(b), 'es', { numeric: true }))
+  const p = rows.find((x) => x.id === id) ?? rows[0]
+  const refRow =
+    p && data.refs.find((x) => x.articulo_id === p.articulo_id && x.distribuidor_id === p.distribuidor_id)
+  function save(fn: () => Promise<unknown>) {
+    count((n) => n + 1)
+    queue.current = queue.current
+      .then(fn)
+      .then(() => {})
+      .catch((e) => fail(errorText(e)))
+      .finally(() => count((n) => n - 1))
   }
+  function change(v: Partial<Product>) {
+    const next = { ...p, ...v }
+    next.articulo_envase_peso_total = next.articulo_envase_peso * next.articulo_envase_cantidad
+    set((d) => ({ ...d, items: d.items.map((x) => (x.id === p.id ? next : x)) }))
+    const rowId = p.id,
+      payload = {
+        ...v,
+        articulo_envase_cantidad: next.articulo_envase_cantidad,
+        articulo_envase_peso: next.articulo_envase_peso,
+        transporte_capas_por_pallet: next.transporte_capas_por_pallet,
+        transporte_cajas_por_capa: next.transporte_cajas_por_capa,
+        transporte_pallet_tipo: next.transporte_pallet_tipo,
+        transporte_observaciones: next.transporte_observaciones,
+      }
+    save(() => apiPatch(ireks + '/' + rowId, payload))
+  }
+  function changeRef(r: Ref) {
+    set((d) => ({
+      ...d,
+      refs: [
+        ...d.refs.filter((x) => x.articulo_id !== r.articulo_id || x.distribuidor_id !== r.distribuidor_id),
+        r,
+      ],
+    }))
+    save(() => apiPut(base + 'references', r))
+  }
+  async function run(fn: () => Promise<void>) {
+    lock(true)
+    say('')
+    try {
+      await queue.current
+      await fn()
+    } catch (e) {
+      say(errorText(e))
+    } finally {
+      lock(false)
+    }
+  }
+  async function refresh() {
+    const next = await loadProducts()
+    set(next)
+    fail('')
+    check((ids) => ids.filter((i) => next.items.some((x) => x.id === i)))
+  }
+  function reset() {
+    maker('')
+    family('')
+    sub('')
+    search('')
+    status('Todos')
+  }
+  const close = () => {
+    open('')
+    say('')
+  }
+  const all = !!rows.length && rows.every((a) => checked.includes(a.id!))
+  const activeId = p?.id
+  const [attachments, attach] = useState<Record<string, string>>({})
+  const buttons = [
+    ['Nuevo', Plus, add],
+    ['Eliminar', Trash2, del && !!p],
+    ['ID', Fingerprint, !!p],
+    ['Listados', List, edit],
+    ['Clasificación', Network, true],
+    ['Envases', Package, true],
+    ['Referencias de distribuidores', Truck, true],
+  ] as const
+  return (
+    <>
+      <div className="pr-actions">
+        {buttons.map(([label, Icon, allowed]) => (
+          <button
+            key={label}
+            disabled={!allowed || busy || saving > 0}
+            onClick={() => {
+              if (label === 'Nuevo') create(blank)
+              if (label === 'Eliminar') {
+                if (confirm('¿Eliminar ' + p.articulo_descripcion + '?'))
+                  void run(async () => {
+                    await apiDelete(ireks + '/' + p.id)
+                    await refresh()
+                  })
+                return
+              }
+              open(label)
+            }}
+          >
+            <Icon />
+            {label}
+          </button>
+        ))}
+        {add && edit && <ImportFile kind="productos" refresh={() => void run(refresh)} />}
+        <button aria-label="Actualizar catálogo" disabled={busy || !!saving} onClick={() => void run(refresh)}>
+          <RefreshCw />
+        </button>
+      </div>
+      {(message || failed) && !modal && (
+        <div role="alert">
+          {failed ? 'Error de guardado. Actualiza para recuperar los datos guardados. ' + failed : message}
+        </div>
+      )}
+      <div className={'pr-desk' + (wide && p ? ' expanded' : '')}>
+        <aside className="pr-box">
+          <h3 aria-label="Productos IREKS">
+            <Boxes />
+            CATÁLOGO DE PRODUCTOS <small>{rows.length}</small>
+          </h3>
+          <div className="pr-filter">
+            <input
+              type="search"
+              aria-label="Buscar producto"
+              placeholder="Buscar producto por referencia o nombre"
+              value={q}
+              onChange={(e) => search(e.target.value)}
+            />
+            <Select
+              label="Fabricante"
+              value={m}
+              options={c.fabricantes}
+              empty="Fabricante"
+              onChange={(v) => {
+                maker(v)
+                family('')
+                sub('')
+              }}
+            />
+            <Select
+              label="Estado"
+              value={active}
+              options={opts(['Activos', 'Inactivos', 'Todos'])}
+              onChange={status}
+            />
+            <Select
+              label="Familia"
+              value={f}
+              empty="Familia"
+              options={children(c.familias, m)}
+              onChange={(v) => {
+                family(v)
+                sub('')
+              }}
+            />
+            <Select
+              label="Subfamilia"
+              value={s}
+              empty="Subfamilia"
+              options={children(c.subfamilias, f)}
+              onChange={sub}
+            />
+          </div>
+          <div className="pr-list">
+            <table>
+              <thead>
+                <tr>
+                  {['Ref.', 'Nombre', 'Sel.'].map((x, i) => (
+                    <th key={x}>
+                      <button onClick={() => order(sort === i + 1 ? -sort : i + 1)}>
+                        {x}
+                        {Math.abs(sort) === i + 1 ? (sort > 0 ? ' ↑' : ' ↓') : ''}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((x) => (
+                  <tr key={x.id} className={x === p ? 'current' : ''} onClick={() => pick(x.id)}>
+                    <td>{code(x)}</td>
+                    <td>
+                      <button onClick={() => pick(x.id)}>{x.articulo_descripcion}</button>
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <input
+                        aria-label={'Seleccionar ' + x.articulo_descripcion}
+                        type="checkbox"
+                        checked={checked.includes(x.id!)}
+                        onChange={(e) =>
+                          check(e.target.checked ? [...checked, x.id!] : checked.filter((k) => k !== x.id))
+                        }
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <footer>
+            <label>
+              <input
+                type="checkbox"
+                checked={all}
+                onChange={() =>
+                  check(
+                    all
+                      ? checked.filter((k) => !rows.some((a) => a.id === k))
+                      : [...new Set([...checked, ...rows.map((x) => x.id!)])],
+                  )
+                }
+              />
+              Visibles
+            </label>
+            <span>{checked.length} seleccionados</span>
+            <button
+              onClick={() => {
+                check([])
+                reset()
+              }}
+            >
+              Limpiar
+            </button>
+          </footer>
+        </aside>
+        {!p ? (
+          <div className="pr-box">Sin productos para estos filtros.</div>
+        ) : (
+          <div className="pr-right">
+            <section className="pr-box pr-detail">
+              <h3 aria-label="Detalle del producto">
+                <PackageCheck />
+                DETALLE DEL PRODUCTO{' '}
+                <small>
+                  {!edit
+                    ? 'Solo lectura'
+                    : failed
+                      ? 'Error de guardado'
+                      : saving
+                        ? 'Guardando…'
+                        : '✓ Autoguardado'}
+                </small>
+              </h3>
+              <Form
+                key={activeId}
+                p={p}
+                c={c}
+                mode="head"
+                change={change}
+                refRow={refRow}
+                changeRef={changeRef}
+                disabled={!edit || busy || !!failed}
+              />
+            </section>
+            <section className="pr-box pr-bottom">
+              <h3>
+                <Package />
+                {code(p)} · {p.articulo_descripcion}
+                <button onClick={() => expand(!wide)}>
+                  {wide ? <Minimize2 /> : <Maximize2 />}
+                  {wide ? 'Restaurar' : 'Ampliar'}
+                </button>
+              </h3>
+              <div className="pr-tabs">
+                {tabs.map((x, i) => (
+                  <button key={x} aria-pressed={tab === i} onClick={() => select(i)}>
+                    {x}
+                  </button>
+                ))}
+              </div>
+              {tab === 0 ? (
+                <Form
+                  key={activeId}
+                  p={p}
+                  c={c}
+                  mode="data"
+                  change={change}
+                  disabled={!edit || busy || !!failed}
+                />
+              ) : (
+                <ProductTabs
+                  key={activeId + '-' + tab}
+                  p={p}
+                  tab={tab}
+                  attachments={attachments}
+                  attach={attach}
+                />
+              )}
+            </section>
+          </div>
+        )}
+      </div>
+      {modal === 'Nuevo' && (
+        <Modal title="Nuevo producto" close={close}>
+          <Form p={draft} c={c} mode="new" change={(v) => create((x) => ({ ...x, ...v }))} disabled={busy} />
+          <footer>
+            <button onClick={close}>Cancelar</button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  if (!draft.articulo_descripcion.trim() || !draft.articulo_referencia.trim())
+                    throw Error('Indica referencia y descripción.')
+                  const added = await apiPost<Product>(ireks, clean(draft))
+                  await refresh()
+                  reset()
+                  pick(added.id)
+                  select(0)
+                  expand(false)
+                  close()
+                })
+              }
+            >
+              <Check />
+              Crear producto
+            </button>
+          </footer>
+        </Modal>
+      )}
+      {modal === 'ID' && p && (
+        <Modal title="ID del producto" close={close}>
+          <input aria-label="ID del producto" readOnly value={p.articulo_id} />
+          <button
+            onClick={() =>
+              void run(async () => {
+                await navigator.clipboard.writeText(p.articulo_id)
+                close()
+              })
+            }
+          >
+            Copiar
+          </button>
+        </Modal>
+      )}
+      {modal === 'Listados' && <Reports ids={checked} close={close} />}
+      {['Clasificación', 'Envases'].includes(modal) && (
+        <CatalogEditor key={modal} mode={modal} catalogs={c} close={close} refresh={refresh} />
+      )}
+      {modal === 'Referencias de distribuidores' && <References data={data} close={close} refresh={refresh} />}
+      {modal && message && (
+        <div role="alert" onClick={() => say('')}>
+          {message}
+        </div>
+      )}
+    </>
+  )
 }

@@ -1,0 +1,55 @@
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { afterEach, it, expect, vi } from 'vitest'
+import { IreksProductsPage } from './IreksProductsPage'
+import { apiPatch } from '../api/http'
+vi.mock('../session', () => ({ useCan: () => () => true }))
+vi.mock('../api/http', () => ({
+  apiGet: vi.fn(async (s: string) => (s.endsWith('references') ? [] : { rows: [], options: [] })),
+  apiPatch: vi.fn(),
+}))
+vi.mock('../api/ingredients', () => ({
+  listIreksIngredients: async () => ({
+    items: ['Limón', 'Miel'].map((name, i) => ({
+      id: i + 1,
+      articulo_id: 'p' + i,
+      articulo_descripcion: name,
+      articulo_referencia: 'A' + i,
+      articulo_status_activo: true,
+      articulo_envase_peso: 1,
+      articulo_envase_cantidad: 2,
+      transporte_capas_por_pallet: 2,
+      transporte_cajas_por_capa: 3,
+    })),
+    total: 2,
+    catalogs: { distribuidores: [], fabricantes: [], familias: [], subfamilias: [], envases: [] },
+  }),
+}))
+afterEach(cleanup)
+it('filtra y amplía el stock del producto', async () => {
+  render(<IreksProductsPage />)
+  fireEvent.change(await screen.findByLabelText('Buscar producto'), { target: { value: 'limon' } })
+  expect(screen.queryByText('Miel')).toBeNull()
+  fireEvent.click(screen.getByText('Stock'))
+  fireEvent.click(screen.getByText('Ampliar'))
+  expect(await screen.findByText('Caducidad')).toBeTruthy()
+  fireEvent.click(screen.getByText('Restaurar'))
+})
+it('guarda en el producto editado aunque cambie la selección', async () => {
+  render(<IreksProductsPage />)
+  const input = await screen.findByLabelText('Descripción del producto')
+  fireEvent.change(input, { target: { value: 'Lima' } })
+  fireEvent.blur(input)
+  fireEvent.click(screen.getByText('Miel'))
+  await waitFor(() =>
+    expect(apiPatch).toHaveBeenCalledWith(
+      '/ingredients/ireks/1',
+      expect.objectContaining({
+        articulo_descripcion: 'Lima',
+        articulo_envase_cantidad: 2,
+        articulo_envase_peso: 1,
+        transporte_capas_por_pallet: 2,
+        transporte_cajas_por_capa: 3,
+      }),
+    ),
+  )
+})

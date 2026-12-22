@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_ingredient_ireks_service, get_ingredient_std_service
+from app.api.routers import product_workspace
 from app.api.errors import bad_request, conflict, not_found
 from app.api.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, MAX_PAGE_OFFSET
 from app.schemas.ingredients import (
@@ -33,6 +34,7 @@ from app.services.ingredient_std_service import IngredientStdService
 
 
 router = APIRouter(prefix="/ingredients", tags=["ingredients"])
+router.include_router(product_workspace.router)
 ActivityFilter = Literal["all", "active", "inactive"]
 
 

@@ -1,0 +1,52 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import SQLModel, create_engine
+from app.api.main import create_app
+from app.api.routers import access
+from app.services import ingredient_ireks_service, warehouse_catalog_service, warehouse_reference_service
+
+base = "/ingredients/products/"
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'products.db'}", connect_args={"check_same_thread": False})
+    SQLModel.metadata.create_all(engine)
+    for module in (ingredient_ireks_service, warehouse_catalog_service, warehouse_reference_service):
+        monkeypatch.setattr(module, "engine", engine)
+    app = create_app()
+    app.dependency_overrides[access.principal] = lambda: {"id": -1, "rights": [15]*8}
+    with TestClient(app) as c:
+        yield c
+    engine.dispose()
+
+
+def test_catalog(client):
+    path = base + "catalog/envase"
+    assert client.post(path, json={"name": "Saco"}).is_success
+    data = client.get("/ingredients/ireks").json()
+    key = data["catalogs"]["envases"][0]["id"]
+    assert client.put(path + "/" + key, json={"name": "Bolsa"}).is_success
+    assert client.delete(path + "/" + key).is_success
+    assert client.post(base + "catalog/familia", json={"name": "Test"}).status_code == 400
+
+
+def test_product(client):
+    path = "/ingredients/ireks"
+    result = client.post(path, json={"articulo_referencia":"ABC","articulo_descripcion":"Prueba"})
+    assert result.is_success, result.text
+    product = result.json()
+    aid = product["articulo_id"]
+    assert aid
+    assert client.patch(path + "/" + str(product["id"]), json={"articulo_envase_peso": 5}).is_success
+    assert client.put(base+"nutrition", json={"articulo_id": aid, "sal_g": -1}).status_code == 400
+    assert client.put(base+"nutrition", json={"articulo_id": aid, "sal_g": 1.2}).is_success
+    assert client.get(path+"/"+aid+"/nutrition").json()["sal_g"] == 1.2
+    assert client.get(base+"activity/99999/stock").status_code == 404
+    assert client.get(base+"references").is_success
+
+
+def test_contract(client):
+    assert base + "activity/{row_id}/{section}" in client.app.openapi()["paths"]
+    client.app.dependency_overrides[access.principal] = lambda: {"id": -1, "rights": [1]*8}
+    assert client.put(base+"nutrition", json={"articulo_id":"test"}).status_code == 403

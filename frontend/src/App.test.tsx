@@ -5,7 +5,7 @@ import App from './App'
 vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
-    path === '/orders/desk/data' ? Promise.resolve({
+    path === '/ingredients/products/references' || path === '/ingredients/ireks/ART-1/tarifas' ? Promise.resolve([]) : path === '/orders/desk/data' ? Promise.resolve({
       pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[],
       notes:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,albaran_fecha:'2026-01-04'})),
       receipts:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,item_id:id,articulo_codigo:'REF-'+id,articulo_id:id,articulo_cantidad:2,units:2,split:{'P-1':2},recepcion_fisica_pendiente:id==='B'})),
@@ -804,10 +804,10 @@ describe('App shell smoke', () => {
     expect(screen.getByRole('button', { name: 'Datos' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tarifa' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Detalle del producto' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Información del producto' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Presentación' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Tarifa' }))
-    expect(await screen.findByText('Tarifa pendiente de migración read-only')).toBeInTheDocument()
+    expect(await screen.findByText('Añadir tarifa')).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Materias primas' }))
     expect(await screen.findByRole('heading', { name: 'Materias primas', level: 2 })).toBeInTheDocument()
