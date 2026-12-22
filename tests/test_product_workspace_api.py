@@ -54,3 +54,32 @@ def test_contract(client):
     assert client.post(base+"import/referencias", files={"file": ("x.csv", b"test")}).status_code == 422
     client.app.dependency_overrides[access.principal] = lambda: {"id": -1, "rights": [1]*8}
     assert client.put(base+"nutrition", json={"articulo_id":"test"}).status_code == 403
+
+
+def test_order_history(client, monkeypatch):
+    from sqlmodel import Session
+    from app.services import order_query_service, product_workspace_service
+    from app.models import Albaran, Distribuidor, Pedido, PedidoItem
+
+    engine = ingredient_ireks_service.engine
+    for module in (order_query_service, product_workspace_service):
+        monkeypatch.setattr(module, "engine", engine)
+    p = client.post("/ingredients/ireks", json={"articulo_referencia":"ABC","articulo_descripcion":"Test"}).json()
+    with Session(engine) as db:
+        db.add(Distribuidor(distribuidor_id="i", distribuidor_codigo=1, distribuidor_nombre_comercial="IGSA"))
+        db.add(Pedido(pedido_id="a", almacen_id="i", pedido_numero="123"))
+        db.add(Pedido(pedido_id="b", almacen_id="c", pedido_numero="99", pedido_ref="CADELSA-PDF:1"))
+        for order, qty in [("a", 2), ("a", 3), ("b", 7)]:
+            db.add(PedidoItem(pedido_id=order, articulo_id=p["articulo_id"], articulo_cantidad=qty))
+        db.add(PedidoItem(pedido_id="a", articulo_id="other", articulo_cantidad=9))
+        for number in ("AB", "AA"):
+            db.add(Albaran(pedido_id="a", albaran_numero=number))
+        db.commit()
+    path = base+"order-history/"
+    assert path+"{row_id}" in client.app.openapi()["paths"]
+    assert client.get(path+"99999").status_code == 404
+    rows = client.get(path+str(p["id"])).json()["orders"]
+    assert len(rows) == 2
+    a, b = sorted(rows, key=lambda r: r["warehouse"], reverse=True)
+    assert (a["units"], a["notes"], a["number"]) == (5, "AA, AB", "123")
+    assert (b["units"], b["number"]) == (7, "")

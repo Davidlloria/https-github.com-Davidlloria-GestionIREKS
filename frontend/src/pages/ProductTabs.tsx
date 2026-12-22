@@ -1,3 +1,4 @@
+import { ProductOrders } from './ProductOrders'
 import { Plus, Pencil, Trash2, Copy, CalendarRange } from 'lucide-react'
 import { useState } from 'react'
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../api/http'
@@ -10,7 +11,6 @@ import { Documents } from './ProductDocuments'
 type Payload = {
   rows: Cell[][]
   options?: { label: string; value: string; inventory?: string; lots?: Cell[][] }[]
-  months?: number[][]
   years?: number[]
   year?: number
 }
@@ -23,6 +23,7 @@ type Props = {
 export function ProductTabs(props: Props) {
   const { p, tab } = props
   if (tab === 1) return <Prices p={p} />
+  if (tab === 6) return <ProductOrders p={p} />
   if (tab === 7) return <Nutrition p={p} />
   if (tab === 8) return <Documents p={p} attachments={props.attachments} attach={props.attach} />
   return <Activity {...props} />
@@ -31,14 +32,12 @@ function Activity({ p, tab }: Props) {
   const [from, start] = useState(year + '-01-01'),
     [to, end] = useState(year + '-12-31'),
     [wh, set] = useState<string | undefined>(),
-    [yr, annual] = useState(0),
-    [compare, toggle] = useState(false)
-  const mode = tab === 9 ? 'customers' : tab === 6 ? 'orders' : 'stock'
-  const warehouse = tab === 6 ? (wh ?? '') : ''
+    [yr, annual] = useState(0)
+  const mode = tab === 9 ? 'customers' : 'stock'
   const { data, error, loading } = useAsyncResource(
-    () => apiGet<Payload>(base + 'activity/' + p.id + '/' + mode, { year: yr || undefined, warehouse }),
+    () => apiGet<Payload>(base + 'activity/' + p.id + '/' + mode, { year: yr || undefined }),
     null,
-    [p.id, mode, yr, warehouse],
+    [p.id, mode, yr],
   )
   const options = data?.options ?? [],
     current =
@@ -73,41 +72,6 @@ function Activity({ p, tab }: Props) {
           </footer>
         </>
       )
-    if (tab === 6) {
-      if (compare) {
-        const values = (k: number) =>
-          Array.from({ length: 12 }, (_, i) => a.months?.find((r) => r[0] === k && r[1] === i + 1)?.[2] ?? 0)
-        const now = values(y),
-          prev = values(y - 1),
-          max = Math.max(1, ...now, ...prev)
-        return (
-          <div className="pr-list">
-            <h4>Unidades recibidas por mes</h4>
-            <div className="pr-bars">
-              {'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic'.split(' ').map((m, i) => (
-                <div key={m}>
-                  <b>{m}</b>
-                  {[now[i], prev[i]].map((v, j) => (
-                    <span key={j}>
-                      <i style={{ width: (v / max) * 100 + '%' }} />
-                      {y - j} · {fmt(v)}
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-      }
-      return (
-        <Grid
-          heads={['Fecha', 'Pedido', 'Albarán', 'Uds.', 'Lote', 'Caducidad']}
-          rows={a.rows.filter(period)}
-          dates={[0, 5]}
-          totals={[3]}
-        />
-      )
-    }
     const rows = a.rows
       .filter(period)
       .filter((r) => (tab === 2 ? Number(r[3]) > 0 : tab === 3 ? Number(r[3]) < 0 : r[6] === current?.value))
@@ -140,12 +104,8 @@ function Activity({ p, tab }: Props) {
   return (
     <>
       <div className="pr-tools">
-        {[4, 5, 6].includes(tab) && (
-          <select
-            aria-label={tab === 6 ? 'Pedidos de' : 'Almacén'}
-            value={tab === 6 ? (wh ?? '') : current?.value || ''}
-            onChange={(e) => set(e.target.value)}
-          >
+        {[4, 5].includes(tab) && (
+          <select aria-label="Almacén" value={current?.value || ''} onChange={(e) => set(e.target.value)}>
             {options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -153,10 +113,7 @@ function Activity({ p, tab }: Props) {
             ))}
           </select>
         )}
-        {tab === 6 && (
-          <button onClick={() => toggle(!compare)}>{compare ? 'Ver pedidos' : 'Comparar años'}</button>
-        )}
-        {tab === 9 || compare
+        {tab === 9
           ? yearPicker
           : tab !== 4 && (
               <>

@@ -369,7 +369,7 @@
   display: grid;
   gap: var(--g);
 }
-.pr :is(.pr-grid, .pr-fields3, .pr-tax, .pr-pair, .pr-filter, .pr-bars) {
+.pr :is(.pr-grid, .pr-fields3, .pr-tax, .pr-pair, .pr-filter) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--g);
@@ -377,8 +377,7 @@
 .pr .pr-fields3 {
   grid-template-columns: 1fr 1fr 2fr;
 }
-.pr .pr-tax,
-.pr .pr-bars {
+.pr .pr-tax {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .pr .pr-grid > :nth-child(5),
@@ -514,23 +513,6 @@
 }
 .pr .pr-tools :is(select, input) {
   flex: 1;
-}
-.pr .pr-bars span {
-  display: grid;
-  justify-items: center;
-}
-.pr .pr-bars i {
-  background: #5476dc;
-  border-radius: 4px;
-  width: 55%;
-  height: 8px;
-  justify-self: center;
-}
-.pr .pr-bars i {
-  justify-self: start;
-}
-.pr .pr-bars span:last-child i {
-  background: #98acd4;
 }
 .pr-mask ~ [role='alert'] {
   position: fixed;

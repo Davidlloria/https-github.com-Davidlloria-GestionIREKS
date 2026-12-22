@@ -4,6 +4,10 @@ import webbrowser
 from datetime import date
 from uuid import uuid4
 
+from sqlmodel import Session, select
+from app.core.database import engine
+from app.models import Albaran, Pedido, PedidoItem
+
 from app.services.ingredient_ireks_service import IngredientIreksService
 from app.services.monthly_orders_service import MonthlyOrdersService
 from app.services.order_query_service import OrderQueryService
@@ -139,3 +143,37 @@ def listing(prompt, ids, action, preview=None):
         service.export_pdf(path, r.title, r.headers, r.rows)
     os.startfile(str(path), "print" if action == "print" else "open")
     return dict(path=str(path))
+
+
+def product_order_history(article_id: str):
+    # Aggregate order lines before fetching delivery notes: a split shipment
+    # must never multiply the original quantity.
+    options = OrderQueryService().warehouse_filter_options()
+    labels = {o.value: o.label for o in options}
+    rows = {}
+    notes = {}
+    query = (select(Pedido, PedidoItem)
+             .join(PedidoItem, PedidoItem.pedido_id == Pedido.pedido_id)
+             .where(PedidoItem.articulo_id == article_id)
+             .order_by(Pedido.pedido_fecha.desc(), Pedido.pedido_numero.desc()))
+    with Session(engine) as session:
+        for order, item in session.exec(query):
+            key = order.pedido_id
+            wh = order.almacen_id
+            labels.setdefault(wh, "Sin asignar")
+            cadelsa = "cadelsa" in labels[wh].lower() or order.pedido_ref.upper().startswith("CADELSA-")
+            row = rows.setdefault(key, dict(
+                day=order.pedido_fecha, warehouse=wh, units=0.0,
+                number="" if cadelsa else order.pedido_numero or item.pedido_numero,
+                notes=order.pedido_albaran_numero or item.pedido_albaran_numero))
+            row["units"] += item.articulo_cantidad
+        if rows:
+            matching = select(PedidoItem.pedido_id).where(PedidoItem.articulo_id == article_id)
+            for note in session.exec(select(Albaran).where(Albaran.pedido_id.in_(matching))):
+                if note.albaran_numero.strip():
+                    notes.setdefault(note.pedido_id, set()).add(note.albaran_numero.strip())
+    for key, numbers in notes.items():
+        if key in rows:
+            rows[key]["notes"] = ", ".join(sorted(numbers))
+    return dict(orders=list(rows.values()),
+                options=[dict(value=k, label=v) for k, v in labels.items()])

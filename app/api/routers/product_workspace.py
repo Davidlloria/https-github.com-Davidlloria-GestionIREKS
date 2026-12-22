@@ -38,6 +38,14 @@ def activity(row_id: int, section: Literal["stock", "orders", "customers"],
         return workspace.activity(product, section, year, warehouse)
 
 
+@router.get("/order-history/{row_id}")
+def product_order_history(row_id: int):
+    product = IngredientIreksService().api_detail_payload(row_id)
+    if product is None:
+        raise not_found("Producto no encontrado")
+    return workspace.product_order_history(product.articulo_id)
+
+
 @router.put("/nutrition")
 def nutrition(values: NutritionValues):
     data = values.model_dump(exclude={"articulo_id"})

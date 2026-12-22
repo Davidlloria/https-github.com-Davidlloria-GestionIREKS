@@ -1,0 +1,173 @@
+.pr .po-tools,
+.pr .po-end,
+.pr .po-legend,
+.pr .po-tools label,
+.pr .po-end label,
+.pr .po-cards span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pr .po-tools,
+.pr .po-end,
+.pr .po-legend {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.pr .po-tools label :is(input, select),
+.pr .po-end label select {
+  width: auto;
+  max-width: 15em;
+  margin: 0;
+}
+.pr .po-tools button[aria-pressed='true'] {
+  background: var(--blue);
+}
+.pr .po-tools button:not([aria-pressed]) {
+  background: #edf4ff;
+  color: var(--blue);
+}
+.pr .po-tools span {
+  margin-left: auto;
+  font-weight: 600;
+}
+.pr .po-trend {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--g);
+  container-type: size;
+}
+.pr .po-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--g);
+  padding-bottom: 3px;
+}
+.pr .po-cards div {
+  --tone: var(--blue);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: clamp(4px, 1.5cqh, 12px) 10px;
+  box-shadow: 0 3px 1px color-mix(in srgb, var(--tone) 55%, white);
+  font-weight: 600;
+}
+.pr .po-cards div:nth-child(2) {
+  --tone: var(--purple);
+}
+.pr .po-cards div:nth-child(3) {
+  --tone: #087182;
+}
+.pr .po-cards div:last-child {
+  --tone: var(--green);
+}
+.pr .po-cards strong,
+.pr .po-cards svg {
+  color: var(--tone);
+}
+.pr .po-cards strong {
+  display: block;
+  font-size: clamp(16px, 6cqh, 26px);
+}
+.pr .po-legend strong {
+  margin-right: auto;
+}
+.pr .po-legend b,
+.pr .po-months b {
+  color: var(--blue);
+}
+.pr .po-legend b:last-child,
+.pr .po-months b:last-child {
+  color: var(--purple);
+}
+.pr .po-legend b:before {
+  content: '';
+  display: inline-block;
+  width: 20px;
+  border-top: 3px solid currentColor;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.pr .po-legend b:last-child:before {
+  border-top: 2px dashed;
+}
+.pr .po-plot,
+.pr .po-months {
+  margin-inline: 6em 6px;
+}
+.pr .po-plot {
+  flex: 1;
+  position: relative;
+  margin-block: 7px;
+}
+.pr .po-plot span {
+  position: absolute;
+  right: calc(100% + 7px);
+  transform: translateY(50%);
+  font-size: 0.9em;
+}
+#root .pr .po-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.pr .po-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.pr .po-months button {
+  display: grid;
+  gap: 2px;
+  border: 0;
+  background: white;
+  color: #425779;
+  padding: 3px 0;
+  font-size: clamp(10px, 1.4cqw, 14px);
+}
+.pr .po-months button[aria-pressed='true'] {
+  background: #e6f0ff;
+  box-shadow: inset 0 -2px var(--blue);
+}
+.pr .po-end {
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+}
+.pr .po-end strong {
+  margin-left: auto;
+  color: var(--green);
+}
+@container (max-height:350px) {
+  .pr .po-cards div {
+    padding: 3px 6px;
+  }
+  .pr .po-trend .po-months button {
+    gap: 0;
+  }
+  .pr .po-end {
+    font-size: 11px;
+  }
+}
+@container (max-height:295px) {
+  .pr .po-plot span:nth-child(even) {
+    display: none;
+  }
+  .pr .po-cards small {
+    display: none;
+  }
+  .pr .po-cards div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+  .pr .po-cards svg {
+    display: none;
+  }
+  .pr .po-cards strong {
+    font-size: 13px;
+  }
+}
