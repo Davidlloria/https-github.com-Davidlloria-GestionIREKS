@@ -57,7 +57,7 @@ export function Grid({
   wide = false,
 }: {
   heads: string[]
-  groups?: { start: number; count: number; title: string }[]
+  groups?: { start: number; count: number; title: string; tone?: 'blue' | 'green' }[]
   rows: Cell[][]
   totals?: number[]
   selected?: number
@@ -85,6 +85,7 @@ export function Grid({
     <th
       key={i}
       scope="col"
+      data-tone={groupAt(i)?.tone}
       rowSpan={span}
       aria-sort={sort.i === i ? (sort.d === 1 ? 'ascending' : 'descending') : undefined}
     >
@@ -104,7 +105,7 @@ export function Grid({
               const group = groupAt(i)
               if (!group) return column(i, groups.length ? 2 : 1)
               return group.start === i ? (
-                <th scope="colgroup" key={i} colSpan={group.count}>
+                <th scope="colgroup" data-tone={group.tone} key={i} colSpan={group.count}>
                   {group.title}
                 </th>
               ) : null

@@ -297,38 +297,17 @@ function Prices({ p }: { p: Product }) {
       ) : error ? (
         <p>{error}</p>
       ) : (
-        <>
-          <Grid
-            heads={['Año', '€/Env.', '€/kg', 'Delta', 'Dto %', 'Costo', '€/Env.', '€/kg', 'Delta', 'Margen']}
-            groups={[
-              { start: 1, count: 3, title: 'IREKS' },
-              { start: 5, count: 5, title: 'DISTRIBUIDOR' },
-            ]}
-            units={{ 1: ' €', 2: ' €', 3: ' %', 4: ' %', 5: ' €', 6: ' €', 7: ' €', 8: ' %', 9: ' %' }}
-            rows={rows}
-            selected={selected}
-            choose={pick}
-          />
-          <div className="pr-chart">
-            {[...prices]
-              .reverse()
-              .slice(-9)
-              .map((x) => (
-                <div key={x.id}>
-                  <b>{fmt(x.precio_distribuidor)} €</b>
-                  <i
-                    style={{
-                      height: Math.max(
-                        1,
-                        (52 * x.precio_distribuidor) / Math.max(1, ...prices.map((v) => v.precio_distribuidor)),
-                      ),
-                    }}
-                  />
-                  {x.tarifa_ano}
-                </div>
-              ))}
-          </div>
-        </>
+        <Grid
+          heads={['Año', '€/Env.', '€/kg', 'Delta', 'Dto %', 'Costo', '€/Env.', '€/kg', 'Delta', 'Margen']}
+          groups={[
+            { start: 1, count: 3, title: 'IREKS', tone: 'blue' },
+            { start: 5, count: 5, title: 'DISTRIBUIDOR', tone: 'green' },
+          ]}
+          units={{ 1: ' €', 2: ' €', 3: ' %', 4: ' %', 5: ' €', 6: ' €', 7: ' €', 8: ' %', 9: ' %' }}
+          rows={rows}
+          selected={selected}
+          choose={pick}
+        />
       )}
       {draft && (
         <Modal title="Tarifa de producto" close={() => open(undefined)}>
