@@ -1,6 +1,6 @@
 import { ProductOrders } from './ProductOrders'
 import { Plus, Pencil, Trash2, Copy, CalendarRange } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { Grid, Modal } from './productUi'
@@ -17,6 +17,9 @@ type Payload = {
 type Props = {
   p: Product
   tab: number
+  save: (fn: () => Promise<unknown>) => void
+  waitForSaves: () => Promise<unknown>
+  blocked: boolean
   attachments: Record<string, string>
   attach: (x: Record<string, string>) => void
 }
@@ -24,7 +27,7 @@ export function ProductTabs(props: Props) {
   const { p, tab } = props
   if (tab === 1) return <Prices p={p} />
   if (tab === 6) return <ProductOrders p={p} />
-  if (tab === 7) return <Nutrition p={p} />
+  if (tab === 7) return <Nutrition {...props} />
   if (tab === 8) return <Documents p={p} attachments={props.attachments} attach={props.attach} />
   return <Activity {...props} />
 }
@@ -46,7 +49,9 @@ function Activity({ p, tab }: Props) {
       options[0],
     y = yr || data?.year || year,
     weight = p.articulo_envase_peso_total
-  const period = (r: Cell[]) => !!r[0] && (!from || r[0] >= from) && (!to || r[0] <= to)
+  const reversed = from && to && from > to
+  const [lower, upper] = reversed ? [to, from] : [from, to]
+  const period = (r: Cell[]) => !!r[0] && (!lower || r[0] >= lower) && (!upper || r[0] <= upper)
   const yearPicker = (
     <select aria-label="Año" value={y} onChange={(e) => annual(+e.target.value)}>
       {(data?.years?.length ? data.years : Array.from({ length: 20 }, (_, i) => year - i)).map((v) => (
@@ -122,16 +127,29 @@ function Activity({ p, tab }: Props) {
                 <button
                   className="pr-edit"
                   onClick={() => {
+                    const y = from.slice(0, 4) || String(year)
+                    start(y + '-01-01')
+                    end(y + '-12-31')
+                  }}
+                >
+                  <CalendarRange /> Año completo
+                </button>
+                <button
+                  className="pr-edit"
+                  onClick={() => {
                     start('')
                     end('')
                   }}
                 >
                   <CalendarRange />
-                  Todo
+                  Todo el histórico
                 </button>
               </>
             )}
       </div>
+      {reversed && tab !== 4 && tab !== 9 && (
+        <small role="status">Fechas invertidas · Se muestra el intervalo en orden cronológico.</small>
+      )}
       {loading ? <p>Cargando…</p> : error ? <p role="alert">{error}</p> : data && grid(data)}
     </>
   )
@@ -139,7 +157,7 @@ function Activity({ p, tab }: Props) {
 function Prices({ p }: { p: Product }) {
   const { add, edit, del } = useRights()
   const [tick, refresh] = useState(0),
-    [selected, pick] = useState(0),
+    [indices, pick] = useState([0]),
     [filter, set] = useState(''),
     [draft, open] = useState<Price>(),
     [busy, lock] = useState(false)
@@ -150,7 +168,20 @@ function Prices({ p }: { p: Product }) {
   )
   const sorted = [...data].sort((a, b) => b.tarifa_ano - a.tarifa_ano)
   const prices = sorted.filter((v) => !filter || v.tarifa_ano === +filter),
-    current = prices[selected]
+    current = indices.length === 1 ? prices[indices[0]] : undefined
+  const list = useRef<HTMLDivElement>(null)
+  const weight = p.articulo_envase_peso_total
+  async function copy(order: number[]) {
+    const lines = order
+      .filter((i) => indices.includes(i))
+      .map((i) => rows[i].map((n) => (typeof n === 'number' ? fmt(n) : n)).join('\t'))
+    if (!lines.length) return
+    try {
+      await navigator.clipboard.writeText(lines.join('\r\n'))
+    } catch {
+      alert('No se pudieron copiar las tarifas.')
+    }
+  }
   const rows = prices.map((x) => {
     const prev = sorted.find((v) => v.tarifa_ano < x.tarifa_ano),
       a = x.precio_fabricante,
@@ -184,7 +215,7 @@ function Prices({ p }: { p: Product }) {
       open(undefined)
       refresh(tick + 1)
       set('')
-      pick(0)
+      pick([0])
     } catch (e) {
       alert(errorText(e))
     } finally {
@@ -199,7 +230,7 @@ function Prices({ p }: { p: Product }) {
           value={filter}
           onChange={(e) => {
             set(e.target.value)
-            pick(0)
+            pick([0])
           }}
         >
           <option value="">Todos los años</option>
@@ -231,22 +262,26 @@ function Prices({ p }: { p: Product }) {
         <button
           className="pr-delete"
           disabled={!del || !current || busy}
-          onClick={() => confirm('¿Eliminar tarifa de ' + current.tarifa_ano + '?') && void submit(current, true)}
+          onClick={() =>
+            current && confirm('¿Eliminar tarifa de ' + current.tarifa_ano + '?') && void submit(current, true)
+          }
         >
           <Trash2 />
           Eliminar
         </button>
         <button
           className="pr-copy"
-          disabled={!rows.length}
+          disabled={!rows.length || !indices.length}
           onClick={() =>
-            void navigator.clipboard.writeText(
-              rows.map((r) => r.map((n) => (typeof n === 'number' ? fmt(n) : n)).join('\t')).join('\n'),
+            void copy(
+              Array.from(list.current?.querySelectorAll('tbody tr[data-index]') ?? [], (tr) =>
+                Number(tr.getAttribute('data-index')),
+              ),
             )
           }
         >
           <Copy />
-          Copiar filas
+          Copiar filas ({rows.length ? indices.length : 0})
         </button>
       </div>
       {loading ? (
@@ -262,8 +297,8 @@ function Prices({ p }: { p: Product }) {
           ]}
           units={{ 1: ' €', 2: ' €', 3: ' %', 4: ' %', 5: ' €', 6: ' €', 7: ' €', 8: ' %', 9: ' %' }}
           rows={rows}
-          selected={selected}
-          choose={pick}
+          key={filter + ':' + tick}
+          multi={{ indices, update: pick, copy, ref: list }}
         />
       )}
       {draft && (
@@ -274,26 +309,109 @@ function Prices({ p }: { p: Product }) {
               void submit(draft)
             }}
           >
-            {(['tarifa_ano', 'precio_fabricante', 'descuento_pct', 'precio_distribuidor'] as const).map((k, i) => (
-              <label key={k}>
-                {['Año', 'Precio IREKS (€)', 'Descuento (%)', 'Precio distribuidor (€)'][i]}
+            <div className="pr-tax pr-price">
+              <label>
+                Año
                 <input
-                  required
                   type="number"
-                  min={i ? 0 : 1900}
-                  max={i === 2 ? 100 : i ? undefined : 9999}
-                  step={i ? 0.01 : 1}
-                  defaultValue={i ? draft[k].toFixed(2) : draft[k]}
-                  onChange={(e) => open({ ...draft, [k]: Number(e.target.value) })}
+                  required
+                  min={1900}
+                  max={2100}
+                  defaultValue={draft.tarifa_ano}
+                  onChange={(e) => open({ ...draft, tarifa_ano: Number(e.target.value) })}
                 />
               </label>
-            ))}
-            <button className="primary" disabled={busy}>
+              <label>
+                Descuento (%)
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  defaultValue={draft.descuento_pct.toFixed(2)}
+                  onChange={(e) => open({ ...draft, descuento_pct: Number(e.target.value) })}
+                />
+              </label>
+              {(['precio_fabricante', 'precio_distribuidor'] as const).map((k, i) => (
+                <PricePair
+                  key={k}
+                  label={i ? 'Distribuidor' : 'IREKS'}
+                  weight={weight}
+                  initial={draft[k]}
+                  change={(value) => open({ ...draft, [k]: value })}
+                />
+              ))}
+            </div>
+            {weight > 0 ? (
+              <small>{fmt(weight)} kg por envase</small>
+            ) : (
+              <p role="alert">El producto no tiene un peso de envase válido.</p>
+            )}
+            <button className="primary" disabled={busy || !(weight > 0)}>
               Guardar tarifa
             </button>
           </form>
         </Modal>
       )}
+    </>
+  )
+}
+function PricePair({
+  label,
+  weight,
+  initial,
+  change,
+}: {
+  label: string
+  weight: number
+  initial: number
+  change: (value: number) => void
+}) {
+  const [pack, setPack] = useState(initial.toFixed(2))
+  const [kg, setKg] = useState(weight > 0 ? (initial / weight).toFixed(2) : '')
+  return (
+    <>
+      <label>
+        {label} (€/envase)
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          required
+          value={pack}
+          onChange={(e) => {
+            const v = e.target.value
+            setPack(v)
+            setKg(v && weight > 0 ? (Number(v) / weight).toFixed(2) : '')
+            change(Number(v))
+          }}
+          onBlur={() => {
+            if (pack) setPack(Number(pack).toFixed(2))
+          }}
+        />
+      </label>
+      <label>
+        {label} (€/kg)
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          required
+          disabled={!(weight > 0)}
+          value={kg}
+          onChange={(e) => {
+            const v = e.target.value
+            const amount = v ? (Number(v) * weight).toFixed(2) : ''
+            setKg(v)
+            setPack(amount)
+            change(Number(amount))
+          }}
+          onBlur={() => {
+            if (kg) setKg(Number(kg).toFixed(2))
+          }}
+        />
+      </label>
     </>
   )
 }
@@ -308,32 +426,29 @@ const nutrients = {
   proteinas_g: 'Proteínas',
   sal_g: 'Sal',
 }
-function Nutrition({ p }: { p: Product }) {
+function Nutrition({ p, save, waitForSaves, blocked }: Props) {
   const { edit } = useRights()
   const { data, error, loading } = useAsyncResource(
-    () => apiGet<NutritionValues | null>(ireks + '/' + p.articulo_id + '/nutrition'),
+    async () => {
+      await waitForSaves()
+      return apiGet<NutritionValues | null>(ireks + '/' + p.articulo_id + '/nutrition')
+    },
     null,
     [p.articulo_id],
   )
-  const [busy, lock] = useState(false)
+  const previous = useRef('')
   if (loading || error) return <p>{error || 'Cargando…'}</p>
+  function commit(form: HTMLFormElement) {
+    if (!edit || blocked || !form.reportValidity()) return
+    const values = Object.fromEntries(Array.from(new FormData(form), ([k, v]) => [k, Number(v)]))
+    const key = JSON.stringify(values)
+    if (previous.current === key) return
+    previous.current = key
+    save(() => apiPut(base + 'nutrition', { ...values, articulo_id: p.articulo_id }))
+  }
   return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault()
-        const values = Object.fromEntries(Array.from(new FormData(e.currentTarget), ([k, v]) => [k, Number(v)]))
-        lock(true)
-        try {
-          await apiPut(base + 'nutrition', { ...values, articulo_id: p.articulo_id })
-          alert('Nutrición guardada')
-        } catch (err) {
-          alert(errorText(err))
-        } finally {
-          lock(false)
-        }
-      }}
-    >
-      <h4>Valores por 100 g {data ? '' : '· Sin registrar'}</h4>
+    <form onSubmit={(e) => e.preventDefault()}>
+      <h4>Valores por 100 g</h4>
       <div className="pr-tax">
         {Object.entries(nutrients).map(([k, v]) => (
           <label key={k}>
@@ -343,15 +458,31 @@ function Nutrition({ p }: { p: Product }) {
               type="number"
               min={0}
               step="any"
-              disabled={!edit}
+              disabled={!edit || blocked}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                }
+              }}
+              onFocus={(e) => {
+                e.currentTarget.dataset.before = e.currentTarget.value
+              }}
+              onBlur={(e) => {
+                const input = e.currentTarget
+                if (input.dataset.before === input.value || !input.form) return
+                if (!input.validity.valid) {
+                  input.reportValidity()
+                  return
+                }
+                input.value = Number(input.value).toFixed(2)
+                commit(input.form)
+              }}
               defaultValue={data ? Number(data[k as keyof NutritionValues]).toFixed(2) : ''}
             />
           </label>
         ))}
       </div>
-      <button disabled={!edit || busy} className="primary">
-        Guardar nutrición
-      </button>
     </form>
   )
 }

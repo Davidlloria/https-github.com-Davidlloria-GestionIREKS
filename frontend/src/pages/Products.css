@@ -568,3 +568,10 @@
     padding-block: 2px;
   }
 }
+
+.pr .pr-price {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pr .pr-list tr[aria-selected] {
+  user-select: none;
+}

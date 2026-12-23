@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useState, type ReactNode } from 'react'
 import { X, ArrowUp, ArrowDown } from 'lucide-react'
 import { AppTableTotals } from '../components/AppTableTotals'
@@ -50,6 +51,7 @@ export function Grid({
   rows,
   totals = [],
   selected,
+  multi,
   choose,
   dates = [],
   expiry = -1,
@@ -61,6 +63,12 @@ export function Grid({
   rows: Cell[][]
   totals?: number[]
   selected?: number
+  multi?: {
+    indices: number[]
+    update: (ids: number[]) => void
+    copy: (order: number[]) => void
+    ref: React.RefObject<HTMLDivElement | null>
+  }
   choose?: (i: number) => void
   dates?: number[]
   expiry?: number
@@ -81,6 +89,24 @@ export function Grid({
           : String(x ?? '').localeCompare(String(y ?? ''), 'es', { numeric: true }))
       )
     })
+  const anchor = useRef(0)
+  function selectRow(i: number, e: React.MouseEvent | React.KeyboardEvent) {
+    if (!multi) return choose?.(i)
+    const { indices, update } = multi
+    const toggle = e.ctrlKey || e.metaKey
+    if (e.shiftKey) {
+      const a = Math.max(
+          0,
+          data.findIndex((x) => x.i === anchor.current),
+        ),
+        b = data.findIndex((x) => x.i === i)
+      const range = data.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.i)
+      update(toggle ? [...new Set([...indices, ...range])] : range)
+    } else {
+      anchor.current = i
+      update(!toggle ? [i] : indices.includes(i) ? indices.filter((x) => x !== i) : [...indices, i])
+    }
+  }
   const column = (i: number, span = 1) => (
     <th
       key={i}
@@ -97,7 +123,16 @@ export function Grid({
   )
   const groupAt = (i: number) => groups.find((g) => i >= g.start && i < g.start + g.count)
   return (
-    <div className="pr-list">
+    <div
+      className="pr-list"
+      ref={multi?.ref}
+      onKeyDown={(e) => {
+        if (multi && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+          e.preventDefault()
+          multi.copy(data.map((x) => x.i))
+        }
+      }}
+    >
       <table className={wide ? 'wide' : ''}>
         <thead>
           <tr>
@@ -122,15 +157,26 @@ export function Grid({
           {data.map(({ r, i }) => (
             <tr
               key={i}
+              aria-selected={multi?.indices.includes(i)}
+              data-index={multi ? i : undefined}
               className={
-                (selected === undefined ? focused === JSON.stringify([i, r]) : selected === i) ? 'current' : ''
+                multi
+                  ? multi.indices.includes(i)
+                    ? 'current'
+                    : ''
+                  : (selected === undefined ? focused === JSON.stringify([i, r]) : selected === i)
+                    ? 'current'
+                    : ''
               }
               onFocus={() => {
                 if (selected === undefined) focus(JSON.stringify([i, r]))
               }}
-              onClick={() => choose?.(i)}
+              onClick={(e) => selectRow(i, e)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') choose?.(i)
+                if (e.key === 'Enter' || (multi && e.key === ' ')) {
+                  e.preventDefault()
+                  selectRow(i, e)
+                }
               }}
               tabIndex={0}
             >

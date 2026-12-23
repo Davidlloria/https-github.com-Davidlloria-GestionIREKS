@@ -718,6 +718,9 @@ function Desk({ initial }: { initial: Data }) {
                   key={activeId + '-' + tab}
                   p={p}
                   tab={tab}
+                  save={save}
+                  waitForSaves={()=>queue.current}
+                  blocked={busy || !!failed}
                   attachments={attachments}
                   attach={attach}
                 />

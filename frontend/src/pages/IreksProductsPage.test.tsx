@@ -1,21 +1,33 @@
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { afterEach, it, expect, vi } from 'vitest'
 import { IreksProductsPage } from './IreksProductsPage'
-import { apiPatch } from '../api/http'
+import { apiPatch, apiPut } from '../api/http'
 vi.mock('../session', () => ({ useCan: () => () => true }))
 vi.mock('../api/http', () => ({
   apiGet: vi.fn(async (s: string) =>
-    s.endsWith('references') || s.endsWith('tarifas')
-      ? []
-      : {
-          rows: [],
-          options: [
-            { label: 'Central', value: 'c' },
-            { label: 'Contado IGSA LPA', value: 'other' },
-            { label: 'IGSA', value: 'i' },
-          ],
-        },
+    s.endsWith('nutrition')
+      ? null
+      : s.endsWith('tarifas')
+        ? [2026, 2025, 2024].map((y, i) => ({
+            id: i + 1,
+            articulo_id: 'p0',
+            tarifa_ano: y,
+            precio_fabricante: 12,
+            precio_distribuidor: 18,
+            descuento_pct: 0,
+          }))
+        : s.endsWith('references')
+          ? []
+          : {
+              rows: [],
+              options: [
+                { label: 'Central', value: 'c' },
+                { label: 'Contado IGSA LPA', value: 'other' },
+                { label: 'IGSA', value: 'i' },
+              ],
+            },
   ),
+  apiPut: vi.fn(async () => undefined),
   apiPatch: vi.fn(async (_url: string, body: object) => body),
 }))
 vi.mock('../api/ingredients', () => ({
@@ -27,6 +39,7 @@ vi.mock('../api/ingredients', () => ({
       articulo_referencia: 'A' + i,
       articulo_status_activo: true,
       articulo_status_en_lista: false,
+      articulo_envase_peso_total: 2,
       articulo_envase_peso: 1,
       articulo_envase_cantidad: 2,
       transporte_capas_por_pallet: 2,
@@ -120,4 +133,84 @@ it('revierte un cambio rechazado sin tocar otra ficha', async () => {
   await screen.findByRole('alert')
   expect(active.getAttribute('aria-checked')).toBe('true')
   expect(screen.queryByText('✓ Autoguardado')).toBeNull()
+})
+
+it('convierte ambas tarifas y guarda el precio de envase', async () => {
+  render(<IreksProductsPage />)
+  fireEvent.click(await screen.findByText('Tarifa'))
+  await screen.findByText('2026', { selector: 'td' })
+  fireEvent.click(screen.getByText('Editar'))
+  const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+  fireEvent.change(field('IREKS (€/kg)'), { target: { value: '7.25' } })
+  expect(field('IREKS (€/envase)').value).toBe('14.50')
+  fireEvent.change(field('Distribuidor (€/envase)'), { target: { value: '22' } })
+  expect(field('Distribuidor (€/kg)').value).toBe('11.00')
+  fireEvent.click(screen.getByText('Guardar tarifa'))
+  await waitFor(() =>
+    expect(apiPatch).toHaveBeenCalledWith(
+      '/ingredients/ireks/tarifas/1',
+      expect.objectContaining({ precio_fabricante: 14.5, precio_distribuidor: 22 }),
+    ),
+  )
+})
+it('copia la selección en orden visual, por botón o Ctrl+C', async () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    render(<IreksProductsPage />)
+    fireEvent.click(await screen.findByText('Tarifa'))
+    const cell = (y: string) => screen.getByText(y, { selector: 'td' })
+    fireEvent.click(await screen.findByText('Año', { selector: 'button' }))
+    fireEvent.click(cell('2024'))
+    fireEvent.click(cell('2026'), { ctrlKey: true })
+    fireEvent.click(screen.getByText('Copiar filas (2)'))
+    expect(writeText.mock.calls[0][0].split('\r\n').map((x) => x.slice(0, 4))).toEqual(['2024', '2026'])
+    fireEvent.click(cell('2025'), { shiftKey: true })
+    fireEvent.keyDown(cell('2025'), { ctrlKey: true, key: 'c' })
+    expect(writeText.mock.calls[1][0].split('\r\n').map((x) => x.slice(0, 4))).toEqual(['2025', '2026'])
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+it.each(['Entradas', 'Salidas', 'Movimientos'])('aplica año e histórico en %s', async (tab) => {
+  render(<IreksProductsPage />)
+  fireEvent.click(await screen.findByText(tab))
+  const from = screen.getByLabelText('Desde') as HTMLInputElement,
+    to = screen.getByLabelText('Hasta') as HTMLInputElement
+  fireEvent.change(from, { target: { value: '2024-04-01' } })
+  fireEvent.click(screen.getByText('Año completo'))
+  expect([from.value, to.value]).toEqual(['2024-01-01', '2024-12-31'])
+  fireEvent.click(screen.getByText('Todo el histórico'))
+  expect([from.value, to.value]).toEqual(['', ''])
+})
+it('autoguarda nutrición solo al editar y mantiene el producto original', async () => {
+  render(<IreksProductsPage />)
+  fireEvent.click(await screen.findByText('Nutrición'))
+  const field = await screen.findByLabelText('Grasas')
+  fireEvent.focus(field)
+  fireEvent.blur(field)
+  expect(apiPut).not.toHaveBeenCalled()
+  fireEvent.focus(field)
+  fireEvent.change(field, { target: { value: '2.25' } })
+  fireEvent.blur(field)
+  fireEvent.click(screen.getByText('Miel'))
+  await waitFor(() =>
+    expect(apiPut).toHaveBeenCalledWith(
+      '/ingredients/products/nutrition',
+      expect.objectContaining({ articulo_id: 'p0', grasas_g: 2.25 }),
+    ),
+  )
+})
+
+it('muestra el error de nutrición si la API rechaza el guardado', async () => {
+  vi.mocked(apiPut).mockRejectedValueOnce(new Error('Error de nutrición'))
+  render(<IreksProductsPage />)
+  fireEvent.click(await screen.findByText('Nutrición'))
+  const field = await screen.findByLabelText('Sal')
+  fireEvent.focus(field)
+  fireEvent.change(field, { target: { value: '0.31' } })
+  fireEvent.blur(field)
+  expect(await screen.findByText('Error de guardado')).toBeTruthy()
 })
