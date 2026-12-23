@@ -17,6 +17,7 @@ type Payload = {
 type Props = {
   p: Product
   tab: number
+  salesYear?:number
   save: (fn: () => Promise<unknown>) => void
   waitForSaves: () => Promise<unknown>
   blocked: boolean
@@ -31,11 +32,11 @@ export function ProductTabs(props: Props) {
   if (tab === 8) return <Documents p={p} attachments={props.attachments} attach={props.attach} />
   return <Activity {...props} />
 }
-function Activity({ p, tab }: Props) {
+function Activity({ p, tab,salesYear }: Props) {
   const [from, start] = useState(year + '-01-01'),
     [to, end] = useState(year + '-12-31'),
     [wh, set] = useState<string | undefined>(),
-    [yr, annual] = useState(0)
+    [yr, annual] = useState(tab===9 ? salesYear??0 : 0)
   const mode = tab === 9 ? 'customers' : 'stock'
   const { data, error, loading } = useAsyncResource(
     () => apiGet<Payload>(base + 'activity/' + p.id + '/' + mode, { year: yr || undefined }),
@@ -54,7 +55,7 @@ function Activity({ p, tab }: Props) {
   const period = (r: Cell[]) => !!r[0] && (!lower || r[0] >= lower) && (!upper || r[0] <= upper)
   const yearPicker = (
     <select aria-label="Año" value={y} onChange={(e) => annual(+e.target.value)}>
-      {(data?.years?.length ? data.years : Array.from({ length: 20 }, (_, i) => year - i)).map((v) => (
+      {(data?.years?.length ? Array.from(new Set([y,...data.years])) : Array.from({ length: 20 }, (_, i) => year - i)).map((v) => (
         <option key={v}>{v}</option>
       ))}
     </select>

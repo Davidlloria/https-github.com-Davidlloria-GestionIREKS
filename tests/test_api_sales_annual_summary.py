@@ -558,3 +558,43 @@ def test_customer_months(api_client):
         data = api_client.get(url, params=params | {"month": month}).json()
         assert sum(row["kg_curr"] for row in data["items"]) == kg
     assert api_client.get(url, params=params | {"month": 13}).status_code == 422
+
+
+def test_sales_workspace_months_and_consumers(api_client):
+    with Session(sales_annual_service_module.engine) as session:
+        _seed_sales_summary_data(session)
+    for source in ("ireks", "igsa", "clientes"):
+        params = {"year": 2026, "source": source}
+        result = api_client.get("/sales/workspace/monthly", params=params)
+        assert result.status_code == 200, result.text
+        path = "/sales/annual-summary" + ("" if source == "ireks" else "/" + source)
+        annual = api_client.get(path, params={"year": 2026}).json()["items"]
+        kg = "kg_curr" if source == "clientes" else "kilos_curr"
+        assert sum(point["values"][1] for point in result.json()) == pytest.approx(sum(row[kg] for row in annual))
+    assert api_client.get("/sales/workspace/buyers?year=2026&article=art-1").is_success
+    assert api_client.get("/sales/workspace/clientes?year=2026&source=clientes&month=1&acumulado=true").is_success
+    for view in ("history", "products", "detail"):
+        assert api_client.get("/sales/workspace/igsa/" + view, params={"year": 2026, "source": "igsa"}).is_success
+
+
+def test_sales_workspace_preview_and_validation(api_client):
+    result = api_client.post("/sales/workspace/import/ireks", files={"file": ("test.json", b'[{"codigo":"TEST"}]')})
+    assert result.is_success, result.text
+    assert result.json()["total"] == 1
+    assert api_client.post("/sales/workspace/import/igsa", files={"file": ("test.json", b'[]')}).status_code == 400
+    assert api_client.delete("/sales/workspace/lots/test?confirmation=wrong").status_code == 400
+    assert api_client.patch("/sales/workspace/igsa/missing", json={"expected": {}, "reason": "test", "resolved": True}).status_code == 400
+
+
+def test_sales_group_totals(api_client, monkeypatch):
+    from app.services import sales_workspace as workspace
+    with Session(sales_annual_service_module.engine) as session:
+        _seed_sales_summary_data(session)
+    monkeypatch.setattr(workspace, "export", lambda action, title, headers, rows: {"result": rows})
+    result = api_client.post("/sales/workspace/grouped", json={
+        "source": "ireks", "year": 2026, "groups": ["Mes", "Cliente", "Familia"]})
+    assert result.is_success, result.text
+    total = result.json()["result"][-1]
+    assert total[4] == "TOTAL"
+    annual = api_client.get("/sales/annual-summary?year=2026").json()["items"]
+    assert total[8] == pytest.approx(sum(r["kilos_curr"] for r in annual))

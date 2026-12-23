@@ -215,3 +215,12 @@ it('muestra el error de nutrición si la API rechaza el guardado', async () => {
   fireEvent.blur(field)
   expect(await screen.findByText('Error de guardado')).toBeTruthy()
 })
+
+it('opens the requested product and returns to sales', async () => {
+  const back = vi.fn()
+  render(<IreksProductsPage origin={{ article: 'p1', code: 'A1', year: 2026 }} back={back} />)
+  await screen.findByText('Último mes')
+  expect(screen.getAllByDisplayValue('Miel').length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByText('← Volver a Ventas'))
+  expect(back).toHaveBeenCalledOnce()
+})

@@ -1,4 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
+import {
+  FileSpreadsheet,
+  Wrench,
+  RefreshCw,
+  Users,
+  ExternalLink,
+  SlidersHorizontal,
+  Sparkles,
+  ChartColumn,
+  ChevronDown,
+} from 'lucide-react'
 import {
   getSalesAnnualSummary,
   listSalesAnnualClients,
@@ -6,431 +17,537 @@ import {
   listSalesAnnualManufacturers,
   listSalesAnnualSubfamilies,
   listSalesAnnualYears,
-  type SalesSource,
 } from '../api/sales'
-import { EmptyState, ErrorState, LoadingState, QueryState } from '../components/QueryState'
+import { apiGet } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
+import { fmt, errorText } from './productData'
 import type {
-  SalesAnnualSummaryResponse,
-  SalesFilterOption,
+  SalesAnnualSummaryRow as Row,
   SalesFilterOptionsResponse,
-  SalesYearOption,
+  SalesYearOptionsResponse,
 } from '../types/api'
+import { SalesExtra, type Monthly } from './SalesExtra'
+import './SalesDesk.css'
 
-const EMPTY_SUMMARY: SalesAnnualSummaryResponse = {
-  source: 'ireks',
-  year: 0,
-  month: 0,
-  acumulado: false,
-  total: 0,
-  items: [],
+export type Source = 'ireks' | 'igsa' | 'clientes'
+export type Target = { article: string; code: string; year: number }
+export type Filters = {
+  source: Source
+  year: number
+  month: number
+  acumulado: boolean
+  cliente_id: string
+  producto_texto: string
+  fabricante_id: string
+  familia_id: string
+  subfamilia_id: string
 }
-
-const MONTH_OPTIONS = [
-  ['0', 'Todos'],
-  ['1', 'Enero'],
-  ['2', 'Febrero'],
-  ['3', 'Marzo'],
-  ['4', 'Abril'],
-  ['5', 'Mayo'],
-  ['6', 'Junio'],
-  ['7', 'Julio'],
-  ['8', 'Agosto'],
-  ['9', 'Septiembre'],
-  ['10', 'Octubre'],
-  ['11', 'Noviembre'],
-  ['12', 'Diciembre'],
+const months = 'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic'.split(' ')
+const names = { ireks: 'IREKS', igsa: 'IGSA', clientes: 'Clientes' }
+const prefix = '/sales/annual-summary/clientes'
+type Consumer = Row &
+  Record<
+    | 'kg_prev'
+    | 'kg_curr'
+    | 'unidades_prev'
+    | 'unidades_curr'
+    | 'euros_prev'
+    | 'euros_curr'
+    | 'delta_euros'
+    | 'delta_euros_pct',
+    number
+  >
+function normalize(r: Consumer): Row {
+  return {
+    ...r,
+    kilos_prev: r.kg_prev,
+    kilos_curr: r.kg_curr,
+    sc_prev: r.unidades_prev,
+    sc_curr: r.unidades_curr,
+    ventas_prev: r.euros_prev,
+    ventas_curr: r.euros_curr,
+    delta_ventas: r.delta_euros,
+    delta_ventas_pct: r.delta_euros_pct,
+  }
+}
+const keys = [
+  'codigo',
+  'nombre',
+  'kilos_prev',
+  'sc_prev',
+  'ventas_prev',
+  'kilos_curr',
+  'sc_curr',
+  'ventas_curr',
+  'delta_kg',
+  'delta_kg_pct',
+  'delta_ventas',
+  'delta_ventas_pct',
 ] as const
-
-const SOURCE_TABS: Array<{ key: SalesSource; label: string }> = [
-  { key: 'ireks', label: 'IREKS' },
-  { key: 'igsa', label: 'IGSA' },
-]
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat('es-ES', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(value) ? value : 0)
+const idOf = (r: Row) => JSON.stringify([r.articulo_id, r.codigo, r.nombre])
+const tone = (n: number) => (n < 0 ? 'minus' : n > 0 ? 'plus' : '')
+const sign = (n: number) => (n > 0 ? '+' : '') + fmt(n)
+function totals(rows: Row[]) {
+  const sum = (key: keyof Row) => rows.reduce((n, r) => n + Number(r[key]), 0)
+  const a = sum('kilos_prev'),
+    b = sum('kilos_curr'),
+    c = sum('ventas_prev'),
+    d = sum('ventas_curr')
+  return [
+    a,
+    sum('sc_prev'),
+    c,
+    b,
+    sum('sc_curr'),
+    d,
+    b - a,
+    a ? ((b - a) * 100) / a : 0,
+    d - c,
+    c ? ((d - c) * 100) / c : 0,
+  ]
 }
-
-function formatSigned(value: number) {
-  const safe = Number.isFinite(value) ? value : 0
-  return `${safe >= 0 ? '' : '-'}${formatNumber(Math.abs(safe))}`
+export function SalesPage({ openProduct }: { openProduct?: (target: Target) => void }) {
+  const [source, setSource] = useState<Source>('ireks')
+  return <Desk key={source} source={source} change={setSource} openProduct={openProduct} />
 }
-
-function formatPercent(value: number) {
-  const safe = Number.isFinite(value) ? value : 0
-  return `${safe >= 0 ? '' : '-'}${formatNumber(Math.abs(safe))} %`
-}
-
-function getOptionLabel(option: SalesFilterOption) {
-  return option.name || option.code || option.id
-}
-
-export function SalesPage() {
-  const [source, setSource] = useState<SalesSource>('ireks')
-  const [year, setYear] = useState('')
-  const [month, setMonth] = useState('0')
-  const [acumulado, setAcumulado] = useState(false)
-  const [clienteId, setClienteId] = useState('')
-  const [fabricanteId, setFabricanteId] = useState('')
-  const [familiaId, setFamiliaId] = useState('')
-  const [subfamiliaId, setSubfamiliaId] = useState('')
-  const [productoTexto, setProductoTexto] = useState('')
-  const [refreshToken, setRefreshToken] = useState(0)
-
-  const yearsQuery = useAsyncResource(() => listSalesAnnualYears(source), { items: [] }, [source, refreshToken])
-  const clientsQuery = useAsyncResource(
-    () => (source === 'ireks' ? listSalesAnnualClients() : Promise.resolve({ items: [] } as SalesFilterOptionsResponse)),
+function Desk({
+  source,
+  change,
+  openProduct,
+}: {
+  source: Source
+  change: (key: Source) => void
+  openProduct?: (target: Target) => void
+}) {
+  const [year, Y] = useState(0),
+    [month, M] = useState(0),
+    [acc, A] = useState(true),
+    [client, C] = useState(''),
+    [maker, F] = useState(''),
+    [family, G] = useState(''),
+    [sub, H] = useState(''),
+    [text, T] = useState(''),
+    [q, Q] = useState(''),
+    [tick, refresh] = useState(0),
+    [expanded, expand] = useState(false),
+    [active, pick] = useState(''),
+    [mode, show] = useState('item'),
+    [sort, S] = useState({ i: 5, d: -1 }),
+    [menu, setMenu] = useState(false)
+  const table = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const handle = setTimeout(() => Q(text.trim()), 250)
+    return () => clearTimeout(handle)
+  }, [text])
+  const customer = source === 'clientes',
+    igsa = source === 'igsa',
+    catalog = igsa ? 'igsa' : 'ireks'
+  const years = useAsyncResource(
+    () => (customer ? apiGet<SalesYearOptionsResponse>(prefix + '/years') : listSalesAnnualYears(catalog)),
     { items: [] },
-    [source, refreshToken],
+    [tick],
   )
-  const manufacturersQuery = useAsyncResource(
-    () => listSalesAnnualManufacturers(source),
-    { items: [] },
-    [source, refreshToken],
-  )
-  const familiesQuery = useAsyncResource(
-    () => listSalesAnnualFamilies(source, fabricanteId),
-    { items: [] },
-    [source, fabricanteId, refreshToken],
-  )
-  const subfamiliesQuery = useAsyncResource(
-    () => listSalesAnnualSubfamilies(source, familiaId),
-    { items: [] },
-    [source, familiaId, refreshToken],
-  )
-
-  const defaultYear = yearsQuery.loading ? '' : yearsQuery.data.items[0]?.year ? String(yearsQuery.data.items[0].year) : ''
-  const selectedYear = year || defaultYear
-  const selectedYearNumber = Number(selectedYear)
-  const previousYearLabel = selectedYearNumber > 0 ? String(selectedYearNumber - 1) : 'Año previo'
-  const currentYearLabel = selectedYear || 'Año actual'
-
-  const summaryQuery = useAsyncResource(
-    () => {
-      if (!selectedYear) {
-        return Promise.resolve(EMPTY_SUMMARY)
-      }
-      return getSalesAnnualSummary({
-        source,
-        year: selectedYearNumber,
-        month: Number(month),
-        acumulado,
-        clienteId: source === 'ireks' ? clienteId || undefined : undefined,
-        productoTexto: productoTexto || undefined,
-        fabricanteId: fabricanteId || undefined,
-        familiaId: familiaId || undefined,
-        subfamiliaId: subfamiliaId || undefined,
-      })
-    },
-    EMPTY_SUMMARY,
-    [source, selectedYear, month, acumulado, clienteId, productoTexto, fabricanteId, familiaId, subfamiliaId, refreshToken],
-  )
-
-  const yearOptions = yearsQuery.data.items as SalesYearOption[]
-  const clientOptions = clientsQuery.data.items as SalesFilterOption[]
-  const manufacturerOptions = manufacturersQuery.data.items as SalesFilterOption[]
-  const familyOptions = familiesQuery.data.items as SalesFilterOption[]
-  const subfamilyOptions = subfamiliesQuery.data.items as SalesFilterOption[]
-
-  const rows = summaryQuery.data.items
-  const totals = useMemo(
+  const clients = useAsyncResource(
     () =>
-      rows.reduce(
-        (acc, row) => ({
-          prevKg: acc.prevKg + row.kilos_prev,
-          currKg: acc.currKg + row.kilos_curr,
-          prevSc: acc.prevSc + row.sc_prev,
-          currSc: acc.currSc + row.sc_curr,
-          prevSales: acc.prevSales + row.ventas_prev,
-          currSales: acc.currSales + row.ventas_curr,
-        }),
-        { prevKg: 0, currKg: 0, prevSc: 0, currSc: 0, prevSales: 0, currSales: 0 },
-      ),
-    [rows],
+      customer
+        ? apiGet<SalesFilterOptionsResponse>(prefix + '/filters/clients')
+        : igsa
+          ? Promise.resolve({ items: [] })
+          : listSalesAnnualClients(),
+    { items: [] },
+    [tick],
   )
-
-  const deltaKg = totals.currKg - totals.prevKg
-  const deltaKgPct = totals.prevKg === 0 ? 0 : (deltaKg / totals.prevKg) * 100
-  const deltaSales = totals.currSales - totals.prevSales
-  const deltaSalesPct = totals.prevSales === 0 ? 0 : (deltaSales / totals.prevSales) * 100
-
-  const canQuery = Boolean(selectedYear)
-  const summaryLoading = summaryQuery.loading && canQuery
-  const summaryEmpty = canQuery && !summaryQuery.loading && !summaryQuery.error && !rows.length
-
-  const visibleCount = summaryLoading ? 0 : summaryQuery.data.total || rows.length
-
+  const makers = useAsyncResource(() => listSalesAnnualManufacturers(catalog), { items: [] }, [tick])
+  const families = useAsyncResource(() => listSalesAnnualFamilies(catalog, maker), { items: [] }, [maker, tick])
+  const subs = useAsyncResource(() => listSalesAnnualSubfamilies(catalog, family), { items: [] }, [family, tick])
+  const y = year || years.data.items[0]?.year || 0
+  const filters: Filters = {
+    source,
+    year: y,
+    month,
+    acumulado: !!month && acc,
+    cliente_id: client,
+    producto_texto: q,
+    fabricante_id: maker,
+    familia_id: family,
+    subfamilia_id: sub,
+  }
+  const result = useAsyncResource(
+    async () => {
+      if (!y) return []
+      if (customer) {
+        const { items } = await apiGet<{ items: Consumer[] }>('/sales/workspace/clientes', {
+          source,
+          year: y,
+          month,
+          acumulado: acc ? 'true' : undefined,
+          cliente_id: client,
+          producto_texto: q,
+          fabricante_id: maker,
+          familia_id: family,
+          subfamilia_id: sub,
+        })
+        return items.map(normalize)
+      }
+      return (
+        await getSalesAnnualSummary({
+          source: catalog,
+          year: y,
+          month,
+          acumulado: !!month && acc,
+          clienteId: client,
+          productoTexto: q,
+          fabricanteId: maker,
+          familiaId: family,
+          subfamiliaId: sub,
+        })
+      ).items
+    },
+    [] as Row[],
+    [y, month, acc, client, q, maker, family, sub, tick],
+  )
+  const series = useAsyncResource(
+    () =>
+      !y || !result.data.length
+        ? Promise.resolve([])
+        : apiGet<Monthly[]>('/sales/workspace/monthly', {
+            year: y,
+            source,
+            cliente_id: client,
+            producto_texto: q,
+            fabricante_id: maker,
+            familia_id: family,
+            subfamilia_id: sub,
+          }),
+    [] as Monthly[],
+    [y, source, client, q, maker, family, sub, tick, !!result.data.length],
+  )
+  const error = [years, clients, makers, families, subs, result].find((r) => r.error)?.error
+  const busy = result.loading || years.loading
+  const rows =
+    busy || error
+      ? []
+      : [...result.data].sort((a, b) => {
+          const k = keys[sort.i],
+            x = a[k],
+            z = b[k]
+          return (
+            sort.d *
+            (typeof x === 'number' && typeof z === 'number'
+              ? x - z
+              : String(x).localeCompare(String(z), 'es', { numeric: true }))
+          )
+        })
+  const selected = rows.find((r) => idOf(r) === active) ?? rows[0],
+    tot = totals(rows)
+  const headings = [
+    'Cód.',
+    'Producto',
+    'Kg',
+    customer ? 'Uds.' : 'S/C',
+    'Ventas €',
+    'Kg',
+    customer ? 'Uds.' : 'S/C',
+    'Ventas €',
+    'Δ kg',
+    'Δ kg %',
+    'Δ €',
+    'Δ € %',
+  ]
+  function open(r: Row) {
+    if (r && (r.articulo_id || r.codigo)) openProduct?.({ article: r.articulo_id, code: r.codigo, year: y })
+  }
+  function choose(r: Row) {
+    pick(idOf(r))
+    show('item')
+  }
+  function opt(label: string, list: SalesFilterOptionsResponse, value: string, set: (v: string) => void) {
+    return (
+      <label>
+        {label}
+        <select value={value} onChange={(e) => set(e.target.value)}>
+          <option value="">Todos</option>
+          {list.items.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+  function action(key: string, label: string, disabled = false) {
+    return (
+      <button
+        disabled={disabled}
+        aria-pressed={mode === key}
+        onClick={() => {
+          show(key)
+          setMenu(false)
+        }}
+      >
+        {label}
+      </button>
+    )
+  }
+  function cell(n: number, i: number) {
+    return (
+      <td key={i} className={i >= 6 ? tone(n) : ''}>
+        {i >= 6 ? sign(n) : fmt(n)}
+        {i === 7 || i === 9 ? ' %' : ''}
+      </td>
+    )
+  }
+  const key = JSON.stringify([filters, tick])
   return (
-    <section className="page-grid sales-page">
-      <header className="sales-page-header">
-        <div className="sales-page-header-copy">
-          <p className="module-kicker">Comparativa anual read-only</p>
-          <h2>Ventas</h2>
-          <p className="module-description">
-            Consulta de ventas con estructura SaaS compacta, filtros read-only y comparación entre ejercicios.
-          </p>
-        </div>
-        <div className="sales-page-header-meta">
-          <span className="surface-chip">{source.toUpperCase()}</span>
-          <span className="surface-chip">{selectedYear ? `Año ${selectedYear}` : 'Sin año seleccionado'}</span>
-          <span className="surface-chip">{visibleCount} visibles</span>
-        </div>
-      </header>
-
-      <div className="sales-source-tabs" role="tablist" aria-label="Origen de ventas">
-        {SOURCE_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={source === tab.key}
-            aria-current={source === tab.key ? 'page' : undefined}
-            className={`sales-source-tab ${source === tab.key ? 'sales-source-tab-active' : ''}`}
-            onClick={() => setSource(tab.key)}
-          >
-            {tab.label}
+    <section
+      className="salesdesk"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setMenu(false)
+      }}
+      onClick={() => menu && setMenu(false)}
+    >
+      <nav>
+        {(Object.keys(names) as Source[]).map((k) => (
+          <button key={k} aria-pressed={k === source} onClick={() => change(k)}>
+            {names[k]}
           </button>
         ))}
+        <div className="spacer" />
+        {source === 'ireks' && (
+          <button disabled={!rows.length} onClick={() => show('analysis')}>
+            <Sparkles />
+            Análisis
+          </button>
+        )}
+        <button className="plus" disabled={!rows.length} onClick={() => show('excel')}>
+          <FileSpreadsheet />
+          Excel
+        </button>
+        <button onClick={() => show('tools')}>
+          <Wrench />
+          Herramientas
+        </button>
+        <button aria-label="Actualizar ventas" onClick={() => refresh(tick + 1)}>
+          <RefreshCw />
+        </button>
+      </nav>
+      <div className="sd-fields">
+        <label>
+          Año
+          <select value={y} onChange={(e) => Y(+e.target.value)}>
+            {years.data.items.map((v) => (
+              <option key={v.year}>{v.year}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Mes
+          <select value={month} onChange={(e) => M(+e.target.value)}>
+            <option value={0}>Todo el año</option>
+            {months.map((m, i) => (
+              <option key={m} value={i + 1}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Periodo
+          <select disabled={!month} value={+acc} onChange={(e) => A(!!+e.target.value)}>
+            <option value={1}>Acumulado</option>
+            <option value={0}>Mensual</option>
+          </select>
+        </label>
+        {!igsa && opt(customer ? 'Cliente' : 'Cliente/Distribuidor', clients.data, client, C)}
+        <label>
+          Producto
+          <input
+            type="search"
+            placeholder="Código o descripción"
+            value={text}
+            onChange={(e) => T(e.target.value)}
+          />
+        </label>
+        <button aria-pressed={expanded} onClick={() => expand(!expanded)}>
+          <SlidersHorizontal />
+          Filtros{maker || family || sub ? ' •' : ''}
+        </button>
       </div>
-
-      <section className="panel-section sales-filters-panel">
-        <div className="section-heading section-heading-compact">
-          <div>
-            <h3>Filtros</h3>
-            <p>Usa los filtros read-only para comparar el resumen anual.</p>
-          </div>
-          <div className="toolbar pager-toolbar">
-            <button type="button" className="action-btn sales-refresh-btn" onClick={() => setRefreshToken((value) => value + 1)}>
-              Refrescar
-            </button>
-          </div>
+      {expanded && (
+        <div className="sd-fields">
+          {opt('Fabricante', makers.data, maker, (v) => {
+            F(v)
+            G('')
+            H('')
+          })}
+          {opt('Familia', families.data, family, (v) => {
+            G(v)
+            H('')
+          })}
+          {opt('Subfamilia', subs.data, sub, H)}
+          <button
+            onClick={() => {
+              F('')
+              G('')
+              H('')
+              T('')
+              C('')
+              M(0)
+              Y(0)
+              A(true)
+            }}
+          >
+            Limpiar filtros
+          </button>
         </div>
-
-        <div className="sales-filter-grid">
-          <label className="sales-filter-field">
-            <span>Año</span>
-            <select
-              className="select"
-              value={selectedYear}
-              onChange={(event) => setYear(event.target.value)}
-              disabled={yearsQuery.loading}
-            >
-              <option value="">Selecciona un año</option>
-              {yearOptions.map((option) => (
-                <option key={option.year} value={String(option.year)}>
-                  {option.label || option.year}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="sales-filter-field">
-            <span>Mes</span>
-            <select className="select" value={month} onChange={(event) => setMonth(event.target.value)}>
-              {MONTH_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="sales-check-field">
-            <span>Acumulado</span>
-            <div className="sales-check-row">
-              <input type="checkbox" checked={acumulado} onChange={(event) => setAcumulado(event.target.checked)} />
-              <span>{acumulado ? 'Sí' : 'No'}</span>
-            </div>
-          </label>
-          <label className="sales-filter-field">
-            <span>Cliente/Distribuidor</span>
-            <select
-              className="select"
-              value={source === 'ireks' ? clienteId : ''}
-              onChange={(event) => setClienteId(event.target.value)}
-              disabled={source === 'igsa' || clientsQuery.loading}
-            >
-              <option value="">{source === 'igsa' ? 'No disponible en IGSA' : 'Todos'}</option>
-              {source === 'ireks' &&
-                clientOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {getOptionLabel(option)}
-                  </option>
+      )}
+      <div className="sd-kpis">
+        {['Kilos ' + (y || '—'), 'Kilos ' + (y ? y - 1 : '—'), 'Variación en kg', 'Ventas ' + (y || '—')].map(
+          (label, i) => (
+            <article key={i} className={i === 2 ? tone(tot[7]) : ''}>
+              {label}
+              <strong>
+                {rows.length
+                  ? [
+                      fmt(tot[3]) + ' kg',
+                      fmt(tot[0]) + ' kg',
+                      tot[0] ? sign(tot[7]) + ' %' : '—',
+                      fmt(tot[5]) + ' €',
+                    ][i]
+                  : '—'}
+              </strong>
+            </article>
+          ),
+        )}
+      </div>
+      <article className="sd-report">
+        <header>
+          <ChartColumn />
+          <h2 aria-label="Ventas" style={{ margin: 0, font: 'inherit' }}>VENTAS · {names[source].toUpperCase()}</h2>
+          <small>{rows.length} productos</small>
+          <div className="spacer" />
+          {igsa && (
+            <>
+              {action('compare', 'Comparativa')}
+              {action('history', 'Historial')}
+            </>
+          )}
+          <button
+            disabled={!openProduct || !selected || !(selected.codigo || selected.articulo_id)}
+            onClick={() => open(selected)}
+          >
+            <ExternalLink />
+            Abrir producto
+          </button>
+        </header>
+        <div className="sd-scroll" ref={table}>
+          <table>
+            <thead>
+              <tr>
+                <th colSpan={2}>Artículo</th>
+                <th colSpan={3}>{y ? y - 1 : '—'}</th>
+                <th colSpan={3}>{y || '—'}</th>
+                <th colSpan={4}>Diferencias</th>
+              </tr>
+              <tr>
+                {headings.map((h, i) => (
+                  <th key={i} aria-sort={sort.i === i ? (sort.d === 1 ? 'ascending' : 'descending') : 'none'}>
+                    <button onClick={() => S({ i, d: i === sort.i ? -sort.d : i < 2 ? 1 : -1 })}>
+                      {h}
+                      {i === sort.i ? (sort.d > 0 ? ' ↑' : ' ↓') : ''}
+                    </button>
+                  </th>
                 ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="sales-filter-grid sales-filter-grid-secondary">
-          <label className="sales-filter-field">
-            <span>Fabricante</span>
-            <select className="select" value={fabricanteId} onChange={(event) => setFabricanteId(event.target.value)}>
-              <option value="">Todos</option>
-              {manufacturerOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {getOptionLabel(option)}
-                </option>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr
+                  key={idOf(r)}
+                  aria-selected={selected === r}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') open(r)
+                    if (e.key === ' ') {
+                      e.preventDefault()
+                      choose(r)
+                    }
+                  }}
+                  onClick={() => choose(r)}
+                  onDoubleClick={() => open(r)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    choose(r)
+                    setMenu(true)
+                  }}
+                >
+                  <td>{r.codigo}</td>
+                  <td title={r.nombre}>{r.nombre}</td>
+                  {keys.slice(2).map((k, i) => cell(Number(r[k]), i))}
+                </tr>
               ))}
-            </select>
-          </label>
-          <label className="sales-filter-field">
-            <span>Familia</span>
-            <select
-              className="select"
-              value={familiaId}
-              onChange={(event) => {
-                setFamiliaId(event.target.value)
-                setSubfamiliaId('')
-              }}
-            >
-              <option value="">Todas</option>
-              {familyOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {getOptionLabel(option)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="sales-filter-field">
-            <span>Subfamilia</span>
-            <select className="select" value={subfamiliaId} onChange={(event) => setSubfamiliaId(event.target.value)}>
-              <option value="">Todas</option>
-              {subfamilyOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {getOptionLabel(option)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="sales-filter-field sales-filter-field-wide">
-            <span>Producto</span>
-            <input
-              className="input"
-              value={productoTexto}
-              onChange={(event) => setProductoTexto(event.target.value)}
-              placeholder="Buscar por código o descripción..."
-            />
-          </label>
-          <div className="sales-actions">
-            <span className="state sales-hint">
-              Datos desde <strong>{source === 'igsa' ? '/sales/annual-summary/igsa' : '/sales/annual-summary'}</strong>
-            </span>
-          </div>
+            </tbody>
+            {!!rows.length && (
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>TOTAL</td>
+                  {tot.map(cell)}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+          {!rows.length && (
+            <p role="status">
+              {error ? errorText(Error(error)) : busy ? 'Cargando ventas…' : 'Sin ventas para estos filtros.'}
+            </p>
+          )}
         </div>
-
-        {(yearsQuery.loading ||
-          clientsQuery.loading ||
-          manufacturersQuery.loading ||
-          familiesQuery.loading ||
-          subfamiliesQuery.loading) && <LoadingState>Cargando filtros...</LoadingState>}
-        {!!yearsQuery.error && <ErrorState>{yearsQuery.error}</ErrorState>}
-        {!!clientsQuery.error && <ErrorState>{clientsQuery.error}</ErrorState>}
-        {!!manufacturersQuery.error && <ErrorState>{manufacturersQuery.error}</ErrorState>}
-        {!!familiesQuery.error && <ErrorState>{familiesQuery.error}</ErrorState>}
-        {!!subfamiliesQuery.error && <ErrorState>{subfamiliesQuery.error}</ErrorState>}
-      </section>
-
-      <section className="panel-section sales-table-panel">
-        <div className="section-heading section-heading-compact">
-          <div>
-            <h3>Resumen anual</h3>
-            <p>Comparativa detallada por artículo con kilos, S/C, ventas y diferencias.</p>
-          </div>
-          <span className="surface-chip">Fuente {source.toUpperCase()}</span>
-        </div>
-
-        <QueryState
-          loading={summaryLoading}
-          error={summaryQuery.error}
-          empty={summaryEmpty}
-          emptyMessage="No hay datos para la combinación de filtros seleccionada."
-        />
-
-        {!!rows.length && (
-          <div className="sales-table-shell">
-            <div className="sales-group-band" aria-hidden="true">
-              <div className="sales-group-band-spacer" />
-              <div className="sales-group-band-spacer" />
-              <div className="sales-group-band-prev">{previousYearLabel}</div>
-              <div className="sales-group-band-curr">{currentYearLabel}</div>
-              <div className="sales-group-band-diff">Diferencias</div>
-            </div>
-
-            <div className="table-wrap sales-table-wrap">
-              <table className="sales-comparison-table">
-                <thead>
-                  <tr>
-                    <th>Cod.</th>
-                    <th>Producto</th>
-                    <th>Kilos</th>
-                    <th>S/C</th>
-                    <th>Ventas</th>
-                    <th>Kilos</th>
-                    <th>S/C</th>
-                    <th>Ventas</th>
-                    <th>Δ kg</th>
-                    <th>Δ kg %</th>
-                    <th>Δ €</th>
-                    <th>Δ € %</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.articulo_id || row.codigo}>
-                      <td>{row.codigo || row.articulo_id}</td>
-                      <td>{row.nombre || '-'}</td>
-                      <td>{formatNumber(row.kilos_prev)}</td>
-                      <td>{formatNumber(row.sc_prev)}</td>
-                      <td>{formatNumber(row.ventas_prev)}</td>
-                      <td>{formatNumber(row.kilos_curr)}</td>
-                      <td>{formatNumber(row.sc_curr)}</td>
-                      <td>{formatNumber(row.ventas_curr)}</td>
-                      <td className={row.delta_kg < 0 ? 'sales-negative' : row.delta_kg > 0 ? 'sales-positive' : ''}>
-                        {formatSigned(row.delta_kg)}
-                      </td>
-                      <td className={row.delta_kg_pct < 0 ? 'sales-negative' : row.delta_kg_pct > 0 ? 'sales-positive' : ''}>
-                        {formatPercent(row.delta_kg_pct)}
-                      </td>
-                      <td className={row.delta_ventas < 0 ? 'sales-negative' : row.delta_ventas > 0 ? 'sales-positive' : ''}>
-                        {formatSigned(row.delta_ventas)}
-                      </td>
-                      <td className={row.delta_ventas_pct < 0 ? 'sales-negative' : row.delta_ventas_pct > 0 ? 'sales-positive' : ''}>
-                        {formatPercent(row.delta_ventas_pct)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th colSpan={2}>TOTAL</th>
-                    <th>{formatNumber(totals.prevKg)}</th>
-                    <th>{formatNumber(totals.prevSc)}</th>
-                    <th>{formatNumber(totals.prevSales)}</th>
-                    <th>{formatNumber(totals.currKg)}</th>
-                    <th>{formatNumber(totals.currSc)}</th>
-                    <th>{formatNumber(totals.currSales)}</th>
-                    <th className={deltaKg < 0 ? 'sales-negative' : deltaKg > 0 ? 'sales-positive' : ''}>{formatSigned(deltaKg)}</th>
-                    <th className={deltaKgPct < 0 ? 'sales-negative' : deltaKgPct > 0 ? 'sales-positive' : ''}>
-                      {formatPercent(deltaKgPct)}
-                    </th>
-                    <th className={deltaSales < 0 ? 'sales-negative' : deltaSales > 0 ? 'sales-positive' : ''}>
-                      {formatSigned(deltaSales)}
-                    </th>
-                    <th className={deltaSalesPct < 0 ? 'sales-negative' : deltaSalesPct > 0 ? 'sales-positive' : ''}>
-                      {formatPercent(deltaSalesPct)}
-                    </th>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
+        <footer>
+          <button disabled={!selected} onClick={() => show('buyers')}>
+            <Users />
+            Clientes compradores
+          </button>
+          {igsa && (
+            <>
+              {action('detail', 'Detalle', !selected)}
+              {action('issues', 'Incidencias', !selected)}
+            </>
+          )}
+          <div className="spacer" />
+          {action('item', 'Gráfico del producto', !selected)}
+          {action('total', 'Gráfico total', !selected)}
+          <button aria-label="Acciones del producto" disabled={!selected} onClick={() => setMenu(!menu)}>
+            <ChevronDown />
+          </button>
+        </footer>
+        {menu && selected && (
+          <aside>
+            <strong>{selected.nombre}</strong>
+            <button disabled={!openProduct} onClick={() => open(selected)}>
+              Abrir ficha del producto
+            </button>
+            {action('buyers', 'Ver clientes compradores')}
+            {action('item', 'Ver gráfico')}
+            {igsa && (
+              <>
+                {action('issues', 'Ver incidencia')}
+                {action('detail', 'Detalle de ventas')}
+              </>
+            )}
+          </aside>
         )}
-
-        {!canQuery && !yearsQuery.loading && !yearsQuery.error && (
-          <EmptyState>Selecciona un año para consultar la comparativa anual.</EmptyState>
-        )}
-      </section>
+      </article>
+      <SalesExtra
+        series={series}
+        key={key + mode + (['item', 'total'].includes(mode) ? '' : selected ? idOf(selected) : '')}
+        mode={mode}
+        filters={filters}
+        row={selected}
+        rows={rows}
+        close={() => show('item')}
+        refresh={() => refresh(tick + 1)}
+      />
     </section>
   )
 }

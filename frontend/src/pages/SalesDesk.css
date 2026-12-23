@@ -1,0 +1,352 @@
+.salesdesk {
+  --line: #dce4ef;
+  --blue: #315bb3;
+  --green: #186e54;
+  --violet: #7045ac;
+  --gap: clamp(5px, 1vh, 12px);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: 0 var(--gap) var(--gap);
+  background: #f1f5fa;
+  color: #21334e;
+  font:
+    clamp(12px, 0.94vw, 15px)/1.25 'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.salesdesk * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.salesdesk :is(nav, header, footer, .sd-fields, .sd-line) {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 5px 10px;
+}
+.salesdesk nav {
+  margin-inline: calc(-1 * var(--gap));
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.salesdesk .spacer {
+  flex: 1;
+}
+.salesdesk :is(button, select, input) {
+  background: white;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  padding: 5px 9px;
+  max-width: 100%;
+  min-height: clamp(26px, 3.7vh, 36px);
+}
+.salesdesk button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--blue);
+  font-weight: 600;
+  cursor: pointer;
+}
+.salesdesk button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.salesdesk button:enabled:hover {
+  border-color: var(--blue);
+}
+.salesdesk button[aria-pressed='true'],
+.salesdesk header button:last-child {
+  background: var(--blue);
+  color: white;
+}
+.salesdesk button svg,
+.salesdesk header > svg {
+  width: 16px;
+  height: 16px;
+}
+.salesdesk .sd-fields {
+  align-items: end;
+  padding: 0;
+}
+.salesdesk .sd-fields label {
+  display: grid;
+  gap: 2px;
+  font-weight: 600;
+  flex: 1;
+}
+.salesdesk .sd-fields label:has(input) {
+  flex: 2;
+}
+.salesdesk .sd-fields label:has(select[aria-label]),
+.salesdesk .sd-fields label:nth-child(4) {
+  flex: 2;
+}
+.salesdesk .sd-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--gap);
+  padding-bottom: 3px;
+}
+.salesdesk article {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.salesdesk .sd-kpis article {
+  --tone: var(--blue);
+  box-shadow: 0 4px 3px -2px color-mix(in srgb, var(--tone) 65%, white);
+  padding: clamp(4px, 0.8vh, 10px) 13px;
+  font-weight: 600;
+}
+.salesdesk .sd-kpis article:nth-child(2) {
+  --tone: var(--violet);
+}
+.salesdesk .sd-kpis article:last-child,
+.salesdesk .plus {
+  --tone: var(--green);
+  color: var(--green);
+}
+.salesdesk .minus {
+  --tone: #a53043;
+  color: #a53043;
+}
+.salesdesk .sd-kpis strong {
+  color: var(--tone);
+  font-size: clamp(16px, min(2vw, 3vh), 25px);
+}
+.salesdesk .sd-report {
+  flex: 1 1 0;
+  position: relative;
+}
+.salesdesk header {
+  background: #e9effa;
+  color: var(--blue);
+  font-weight: 700;
+}
+.salesdesk .sd-scroll {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+}
+.salesdesk table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: clamp(11px, 0.9vw, 14px);
+}
+.salesdesk :is(td, th) {
+  padding: 6px 5px;
+  text-align: right;
+  white-space: nowrap;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.salesdesk .sd-report td:nth-child(2) {
+  max-width: 17vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.salesdesk :is(td, th):nth-child(-n + 2) {
+  text-align: left;
+}
+.salesdesk thead,
+.salesdesk tfoot {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: #f3f6fa;
+}
+.salesdesk thead tr:first-child th[colspan] {
+  text-align: center;
+  color: var(--blue);
+  background: #eaf0fa;
+}
+.salesdesk thead tr:first-child th:nth-child(2) {
+  background: #f1ecf9;
+  color: var(--violet);
+}
+.salesdesk thead tr:first-child th:nth-child(3) {
+  background: #e6f3ee;
+  color: var(--green);
+}
+.salesdesk th button {
+  border: none;
+  padding: 0;
+  background: none;
+  min-height: 0;
+  color: inherit;
+}
+.salesdesk tbody tr:nth-child(even) {
+  background: #f4f7fb;
+}
+.salesdesk tbody tr[tabindex] {
+  cursor: pointer;
+}
+.salesdesk tbody tr:hover {
+  background: #edf4ff;
+}
+.salesdesk tbody tr[aria-selected='true'] {
+  background: #e1edff;
+  font-weight: 650;
+}
+.salesdesk tbody tr[aria-selected='true'] td:first-child {
+  box-shadow: inset 3px 0 var(--blue);
+  color: var(--blue);
+}
+.salesdesk tfoot {
+  top: auto;
+  bottom: 0;
+  background: #eaf1fc;
+  color: var(--blue);
+  font-weight: bold;
+}
+.salesdesk tfoot td {
+  border-top: 2px solid var(--blue);
+}
+.salesdesk aside {
+  position: absolute;
+  right: 8px;
+  bottom: 5px;
+  display: grid;
+  gap: 3px;
+  max-width: 320px;
+  padding: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 5px 16px #20345130;
+  border-radius: 8px;
+  z-index: 3;
+  max-height: 96%;
+  overflow: auto;
+}
+.salesdesk .sd-chart {
+  flex: 0 1 clamp(125px, 24vh, 310px);
+}
+.salesdesk .sd-chart header {
+  color: var(--green);
+  background: #e8f4ee;
+}
+.salesdesk .sd-chart b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.salesdesk .sd-graph {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  padding: 5px 10px;
+  gap: 12px;
+}
+.salesdesk .sd-graph > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+#root .salesdesk .sd-graph svg {
+  width: 100%;
+  height: 0;
+  flex: 1;
+  min-height: 0;
+}
+.salesdesk .sd-graph > div > div {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+}
+.salesdesk .sd-graph button {
+  min-height: 0;
+  padding: 2px;
+  border: 0;
+}
+.salesdesk .sd-graph section {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  width: 14em;
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.salesdesk .sd-graph span:last-child {
+  color: var(--violet);
+}
+.salesdesk .sd-mask {
+  position: fixed;
+  inset: 0;
+  background: #16294450;
+  display: grid;
+  place-items: center;
+  z-index: 100;
+}
+.salesdesk .sd-dialog {
+  width: min(94vw, 1280px);
+  max-height: 92vh;
+  gap: 8px;
+  padding-bottom: 10px;
+  min-height: 24vh;
+}
+.salesdesk .sd-dialog .sd-scroll {
+  flex: 1 1 auto;
+  max-height: 47vh;
+  min-height: 50px;
+}
+.salesdesk .sd-dialog :is(p, pre) {
+  margin: 4px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.salesdesk .sd-line {
+  flex-wrap: wrap;
+}
+.salesdesk .sd-line :is(input, select) {
+  max-width: 300px;
+}
+.salesdesk .sd-line input[type='checkbox'] {
+  min-height: 0;
+}
+.salesdesk .sd-dialog .sd-line label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.salesdesk .sd-dialog input[type='number'] {
+  width: 8em;
+}
+@media (max-height: 710px) {
+  .salesdesk :is(nav, header, footer, .sd-line) {
+    padding-block: 3px;
+  }
+  .salesdesk :is(td, th) {
+    padding-block: 4px;
+  }
+  .salesdesk .sd-chart {
+    flex-basis: 20vh;
+  }
+  .salesdesk .sd-kpis article {
+    padding: 3px 9px;
+  }
+}
+@media (max-width: 1050px) {
+  .salesdesk :is(button, select, input) {
+    padding-inline: 4px;
+  }
+  .salesdesk :is(nav, header, footer) button svg {
+    display: none;
+  }
+  .salesdesk .sd-fields {
+    gap: 4px;
+  }
+}

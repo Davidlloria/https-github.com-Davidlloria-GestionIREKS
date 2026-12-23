@@ -115,13 +115,19 @@ const VIEW_META: Record<ViewKey, ViewMeta> = {
 
 function App() {
   const [activeView, setActiveView] = useState<ViewKey>('dashboard')
+  const [target, setTarget] = useState<{article:string;code:string;year:number}>()
   const can=useCan()
+  function navigate(key:ViewKey){
+    if(!can(key))return
+    setTarget(undefined)
+    setActiveView(key)
+  }
   const currentView = VIEW_META[activeView]
 
   return (
     <AppShell
       activeView={activeView}
-      onChangeView={key=>{if(can(key))setActiveView(key)}}
+      onChangeView={navigate}
       currentTitle={currentView.title}
       currentSubtitle={currentView.subtitle}
       navItems={VIEWS.filter(v=>can(v.key))}
@@ -129,7 +135,14 @@ function App() {
       <section className="view-panel">
         <AppErrorBoundary>
           {activeView === 'dashboard' && <DashboardPage onChangeView={key=>{if(can(key))setActiveView(key)}} />}
-          {activeView === 'sales' && <SalesPage />}
+          {(activeView === 'sales' || target) && (
+            <div style={{display:target?'none':'flex',flex:1,minHeight:0}}>
+              <SalesPage openProduct={can('ingredientsIreks') ? item=>{
+                setTarget(item)
+                setActiveView('ingredientsIreks')
+              }:undefined} />
+            </div>
+          )}
           {activeView === 'recipes' && <RecipesPage />}
           {activeView === 'courses' && <CoursesPage />}
           {activeView === 'customers' && <CustomersPage />}
@@ -138,7 +151,7 @@ function App() {
           {activeView === 'orders' && <OrdersPage />}
           {activeView === 'technicians' && <TechniciansPage />}
           {activeView === 'distributors' && <DistributorsPage />}
-          {(activeView === 'ingredients' || activeView === 'ingredientsIreks') && <IreksProductsPage />}
+          {(activeView === 'ingredients' || activeView === 'ingredientsIreks') && <IreksProductsPage key={target?.article || target?.code || 'catalog'} origin={target} back={target?()=>navigate('sales'):undefined} />}
           {activeView === 'ingredientsStd' && <IngredientsStdPage />}
           {activeView === 'warehouse' && <WarehousePage />}
         </AppErrorBoundary>

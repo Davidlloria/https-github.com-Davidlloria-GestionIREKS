@@ -344,18 +344,24 @@ function Form({
   )
 }
 
-export function IreksProductsPage() {
+type SalesOrigin={article:string;code:string;year:number}
+export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>void}={}) {
   const [tick, reload] = useState(0)
   const result = useAsyncResource(loadProducts, null, [tick])
+  const exact = origin?.article && result.data?.items.find(x=>x.articulo_id===origin.article)
+  const byCode = origin?.code ? result.data?.items.filter(x=>[x.articulo_referencia,x.articulo_referencia_corta].includes(origin.code)) : []
+  const match = exact || (byCode?.length===1 ? byCode[0] : undefined)
   return (
     <div className="pr">
+      {back && (!result.data || !match) && <button onClick={back}>← Volver a Ventas</button>}
       {result.error ? (
         <p role="alert">
           {errorText(Error(result.error))}
           <button onClick={() => reload(tick + 1)}>Reintentar</button>
         </p>
       ) : result.data ? (
-        <Desk initial={result.data} />
+        origin && !match ? <p role="alert">No hay una ficha única para {origin.code || origin.article}.</p> :
+        <Desk initial={result.data} start={match} back={back} salesYear={origin?.year} />
       ) : (
         <p>Cargando catálogo…</p>
       )}
@@ -363,17 +369,17 @@ export function IreksProductsPage() {
   )
 }
 
-function Desk({ initial }: { initial: Data }) {
+function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;back?:()=>void;salesYear?:number }) {
   const { add, edit, del } = useRights()
   const [data, set] = useState(initial),
-    [id, pick] = useState<number | null>(null),
+    [id, pick] = useState<number | null>(start?.id??null),
     [q, search] = useState(''),
-    [active, status] = useState('Activos'),
+    [active, status] = useState(start?'Todos':'Activos'),
     [m, maker] = useState(''),
     [f, family] = useState(''),
     [s, sub] = useState(''),
     [checked, check] = useState<number[]>([]),
-    [tab, select] = useState(0),
+    [tab, select] = useState(start?9:0),
     [wide, expand] = useState(false),
     [modal, open] = useState(''),
     [draft, create] = useState(blank),
@@ -509,6 +515,7 @@ function Desk({ initial }: { initial: Data }) {
   return (
     <>
       <div className="pr-actions">
+        {back && <button className="pr-edit" disabled={busy||!!saving} onClick={back}>← Volver a Ventas</button>}
         {buttons.map(([label, Icon, allowed]) => (
           <button
             key={label}
@@ -604,7 +611,7 @@ function Desk({ initial }: { initial: Data }) {
               </thead>
               <tbody>
                 {rows.map((x) => (
-                  <tr key={x.id} className={x === p ? 'current' : ''} onClick={() => pick(x.id)}>
+                  <tr key={x.id} ref={start===x && x===p ? el=>el?.scrollIntoView?.({block:"nearest"}) : undefined} className={x === p ? 'current' : ''} onClick={() => pick(x.id)}>
                     <td>{code(x)}</td>
                     <td>
                       <button onClick={() => pick(x.id)}>{x.articulo_descripcion}</button>
@@ -714,6 +721,7 @@ function Desk({ initial }: { initial: Data }) {
                 />
               ) : (
                 <ProductTabs
+                  salesYear={salesYear}
                   key={activeId + '-' + tab}
                   p={p}
                   tab={tab}
