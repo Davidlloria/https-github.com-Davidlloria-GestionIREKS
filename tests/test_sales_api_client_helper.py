@@ -9,6 +9,7 @@ from sqlmodel import SQLModel, Session, create_engine
 
 import app.services.sales_annual_comparison_service as sales_annual_service_module
 from app.api.main import create_app
+from app.api.routers import access
 from app.models import Cliente, Fabricante, Familia, IngredienteIreks, Subfamilia, VentaMensualRaw
 from app.schemas.sales import SalesAnnualSummaryResponse, SalesFilterOptionsResponse, SalesYearOptionsResponse
 from tests.support.sales_api_client import SalesApiClient
@@ -43,7 +44,9 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     )
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr(sales_annual_service_module, "engine", engine)
-    return TestClient(create_app())
+    app = create_app()
+    monkeypatch.setitem(app.dependency_overrides, access.principal, lambda: {"id": -1, "rights": [15] * 8})
+    return TestClient(app)
 
 
 def _seed_sales_summary_data(session: Session) -> None:
