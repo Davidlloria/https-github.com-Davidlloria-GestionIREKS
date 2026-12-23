@@ -224,3 +224,26 @@
 .cfg .cfg-actions button:enabled:hover { filter:brightness(.93) }
 .cfg .cfg-actions svg { color:inherit; width:15px }
 @media(max-width:1100px){.cfg .cfg-actions svg,.cfg form h2>svg{display:none}.cfg form h2{font-size:12px}}
+
+.cfg .cfg-product-import .pr-upload {
+  position: relative;
+  align-self: flex-start;
+  overflow: hidden;
+  background: #245dd9;
+  color: white;
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: 7px;
+}
+.cfg .cfg-product-import .pr-upload:focus-within {
+  outline: 2px solid #245dd9;
+  outline-offset: 2px;
+}
+.cfg .cfg-product-import .pr-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}

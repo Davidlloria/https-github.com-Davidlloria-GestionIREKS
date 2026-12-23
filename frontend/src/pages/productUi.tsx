@@ -217,11 +217,19 @@ export function Grid({
     </div>
   )
 }
-export function ImportFile({ kind, refresh }: { kind: string; refresh: () => void }) {
+export function ImportFile({
+  kind,
+  refresh,
+  label = 'Importar',
+}: {
+  kind: string
+  refresh?: () => void
+  label?: string
+}) {
   const [busy, set] = useState(false)
   return (
     <label className="pr-upload">
-      {busy ? 'Importando…' : 'Importar'}
+      {busy ? 'Importando…' : label}
       <input
         type="file"
         aria-label={'Importar ' + kind}
@@ -240,7 +248,7 @@ export function ImportFile({ kind, refresh }: { kind: string; refresh: () => voi
             const data = new FormData()
             data.set('file', file)
             const result = await apiPostForm<{ imported: number; errors: string[] }>(base + 'import/' + kind, data)
-            refresh()
+            refresh?.()
             alert(
               result.imported +
                 ' importados · ' +

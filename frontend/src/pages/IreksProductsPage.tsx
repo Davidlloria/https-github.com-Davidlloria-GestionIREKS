@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { apiPatch, apiPost, apiDelete, apiPut } from '../api/http'
-import { Select, Modal, ImportFile } from './productUi'
+import { Select, Modal } from './productUi'
 import {
   type Product,
   type Ref,
@@ -530,7 +530,6 @@ function Desk({ initial }: { initial: Data }) {
             {label}
           </button>
         ))}
-        {add && edit && <ImportFile kind="productos" refresh={() => void run(refresh)} />}
         <button aria-label="Actualizar catálogo" disabled={busy || !!saving} onClick={() => void run(refresh)}>
           <RefreshCw />
         </button>

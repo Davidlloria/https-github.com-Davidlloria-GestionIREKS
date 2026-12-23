@@ -54,6 +54,7 @@ it('filtra y amplía el stock del producto', async () => {
   render(<IreksProductsPage />)
   fireEvent.change(await screen.findByLabelText('Buscar producto'), { target: { value: 'limon' } })
   expect(screen.queryByText('Miel')).toBeNull()
+  expect(screen.queryByLabelText('Importar productos')).toBeNull()
   fireEvent.click(screen.getByText('Stock'))
   fireEvent.click(screen.getByText('Ampliar'))
   expect(await screen.findByText('Caducidad')).toBeTruthy()

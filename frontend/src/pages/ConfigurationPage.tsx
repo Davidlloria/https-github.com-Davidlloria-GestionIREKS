@@ -1,3 +1,5 @@
+import { ImportFile } from './productUi'
+import { useRights } from './productData'
 import { Permissions } from './Permissions'
 import { useSession } from '../session'
 import { useState, useEffect, type FormEvent, type CSSProperties } from 'react'
@@ -35,7 +37,7 @@ const CONFIG_TABS: Array<{ key: ConfigTabKey; label: string }> = [
 ]
 
 const CONFIG_TAB_CONTENT: Record<
-  ConfigTabKey,
+  Exclude<ConfigTabKey, 'import'>,
   {
     title: string
     description: string
@@ -66,16 +68,6 @@ const CONFIG_TAB_CONTENT: Record<
       'No se ejecuta ninguna exportación.',
       'La selección de módulos se muestra solo como referencia visual.',
       'Las rutas de salida y el botón Exportar permanecen deshabilitados.',
-    ],
-  },
-  import: {
-    title: 'Importación BD',
-    description: 'Sección reservada para futuras importaciones controladas. No se procesa ningún fichero.',
-    badges: ['Importaciones pendientes', 'Sin ejecución'],
-    notes: [
-      'No se permite subir ficheros.',
-      'No se procesan importaciones masivas.',
-      'El comportamiento real queda pospuesto a un corte posterior.',
     ],
   },
   maintenance: {
@@ -271,7 +263,8 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
     }
   }
   const active = users.filter((u) => u.active).length
-  const other = tab === 'users' || tab === 'permissions' ? null : CONFIG_TAB_CONTENT[tab]
+  const { add, edit: canEditProducts } = useRights()
+  const other = tab === 'import' || tab === 'users' || tab === 'permissions' ? null : CONFIG_TAB_CONTENT[tab]
   return (
     <section className="db-main cfg">
       <header className="db-title">
@@ -315,6 +308,18 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
       </div>
       {tab === 'permissions' ? (
         <Permissions />
+      ) : tab === 'import' ? (
+        <article className="cfg-info cfg-product-import">
+          <h2>Productos</h2>
+          <p>Importa el catálogo de productos desde Excel (.xlsx), CSV o JSON.</p>
+          <p>Campos obligatorios: almacen_id y articulo_id.</p>
+          <p>Al confirmar, se actualizarán los productos con el mismo identificador y se crearán los nuevos.</p>
+          {add && canEditProducts ? (
+            <ImportFile kind="productos" label="Elegir archivo" />
+          ) : (
+            <b>Necesitas permisos de creación y edición de productos para importar.</b>
+          )}
+        </article>
       ) : other ? (
         <article className="cfg-info">
           <h2>{other.title}</h2>
