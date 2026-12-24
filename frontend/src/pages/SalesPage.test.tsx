@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { apiGet } from '../api/http'
 import { SalesPage } from './SalesPage'
 import { getSalesAnnualSummary } from '../api/sales'
 
@@ -24,7 +25,9 @@ it('keeps the existing IGSA historical customer ID available in IREKS sales', as
 })
 
 afterEach(cleanup)
-vi.mock('../api/http', () => ({ apiGet: vi.fn(async () => [
+vi.mock('../api/http', () => ({ apiGet: vi.fn(async (path:string) =>
+  path.endsWith('/clientes/years') ? {items:[{year:2025},{year:2026}]} :
+  path.endsWith('/buyers') ? [{cliente_nombre:'Casa',kg_curr:100},{cliente_nombre:'Pan',kg_curr:12}] : [
   { article: 'p1', code: 'A1', name: 'Miel', month: 11, values: [10, 12, 40, 30] },
 ]) }))
 
@@ -65,6 +68,18 @@ it('opens the selected product with its sales year', async () => {
   expect(popup).toHaveStyle({ left: '120px', top: '100px' })
   fireEvent.keyDown(popup, {key:'Escape'})
   expect(screen.queryByLabelText('Acciones del producto')).toBeNull()
+  fireEvent.contextMenu(cell)
+  fireEvent.click(screen.getByText('Ver clientes compradores'))
+  await screen.findByText('Casa')
+  const header = screen.getByRole('button',{name:'Kg 2026'})
+  fireEvent.click(header)
+  expect(screen.getByText('Pan').closest('tr')?.rowIndex).toBe(1)
+  fireEvent.click(header)
+  expect(screen.getByText('Casa').closest('tr')?.rowIndex).toBe(1)
+  fireEvent.change(screen.getByLabelText('Año de compradores'),{target:{value:'2025'}})
+  expect(screen.getByRole('button',{name:'€ 2024'})).toBeInTheDocument()
+  await waitFor(()=>expect(vi.mocked(apiGet)).toHaveBeenCalledWith('/sales/workspace/buyers',expect.objectContaining({year:2025,article:'p1'})))
+  fireEvent.click(screen.getByText('Cerrar'))
   fireEvent.doubleClick(cell)
   expect(openProduct).toHaveBeenCalledWith({ article: 'p1', code: 'A1', year: 2026 })
 })

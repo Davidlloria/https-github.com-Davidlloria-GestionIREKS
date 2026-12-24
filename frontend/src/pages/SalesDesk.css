@@ -442,3 +442,71 @@
     gap: 4px;
   }
 }
+
+.salesdesk .sd-buyers {
+  gap: var(--ui-space, 12px);
+  padding-bottom: var(--ui-space, 12px);
+}
+.salesdesk .sd-buyers :is(.sd-line, .sd-scroll) {
+  margin-inline: var(--ui-space, 12px);
+}
+.salesdesk .sd-buyers .sd-scroll {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 68vh;
+}
+.salesdesk .sd-buyers .sd-line strong {
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.salesdesk .sd-buyers .sd-line button {
+  background: #32705b;
+  color: white;
+}
+.salesdesk .sd-buyers table {
+  table-layout: fixed;
+}
+.salesdesk .sd-buyers th:first-child {
+  width: 22%;
+}
+.salesdesk .sd-buyers th:nth-child(3) {
+  width: 13%;
+}
+.salesdesk .sd-buyers td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+#root .sd-buyers thead th {
+  background: #eaf0fa;
+  color: #345293;
+}
+#root .sd-buyers thead :is(th:nth-child(4), th:nth-child(7)) {
+  background: #eeeafa;
+  color: #604392;
+}
+#root .sd-buyers thead :is(th:nth-child(6), th:nth-child(9)) {
+  background: #e6f3ed;
+  color: #275e4c;
+}
+.salesdesk .sd-buyers th button {
+  width: 100%;
+  justify-content: flex-end;
+  white-space: normal;
+  gap: 3px;
+  font-weight: 600;
+}
+.salesdesk .sd-buyers th:nth-child(-n + 2) button {
+  justify-content: flex-start;
+}
+.salesdesk .sd-buyers th[aria-sort='none'] span {
+  opacity: 0.55;
+}
+@media (max-width: 1100px) {
+  .salesdesk .sd-buyers table {
+    min-width: 940px;
+  }
+}

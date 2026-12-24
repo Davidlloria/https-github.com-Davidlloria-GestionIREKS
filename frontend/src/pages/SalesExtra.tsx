@@ -8,6 +8,7 @@ import { fmt, errorText } from './productData'
 import type { Filters } from './SalesPage'
 import { Tools, Excel } from './SalesOperations'
 
+import { SalesBuyers } from './SalesBuyers'
 import { base, report } from './salesReport'
 export type Monthly = { article: string; code: string; name: string; month: number; values: number[] }
 import { Records, type RecordRow } from './SalesRecords'
@@ -42,16 +43,23 @@ export function SalesExtra(p: Props) {
         if (e.key === 'Escape') close()
       }}
     >
-      <article className="sd-dialog" role="dialog" aria-modal="true" aria-label={titles[mode]}>
+      <article
+        className={mode === 'buyers' ? 'sd-dialog sd-buyers' : 'sd-dialog'}
+        role="dialog"
+        aria-modal="true"
+        aria-label={titles[mode]}
+      >
         <header>
-          {titles[mode]} · {filters.source.toUpperCase()} {filters.year}
+          {titles[mode]} · {filters.source.toUpperCase()} {mode !== 'buyers' && filters.year}
           <div className="spacer" />
           <button autoFocus onClick={close}>
             <X />
             Cerrar
           </button>
         </header>
-        {mode === 'tools' ? (
+        {mode === 'buyers' ? (
+          <SalesBuyers initialYear={filters.year} row={row} />
+        ) : mode === 'tools' ? (
           <Tools {...p} />
         ) : mode === 'excel' ? (
           <Excel {...p} />
@@ -241,11 +249,7 @@ function Browse({ mode, filters, row, refresh }: Props) {
   }
   const igsa = base + 'igsa/',
     lines = mode === 'issues' || mode === 'detail'
-  const result = useAsyncResource(
-    () => apiGet<RecordRow[]>(mode === 'buyers' ? base + 'buyers' : igsa + (lines ? 'detail' : mode), params),
-    [],
-    [],
-  )
+  const result = useAsyncResource(() => apiGet<RecordRow[]>(igsa + (lines ? 'detail' : mode), params), [], [])
   const comparison = useAsyncResource(
     () => (mode === 'issues' ? apiGet<RecordRow[]>(igsa + 'compare', params) : Promise.resolve([] as RecordRow[])),
     [],
@@ -270,7 +274,7 @@ function Browse({ mode, filters, row, refresh }: Props) {
   return (
     <>
       <div className="sd-line">
-        {(lines || mode === 'buyers') && (
+        {lines && (
           <strong>
             {row?.codigo} · {row?.nombre}
           </strong>
@@ -283,21 +287,6 @@ function Browse({ mode, filters, row, refresh }: Props) {
             search(e.target.value)
           }}
         />
-        {mode === 'buyers' && (
-          <button
-            disabled={!rows.length || !can('sales', 2)}
-            onClick={() =>
-              void report(
-                'excel',
-                'Clientes compradores ' + filters.year,
-                Object.keys(rows[0]),
-                rows.map((r) => Object.values(r)),
-              ).catch((e) => say(errorText(e)))
-            }
-          >
-            Excel
-          </button>
-        )}
       </div>
       {error && <p role="alert">{errorText(Error(error))}</p>}
       {comparison.loading ? <p>Comparando…</p> : !!diffs.length && <Records rows={diffs} />}
@@ -306,23 +295,7 @@ function Browse({ mode, filters, row, refresh }: Props) {
       ) : (
         <Records
           rows={rows}
-          cols={
-            mode === 'history'
-              ? ['fecha', 'motivo']
-              : mode === 'buyers'
-                ? [
-                    'cliente_nombre',
-                    'cliente_isla',
-                    'ultimo_periodo',
-                    'kg_prev',
-                    'kg_curr',
-                    'delta_kg',
-                    'euros_prev',
-                    'euros_curr',
-                    'delta_euros',
-                  ]
-                : undefined
-          }
+          cols={mode === 'history' ? ['fecha', 'motivo'] : undefined}
           index={index}
           choose={(i) => {
             pick(i)
