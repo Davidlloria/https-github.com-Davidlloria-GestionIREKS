@@ -81,6 +81,9 @@ function Graph({ series, filters, row, mode }: Props) {
       continue
     for (let j = 0; j < 2; j++) data[p.month - 1][j] += p.values[j + (money ? 2 : 0)]
   }
+  const [previous, current] = data[idx]
+  const delta = current - previous
+  const signed = (v: number) => (v > 0 ? '+' : '') + fmt(v)
   const max = Math.max(1, ...data.flat().map(Math.abs)),
     lo = Math.min(0, ...data.flat()),
     x = (i: number) => ((i + 0.5) * 100) / 12 + '%',
@@ -165,15 +168,22 @@ function Graph({ series, filters, row, mode }: Props) {
               ))}
             </div>
           </div>
-          <section>
+          <section aria-label="Comparación mensual">
             <b>
-              {months[idx]} · {money ? '€' : 'kg'}
+              {new Intl.DateTimeFormat('es-ES', { month: 'long' }).format(new Date(2020, idx, 1))} ·{' '}
+              {money ? '€' : 'kg'}
             </b>
             <span>
-              {filters.year} · {fmt(data[idx][1])}
+              {filters.year}
+              <strong>{fmt(current)}</strong>
             </span>
             <span>
-              {filters.year - 1} · {fmt(data[idx][0])}
+              {filters.year - 1}
+              <strong>{fmt(previous)}</strong>
+            </span>
+            <span className={delta > 0 ? 'plus' : delta < 0 ? 'minus' : ''}>
+              Δ {signed(delta)} {money ? '€' : 'kg'}
+              <strong>{previous ? signed((100 * delta) / Math.abs(previous)) + ' %' : '—'}</strong>
             </span>
           </section>
         </div>

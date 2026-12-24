@@ -24,7 +24,9 @@ it('keeps the existing IGSA historical customer ID available in IREKS sales', as
 })
 
 afterEach(cleanup)
-vi.mock('../api/http', () => ({ apiGet: vi.fn(async () => []) }))
+vi.mock('../api/http', () => ({ apiGet: vi.fn(async () => [
+  { article: 'p1', code: 'A1', name: 'Miel', month: 11, values: [10, 12, 40, 30] },
+]) }))
 
 it('opens the selected product with its sales year', async () => {
   const openProduct = vi.fn()
@@ -35,6 +37,19 @@ it('opens the selected product with its sales year', async () => {
       delta_kg: 2, delta_kg_pct: 20, delta_ventas: 4, delta_ventas_pct: 20 }],
   })
   render(<SalesPage openProduct={openProduct} />)
-  fireEvent.doubleClick(await screen.findByRole('cell', { name: 'Miel' }))
+  const cell = await screen.findByRole('cell', { name: 'Miel' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Nov' }))
+  const comparison = screen.getByLabelText('Comparación mensual')
+  expect(comparison).toHaveTextContent('Δ +2,00 kg')
+  expect(comparison).toHaveTextContent('+20,00 %')
+  fireEvent.click(screen.getByText('Ver €'))
+  expect(comparison).toHaveTextContent('Δ -10,00 €')
+  expect(comparison).toHaveTextContent('-25,00 %')
+  fireEvent.contextMenu(cell, {clientX: 120, clientY: 100})
+  const popup = screen.getByLabelText('Acciones del producto')
+  expect(popup).toHaveStyle({ left: '120px', top: '100px' })
+  fireEvent.keyDown(popup, {key:'Escape'})
+  expect(screen.queryByLabelText('Acciones del producto')).toBeNull()
+  fireEvent.doubleClick(cell)
   expect(openProduct).toHaveBeenCalledWith({ article: 'p1', code: 'A1', year: 2026 })
 })

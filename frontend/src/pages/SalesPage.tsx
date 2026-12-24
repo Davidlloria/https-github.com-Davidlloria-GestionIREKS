@@ -1,15 +1,5 @@
-import { useEffect, useState, useRef } from 'react'
-import {
-  FileSpreadsheet,
-  Wrench,
-  RefreshCw,
-  Users,
-  ExternalLink,
-  SlidersHorizontal,
-  Sparkles,
-  ChartColumn,
-  ChevronDown,
-} from 'lucide-react'
+import { useLayoutEffect, useEffect, useState, useRef } from 'react'
+import { FileSpreadsheet, Wrench, RefreshCw, Users, SlidersHorizontal, Sparkles } from 'lucide-react'
 import {
   getSalesAnnualSummary,
   listSalesAnnualClients,
@@ -133,7 +123,23 @@ function Desk({
     [active, pick] = useState(''),
     [mode, show] = useState('item'),
     [sort, S] = useState({ i: 5, d: -1 }),
-    [menu, setMenu] = useState(false)
+    [menu, setMenu] = useState<{ x: number; y: number; id: string }>()
+  const popup = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    const dismiss = () => setMenu(undefined)
+    const outside = (event: Event) => {
+      if (!popup.current?.contains(event.target as Node)) dismiss()
+    }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('resize', dismiss)
+    window.addEventListener('blur', dismiss)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('resize', dismiss)
+      window.removeEventListener('blur', dismiss)
+    }
+  }, [menu])
   const table = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const handle = setTimeout(() => Q(text.trim()), 250)
@@ -283,7 +289,7 @@ function Desk({
         aria-pressed={mode === key}
         onClick={() => {
           show(key)
-          setMenu(false)
+          setMenu(undefined)
         }}
       >
         {label}
@@ -298,21 +304,36 @@ function Desk({
       </td>
     )
   }
+  useLayoutEffect(() => {
+    const box = popup.current
+    if (!box || !menu) return
+    box.style.left = Math.max(6, Math.min(menu.x, window.innerWidth - box.offsetWidth - 6)) + 'px'
+    box.style.top = Math.max(6, Math.min(menu.y, window.innerHeight - box.offsetHeight - 6)) + 'px'
+    box.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true })
+  }, [menu])
   const key = JSON.stringify([filters, tick])
   return (
     <section
       className="salesdesk"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setMenu(false)
+        if (e.key === 'Escape') setMenu(undefined)
       }}
-      onClick={() => menu && setMenu(false)}
+      onClick={() => menu && setMenu(undefined)}
     >
       <nav>
+        <h2 className="sd-heading">Ventas</h2>
         {(Object.keys(names) as Source[]).map((k) => (
           <button key={k} aria-pressed={k === source} onClick={() => change(k)}>
             {names[k]}
           </button>
         ))}
+        <small>{rows.length} productos</small>
+        {igsa && (
+          <>
+            {action('compare', 'Comparativa')}
+            {action('history', 'Historial')}
+          </>
+        )}
         <div className="spacer" />
         {source === 'ireks' && (
           <button disabled={!rows.length} onClick={() => show('analysis')}>
@@ -422,26 +443,7 @@ function Desk({
         )}
       </div>
       <article className="sd-report">
-        <header>
-          <ChartColumn />
-          <h2 aria-label="Ventas" style={{ margin: 0, font: 'inherit' }}>VENTAS · {names[source].toUpperCase()}</h2>
-          <small>{rows.length} productos</small>
-          <div className="spacer" />
-          {igsa && (
-            <>
-              {action('compare', 'Comparativa')}
-              {action('history', 'Historial')}
-            </>
-          )}
-          <button
-            disabled={!openProduct || !selected || !(selected.codigo || selected.articulo_id)}
-            onClick={() => open(selected)}
-          >
-            <ExternalLink />
-            Abrir producto
-          </button>
-        </header>
-        <div className="sd-scroll" ref={table}>
+        <div className="sd-scroll" ref={table} onScroll={() => menu && setMenu(undefined)}>
           <table>
             <thead>
               <tr>
@@ -479,7 +481,7 @@ function Desk({
                   onContextMenu={(e) => {
                     e.preventDefault()
                     choose(r)
-                    setMenu(true)
+                    setMenu({ x: e.clientX, y: e.clientY, id: idOf(r) })
                   }}
                 >
                   <td>{r.codigo}</td>
@@ -517,12 +519,16 @@ function Desk({
           <div className="spacer" />
           {action('item', 'Gráfico del producto', !selected)}
           {action('total', 'Gráfico total', !selected)}
-          <button aria-label="Acciones del producto" disabled={!selected} onClick={() => setMenu(!menu)}>
-            <ChevronDown />
-          </button>
         </footer>
-        {menu && selected && (
-          <aside>
+        {menu && selected && menu.id === idOf(selected) && (
+          <aside
+            ref={popup}
+            aria-label="Acciones del producto"
+            style={{ left: menu.x, top: menu.y }}
+            onBlur={(e) => {
+              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setMenu(undefined)
+            }}
+          >
             <strong>{selected.nombre}</strong>
             <button disabled={!openProduct} onClick={() => open(selected)}>
               Abrir ficha del producto
