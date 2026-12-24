@@ -8,6 +8,15 @@
 * Todos los elementos de cada ventana, diálogo y pestaña deben quedar contenidos en el tamaño disponible, tanto maximizada como al redimensionar. No permitir barras de desplazamiento horizontales ni verticales en la ventana. Redistribuir contenido, adaptar densidad, paginar listados o usar pestañas. No ocultar contenido ni recortar controles para pasar la validación.
 * Verificar en ventana independiente y en varios tamaños, incluido el mínimo de escritorio de 800 × 600, con datos, estados vacíos y errores. Revisar que no se solapen elementos y que se pueda acceder a todos los controles.
 
+### Sistema visual compartido
+
+* La fuente de medidas y colores es `frontend/src/visual.css`. Reutilizar sus variables y los componentes de `frontend/src/components`. No redefinir localmente colores, medidas, botones o cabeceras comunes. Las excepciones nuevas requieren aprobación previa. Aislar estilos específicos al módulo activo, incluso cuando otra vista permanece montada.
+* Elegir doble panel (catálogo y ficha), superficie completa (Ventas e informes, sin tarjeta exterior) o Dashboard (indicadores y gráficos). Conservar la navegación superior. Las barras de acciones van de lado a lado. Dejar 12 px de margen y separación en el área de trabajo, 6 px en compacto. Paneles blancos con radio de 10 px, borde fino y sombra discreta. Cabeceras integradas de 38 px o 32 px, en mayúsculas, icono de 17 px, estado a la derecha y sin pastilla interior.
+* Usar azul para catálogo y consulta, verde para detalle y confirmación, violeta para clasificación, IA y asignación, turquesa para actualizar, rojo para eliminar y errores, ámbar para ayuda y avisos. Segoe UI de 13 px, tablas de 12 a 13 px. Botones de 34 px con icono a la izquierda, radio de 6 px y acción principal sólida. Etiqueta sobre el campo de 32 px. Pestañas planas de 40 px con línea azul de 3 px. Adaptar densidad sin perder controles.
+* Listas con filas alternas de 32 px, foco visible y selección azul con banda izquierda. Fijar encabezados y totales. Usar desplazamiento dentro de la lista cuando el conjunto esté completo. Mantener paginación si la API pagina. Conservar ordenación, doble clic, menú contextual, teclado numérico y autoguardado donde procedan.
+* Indicadores blancos con sombra inferior de color y sin degradado. Año actual azul y anterior violeta. Mostrar diferencias con signo y dos decimales, verde para aumentos y rojo para descensos. No aplicar decimales a códigos, contadores ni años.
+* Comprobar 1366 × 768, 1440 × 900, 1920 × 1080 y el mínimo de 800 × 600. Revisar foco, campos, menús, totales y cambios de módulo. No ocultar desbordamientos para superar la revisión. Documentar los escenarios comprobados y las limitaciones.
+
 ### Totales de tablas en toda la aplicación
 
 * Usar `AppTableTotals` de `frontend/src/components` dentro de la tabla o la propiedad `totals` de `AppDataTable`. Fijar la cabecera y la fila TOTAL al desplazar solo el listado. Alinear cada suma con su columna, en negrita, fondo azul o verde suave y borde superior de color.

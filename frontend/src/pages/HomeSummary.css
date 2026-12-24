@@ -141,7 +141,7 @@
   border-top: 3px solid var(--tone);
 }
 .hs-key i + i {
-  border-top: 2px dashed #8495b4;
+  border-top: 2px dashed var(--ui-previous);
 }
 .hs-key small {
   margin-left: auto;

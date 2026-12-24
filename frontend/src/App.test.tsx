@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen, within } from '@testing-library/react'
+﻿import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -714,6 +714,7 @@ describe('App shell smoke', () => {
     expect(await screen.findByPlaceholderText('Buscar curso por nombre o codigo')).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Clientes' }))
+    await waitFor(() => expect(document.querySelector('main .ui-toolbar')).toBeInTheDocument())
     expect(await screen.findByPlaceholderText('Buscar cliente...')).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Contactos' }))
@@ -723,6 +724,7 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Pedidos' }))
+    await waitFor(() => expect(document.querySelector('main .ui-toolbar')).toBeInTheDocument())
     expect(await screen.findByRole('heading', { name: 'Pedidos', level: 3 })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Nuevo pedido' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Pedido' })).toBeInTheDocument()
@@ -796,6 +798,7 @@ describe('App shell smoke', () => {
     expect(await screen.findByPlaceholderText('Buscar por codigo, nombre, razon social, CIF o contacto')).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Productos' }))
+    await waitFor(() => expect(document.querySelector('main .ui-toolbar')).toBeInTheDocument())
     expect(await screen.findByRole('heading', { name: 'Productos IREKS', level: 3 })).toBeInTheDocument()
     expect(await screen.findByPlaceholderText('Buscar producto por referencia o nombre')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Anterior' })).not.toBeInTheDocument()
@@ -839,6 +842,7 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Stock' })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Ventas' }))
+    await waitFor(() => expect(document.querySelector('main .ui-toolbar')).toBeInTheDocument())
     expect(await screen.findByRole('heading', { name: 'Ventas' })).toBeInTheDocument()
     const sales = screen.getByRole('heading', { name: 'Ventas' }).closest('.sales-workspace')
     expect(sales).toBeInTheDocument()

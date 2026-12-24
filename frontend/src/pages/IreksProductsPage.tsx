@@ -1,3 +1,4 @@
+import { AppSwitch } from '../components/AppSwitch'
 import { useRef, useState } from 'react'
 import {
   Tags,
@@ -273,16 +274,13 @@ function Form({
                 ).map(([key, label, on, off]) => (
                   <label key={key}>
                     {label}
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label={label}
-                      aria-checked={p[key]}
-                      onClick={() => change({ [key]: !p[key] })}
-                    >
-                      {p[key] ? on : off}
-                      <span aria-hidden="true" />
-                    </button>
+                    <AppSwitch
+                      label={label}
+                      checked={p[key]}
+                      onChange={() => change({ [key]: !p[key] })}
+                      onText={on}
+                      offText={off}
+                    />
                   </label>
                 ))}
                 {pick('Categoría', 'categoria', [
@@ -352,7 +350,7 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
   const byCode = origin?.code ? result.data?.items.filter(x=>[x.articulo_referencia,x.articulo_referencia_corta].includes(origin.code)) : []
   const match = exact || (byCode?.length===1 ? byCode[0] : undefined)
   return (
-    <div className="pr">
+    <div className="pr ui-grid">
       {back && (!result.data || !match) && <button onClick={back}>← Volver a Ventas</button>}
       {result.error ? (
         <p role="alert">
@@ -514,11 +512,12 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
   ] as const
   return (
     <>
-      <div className="pr-actions">
+      <div className="pr-actions ui-toolbar">
         {back && <button className="pr-edit" disabled={busy||!!saving} onClick={back}>← Volver a Ventas</button>}
         {buttons.map(([label, Icon, allowed]) => (
           <button
             key={label}
+            data-action={label === 'Nuevo' ? 'create' : label === 'Eliminar' ? 'delete' : 'open'}
             disabled={!allowed || busy || saving > 0}
             onClick={() => {
               if (label === 'Nuevo') create(blank)
@@ -537,7 +536,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
             {label}
           </button>
         ))}
-        <button aria-label="Actualizar catálogo" disabled={busy || !!saving} onClick={() => void run(refresh)}>
+        <button data-action="refresh" aria-label="Actualizar catálogo" disabled={busy || !!saving} onClick={() => void run(refresh)}>
           <RefreshCw />
         </button>
       </div>
@@ -548,7 +547,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
       )}
       <div className={'pr-desk' + (wide && p ? ' expanded' : '')}>
         <aside className="pr-box">
-          <h3 aria-label="Productos IREKS">
+          <h3 className="ui-head" aria-label="Productos IREKS">
             <Boxes />
             CATÁLOGO DE PRODUCTOS <small>{rows.length}</small>
           </h3>
@@ -662,7 +661,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
         ) : (
           <div className="pr-right">
             <section className="pr-box pr-detail">
-              <h3 aria-label="Detalle del producto">
+              <h3 className="ui-head" data-tone="detail" aria-label="Detalle del producto">
                 <PackageCheck />
                 DETALLE DEL PRODUCTO{' '}
                 <button className="pr-id" disabled={busy || !!saving} onClick={() => open('ID')}>
@@ -691,7 +690,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
               />
             </section>
             <section className="pr-box pr-bottom">
-              <h3>
+              <h3 className="ui-head" data-tone="classification">
                 <Package />
                 {code(p)} · {p.articulo_descripcion}
                 <button onClick={() => expand(!wide)}>
@@ -699,7 +698,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
                   {wide ? 'Restaurar' : 'Ampliar'}
                 </button>
               </h3>
-              <div className="pr-tabs">
+              <div className="pr-tabs ui-tabs">
                 {tabs.map((x, i) => {
                   const Icon = tabIcons[i]
                   return (

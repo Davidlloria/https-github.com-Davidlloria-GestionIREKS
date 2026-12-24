@@ -1,3 +1,5 @@
+import { AppPanelHeader } from '../components/AppPanelHeader'
+import { HardHat as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { getTechnicianDetail, listTechnicians } from '../api/technicians'
 import { QueryState } from '../components/QueryState'
@@ -61,17 +63,10 @@ export function TechniciansPage() {
   const totalPages = Math.max(1, Math.ceil(techniciansQuery.data.total / PAGE_SIZE))
 
   return (
-    <section className="technicians-saas-page">
+    <section className="technicians-saas-page ui-catalog">
       <div className="technicians-saas-workspace">
         <aside className="technicians-list-panel">
-          <div className="technicians-list-head">
-            <div className="technicians-list-head-copy">
-              <p className="technicians-list-kicker">Tecnicos</p>
-              <h2>Tecnicos</h2>
-              <p>Listado read-only</p>
-            </div>
-            <span className="surface-chip">{rows.length} visibles</span>
-          </div>
+          <AppPanelHeader title="Tecnicos" icon={CatalogIcon}><span className="surface-chip">{rows.length} visibles</span></AppPanelHeader>
 
           <div className="technicians-list-filters">
             <input
@@ -155,14 +150,7 @@ export function TechniciansPage() {
 
         <section className="technicians-detail-panel">
           <div className="technicians-detail-card">
-            <div className="technicians-section-head">
-              <div>
-                <p className="technicians-detail-kicker">Modulo read-only</p>
-                <h3>Detalle de tecnico</h3>
-                <p>Ficha compacta sin mutaciones.</p>
-              </div>
-              {!!detailTechnician && <span className="surface-chip">Cod. {valueOrDash(detailTechnician.tecnico_codigo)}</span>}
-            </div>
+            <AppPanelHeader title="Detalle de tecnico" icon={CatalogIcon} detail>{!!detailTechnician && <span className="surface-chip">Cod. {valueOrDash(detailTechnician.tecnico_codigo)}</span>}</AppPanelHeader>
 
             {!selectedTechnicianId && <div className="state">Selecciona un tecnico para ver el detalle.</div>}
 

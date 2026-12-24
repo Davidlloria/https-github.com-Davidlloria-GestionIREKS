@@ -124,13 +124,13 @@ function Graph({ series, filters, row, mode }: Props) {
                 x2={x(idx)}
                 y1={0}
                 y2="100%"
-                stroke="#4561c0"
+                stroke="var(--ui-current)"
                 strokeOpacity=".12"
                 strokeWidth="24"
               />
               {[0, 1].map((j) =>
                 data.map((v, i) => {
-                  const c = j ? '#3564c1' : '#8854bb'
+                  const c = j ? 'var(--ui-current)' : 'var(--ui-previous)'
                   return bar ? (
                     <rect
                       key={j + '-' + i}

@@ -1,0 +1,887 @@
+/* Contrato visual de React. Los módulos conservan su estructura y eventos. */
+:root {
+  --ui-bg: #eff4fa;
+  --ui-paper: #fff;
+  --ui-ink: #19324e;
+  --ui-line: #d9e3ee;
+  --ui-blue: #155fae;
+  --ui-current: #286bea;
+  --ui-previous: #7750b0;
+  --ui-green: #00735e;
+  --ui-purple: #6942ad;
+  --ui-red: #bb3348;
+  --ui-teal: #087182;
+  --ui-amber: #92500b;
+  --ui-muted: #51677e;
+  --ui-space: 12px;
+  --ui-radius: 10px;
+  --ui-control: 6px;
+  --ui-head: 38px;
+  --ui-btn: 34px;
+  --ui-row: 32px;
+  --ui-tab: 40px;
+  --ui-font: 13px;
+  --ui-grid: 12px;
+  --ui-shadow: 0 2px 4px #18304d09;
+  --ui-tint: #edf2f8;
+  --ui-alt: #f2f6fb;
+  --ui-hover: #e6f2ff;
+  --ui-selected: #e5f1ff;
+}
+@media (max-height: 740px), (max-width: 1130px) {
+  :root {
+    --ui-space: 6px;
+    --ui-head: 32px;
+    --ui-btn: 29px;
+    --ui-row: 28px;
+    --ui-tab: 33px;
+    --ui-font: 12px;
+  }
+}
+#root .app-shell-customers {
+  max-width: none;
+  --saas-workspace-bg: var(--ui-bg);
+  --line: var(--ui-line);
+  --shadow-soft: var(--ui-shadow);
+}
+#root :is(.app-content, .login) {
+  font-family: 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-bg);
+}
+#root .app-shell-customers .view-panel {
+  box-shadow: none;
+}
+#root .app-content :is(button, input, select, textarea, [tabindex]):focus-visible,
+#root .login :focus-visible {
+  outline: 2px solid var(--ui-blue);
+  outline-offset: -2px;
+}
+#root .app-content button:disabled {
+  opacity: 0.5;
+}
+#root :is(.ui-panel, .app-card, .panel-section, .login form, .sd-dialog, .pr-pop, .crm-help, .od-dialog) {
+  background-color: var(--ui-paper);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+#root :is(.ui-dialog, [role='dialog'], .od-dialog, .sd-dialog, .pr-pop, .login form) {
+  border-radius: var(--ui-radius);
+  box-shadow: 0 8px 28px #14294c33;
+}
+#root :is(.ui-menu, .od-menu, .salesdesk aside, [role='menu']) {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-paper);
+  box-shadow: 0 6px 20px #14294c30;
+}
+#root :is(.ui-menu, .od-menu, .salesdesk aside) button {
+  justify-content: flex-start;
+  border-radius: var(--ui-control);
+  min-height: var(--ui-btn);
+}
+#root :is(.ui-toolbar, .ui-tools, .app-button, .login) {
+  --action: var(--ui-blue);
+}
+#root .ui-toolbar {
+  background: var(--ui-paper);
+  border-bottom: 1px solid var(--ui-line);
+  padding: 8px var(--ui-space);
+  gap: 7px;
+  align-items: center;
+}
+#root :is(.ui-toolbar, .ui-tools) button,
+#root .app-button {
+  height: var(--ui-btn);
+  box-sizing: border-box;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--ui-control);
+  padding: 0 clamp(5px, 0.7vw, 11px);
+  font:
+    600 var(--ui-font)/1.2 'Segoe UI',
+    sans-serif;
+  background: color-mix(in srgb, var(--action) 9%, white);
+  border: 1px solid color-mix(in srgb, var(--action) 26%, white);
+  color: var(--action);
+  box-shadow: none;
+}
+#root :is(.ui-toolbar, .ui-tools, .app-button) svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+#root
+  :is(.ui-toolbar, .ui-tools)
+  button:is(.good, .plus, .crm-new, [data-action='create'], [data-action='excel']) {
+  --action: var(--ui-green);
+}
+#root :is(.ui-toolbar, .ui-tools) button:is(.danger, .crm-delete, [data-action='delete']),
+#root .app-button.app-button--danger {
+  --action: var(--ui-red);
+}
+#root :is(.ui-toolbar, .ui-tools) button:is(.violet, .crm-ai, [data-action='analysis']) {
+  --action: var(--ui-purple);
+}
+#root :is(.ui-toolbar, .ui-tools) button:is(.crm-refresh, [data-action='refresh']) {
+  --action: var(--ui-teal);
+}
+#root .ui-toolbar button[data-action='help'] {
+  --action: var(--ui-amber);
+  margin-left: auto;
+}
+#root :is(.ui-toolbar, .ui-tools) button:is(:enabled:hover, [aria-pressed='true'], .primary),
+#root .app-button:is(.app-button--primary, :enabled:hover) {
+  background: var(--action);
+  color: white;
+}
+#root :is(.ui-tabs, .ui-tabs[role='tablist']) {
+  background: white;
+  border-bottom: 1px solid var(--ui-line);
+}
+#root .ui-tabs button:not(.purchase-expand, .pr-expand, [aria-label^='Ampliar'], [aria-label^='Reducir']) {
+  background: transparent;
+  height: var(--ui-tab);
+  font-weight: 600;
+  padding-block: 0;
+  color: var(--ui-muted);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+#root
+  .ui-tabs
+  button:is(.active, [aria-pressed='true'], [aria-selected='true']):not(.purchase-expand, .pr-expand) {
+  color: var(--ui-blue);
+  border-bottom-color: currentColor;
+}
+#root :is(.ui-head, .ui-heading) {
+  --heading: var(--ui-blue);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 var(--ui-space);
+  height: var(--ui-head);
+  min-height: var(--ui-head);
+  color: var(--heading);
+  background: color-mix(in srgb, var(--heading) 9%, white);
+  font:
+    700 var(--ui-font)/1.2 'Segoe UI',
+    sans-serif;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+}
+#root .ui-head > svg {
+  width: 17px;
+  height: 17px;
+}
+#root .ui-head :is(small, button) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+#root .ui-head[data-tone='detail'] {
+  --heading: var(--ui-green);
+}
+#root .ui-head[data-tone='classification'] {
+  --heading: var(--ui-purple);
+}
+#root :is(.ui-table, .app-data-table, .ui-grid table) {
+  font-size: var(--ui-grid);
+  font-variant-numeric: tabular-nums;
+}
+#root :is(.ui-table, .app-data-table, .ui-grid table) :is(td, th):not([data-tone]) {
+  border-right: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+}
+#root :is(.ui-table, .ui-grid table) thead th:where(:not([data-tone])) {
+  background: var(--ui-tint);
+  color: #405875;
+}
+#root
+  :is(.ui-table, .ui-grid table)
+  tbody
+  tr:where(:not([data-tone]):nth-child(even):not(.current, .picked, .selected, .row-selected, [aria-selected='true'])) {
+  background-color: var(--ui-alt);
+}
+#root :is(.ui-table, .ui-grid table) tbody tr:where(:not(.current, .picked, .selected, .row-selected, [aria-selected='true'])):hover {
+  background-color: var(--ui-hover);
+}
+#root
+  :is(.ui-table, .ui-grid table)
+  tbody
+  tr:is(.current, .picked, .selected, [aria-selected='true'], :focus-visible) {
+  background-color: var(--ui-selected);
+  font-weight: 650;
+}
+#root
+  :is(.ui-table, .ui-grid table)
+  tbody
+  tr:is(.current, .picked, .selected, [aria-selected='true'], :focus-visible)
+  td:first-child {
+  box-shadow: inset 3px 0 var(--ui-blue);
+  color: var(--ui-blue);
+}
+#root :is(.ui-table, .ui-grid table) tfoot:not(.app-totals) {
+  background: #eaf1ff;
+  color: var(--ui-blue);
+  font-weight: 700;
+}
+#root :is(.ui-table, .ui-grid table) tfoot:not(.app-totals) td {
+  border-top: 2px solid var(--ui-blue);
+}
+#root
+  :is(.login, .app-content)
+  :is(
+    input:not([type='range'], [type='checkbox'], [type='radio'], [type='color'], [type='file']),
+    select,
+    textarea
+  ) {
+  border-radius: var(--ui-control);
+  border-color: #cedae7;
+}
+@media (max-height: 740px), (max-width: 1130px) {
+  #root .ui-toolbar {
+    padding-block: 4px;
+    gap: 4px;
+  }
+}
+
+/* Doble panel. Las estructuras de cada ficha mantienen sus propios campos. */
+#root :is(.crm-page, .pr, .od, .salesdesk) {
+  --blue: var(--ui-blue);
+  --green: var(--ui-green);
+  --purple: var(--ui-purple);
+  --line: var(--ui-line);
+  --edge: var(--ui-line);
+  background: var(--ui-bg);
+  font-size: var(--ui-font);
+}
+#root
+  :is(.crm-detail, .pr-detail, .od-filters, .sd-fields)
+  :is(input:not([type='checkbox'], [type='range']), select) {
+  height: var(--ui-row);
+  min-height: 0;
+  font-size: var(--ui-font);
+}
+#root .crm-page .crm-work {
+  gap: var(--ui-space);
+  padding: var(--ui-space);
+}
+#root .crm-page .crm-work .crm-head {
+  border-radius: calc(var(--ui-radius) - 1px) calc(var(--ui-radius) - 1px) 0 0;
+}
+@media (max-width: 980px) {
+  #root .crm-toolbar.ui-toolbar {
+    display: grid;
+  }
+  #root .crm-toolbar.ui-toolbar button {
+    margin: 0;
+    padding: 2px;
+  }
+}
+
+#root .od .od-work {
+  padding: var(--ui-space);
+}
+#root .od .od-work :is(aside, article) > .ui-head {
+  height: var(--ui-head);
+  min-height: var(--ui-head);
+}
+#root .pr .pr-right {
+  gap: var(--ui-space);
+}
+#root .pr .pr-actions {
+  margin: 0;
+}
+#root :is(.pr .pr-list, .od .od-scroll) tbody tr {
+  height: var(--ui-row);
+}
+#root .od .od-menu [data-action='help'] {
+  color: var(--ui-amber);
+}
+#root .od .od-menu [data-action='excel'] {
+  color: var(--ui-green);
+}
+@media (max-width: 1000px) {
+  #root .ui-toolbar button {
+    padding-inline: 4px;
+  }
+  #root .ui-toolbar button:has(svg:not(:only-child)) svg:not(:only-child) {
+    display: none;
+  }
+}
+
+/* Ventas. Conservar los cuatro encabezados contrastados y la superficie plana. */
+#root .salesdesk .sd-report thead tr:first-child th {
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #39598c;
+  color: white;
+}
+#root .salesdesk .sd-report thead tr:first-child th:nth-child(2) {
+  background: #695097;
+}
+#root .salesdesk .sd-report thead tr:first-child th:nth-child(3) {
+  background: #256c59;
+}
+#root .salesdesk .sd-report thead tr:first-child th:last-child {
+  background: #47566c;
+}
+#root .salesdesk .sd-report tbody tr {
+  height: var(--ui-row);
+}
+#root .salesdesk .sd-report .minus {
+  color: var(--ui-red);
+}
+#root .salesdesk .sd-report .plus {
+  color: var(--ui-green);
+}
+/* Inicio y sus paneles comparten el espacio, sin modificar la navegación. */
+#root .db-shell {
+  --space: var(--ui-space);
+  --line: var(--ui-line);
+  --blue: var(--ui-blue);
+  font-size: var(--ui-font);
+}
+#root .db-main {
+  padding: var(--ui-space);
+  background: var(--ui-bg);
+}
+#root .db-shell :is(.hs, .os) {
+  --gap: var(--ui-space);
+}
+#root .db-shell .hs {
+  background: var(--ui-bg);
+  padding: var(--ui-space);
+}
+#root .db-shell .hs article {
+  border-radius: var(--ui-radius);
+  border-color: var(--ui-line);
+  box-shadow: var(--ui-shadow);
+}
+#root .db-main :is(article, .wk-box, .cfg-panel) {
+  border-radius: var(--ui-radius);
+  border-color: var(--ui-line);
+  box-shadow: var(--ui-shadow);
+}
+#root .db-shell :is(.hs-stats button, .os-metrics > *, .db-metrics article, .cfg-tabs button) {
+  border-radius: var(--ui-radius);
+  background: white;
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--metric-color, var(--accent, var(--ink, var(--ui-blue)))) 55%, white),
+    var(--ui-shadow);
+}
+#root .db-shell :is(.hs-stats button, .os-metrics button, .cfg-tabs button)[aria-pressed='true'] {
+  border-color: var(--accent, var(--ui-blue));
+  outline: 1px solid var(--accent, var(--ui-blue));
+}
+#root .db-shell :is(.hs-stats, .os-metrics, .db-metrics) strong {
+  font-size: clamp(22px, min(2vw, 3vh), 26px);
+}
+#root .db-main .wk-box {
+  border-color: var(--ui-line);
+}
+#root .db-main :is(.wk-actions, .ag-tools, .cfg-actions) button {
+  border-radius: var(--ui-control);
+}
+#root .db-main .db-card header {
+  color: var(--ui-blue);
+}
+#root .db-main .db-card table tbody tr:nth-child(even) {
+  background: var(--ui-alt);
+}
+#root .db-main .db-card table tbody tr:hover {
+  background: var(--ui-hover);
+}
+/* Catálogos de consulta */
+#root .app-shell-customers .app-content:has(.ui-catalog) {
+  padding: var(--ui-space);
+}
+#root .ui-catalog {
+  width: 100%;
+  flex: 1;
+  font-size: var(--ui-font);
+  color: var(--ui-ink);
+  gap: var(--ui-space);
+}
+#root .ui-catalog :is([class$='-saas-workspace'], .warehouse-articles-workspace, .ingredients-std-workspace) {
+  gap: var(--ui-space);
+}
+#root
+  .ui-catalog
+  :is(
+    [class$='-list-panel'],
+    [class$='-detail-panel'],
+    [class$='-detail-card'],
+    .courses-detail-module,
+    .courses-tabs-module,
+    .recipes-tabs-panel,
+    .recipes-summary-panel,
+    .recipes-nutrition-panel,
+    .warehouse-panel,
+    .panel-section
+  ) {
+  padding: var(--ui-space);
+  gap: var(--ui-space);
+  background: white;
+  border: 1px solid var(--ui-line);
+  box-shadow: var(--ui-shadow);
+  border-radius: var(--ui-radius);
+}
+#root .ui-catalog .ui-head {
+  margin: calc(-1 * var(--ui-space)) calc(-1 * var(--ui-space)) 0;
+  flex-direction: row;
+  justify-content: flex-start;
+  border-radius: 9px 9px 0 0;
+}
+#root .ui-catalog .ui-head :is(h2, h3) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+#root .ui-catalog .ui-head small {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+#root .ui-catalog .ui-head .surface-chip {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  min-height: 0;
+}
+#root .ui-catalog [class$='-list-header'] {
+  background: var(--ui-tint);
+  color: #405875;
+}
+#root .ui-catalog [class*='-list-row'] {
+  border-radius: 0;
+  min-height: var(--ui-row);
+  padding-block: 4px;
+  border: 0;
+  border-bottom: 1px solid var(--ui-line);
+  font-size: var(--ui-grid);
+}
+#root .ui-catalog [class*='-list-row']:nth-child(even) {
+  background: var(--ui-alt);
+}
+#root .ui-catalog [class*='-list-row']:hover {
+  background: var(--ui-hover);
+}
+#root .ui-catalog [class*='-list-row']:is(.is-selected, :focus-visible),
+#root .ui-catalog.ui-grid table tbody tr.row-selected {
+  background: var(--ui-selected);
+  color: var(--ui-blue);
+  font-weight: 650;
+  box-shadow: inset 3px 0 var(--ui-blue);
+}
+#root .ui-catalog :is(.input, .select) {
+  height: var(--ui-row);
+  min-height: 0;
+  padding-block: 2px;
+  font-size: var(--ui-font);
+}
+#root
+  .ui-catalog
+  :is([class$='-list-filters'], [class$='-list-meta'], [class$='-field-grid'], [class$='-field-row']) {
+  gap: 7px;
+}
+#root .ui-catalog :is([class$='-detail-card'], .courses-detail-module) {
+  align-content: start;
+}
+#root .ui-catalog :is(.warehouse-header, .module-header, .warehouse-panel, .ingredients-std-tabs-panel) {
+  background: white;
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+  padding: var(--ui-space);
+}
+#root .ui-catalog :is(.module-header, .warehouse-header) h2 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+#root .ui-catalog :is(.module-header, .warehouse-header, .section-heading) p {
+  font-size: 12px;
+  margin: 0;
+}
+#root .ui-catalog :is(.module-header, .warehouse-header, .section-heading) h3 {
+  font-size: var(--ui-font);
+  margin: 0;
+}
+#root .ui-catalog .warehouse-article-detail-grid {
+  gap: 5px 8px;
+}
+#root .ui-catalog .warehouse-field {
+  gap: 2px;
+}
+#root .ui-catalog .warehouse-field input {
+  height: var(--ui-row);
+  min-height: 0;
+}
+#root .ui-catalog .warehouse-right-column {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--ui-space);
+}
+#root .ui-catalog .ingredients-std-detail-list {
+  gap: 4px;
+  margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#root .ui-catalog .ingredients-std-detail-list > div {
+  padding: 4px;
+  gap: 2px;
+  min-width: 0;
+}
+#root .ui-catalog .ingredients-std-detail-list :is(dt, dd) {
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.25;
+}
+#root .ui-catalog .recipes-nutrition-panel {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#root .ui-catalog .recipes-nutrition-table {
+  overflow: auto;
+  min-height: 0;
+  grid-auto-rows: max-content;
+}
+#root .ui-catalog .recipes-summary-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+#root .ui-catalog .recipes-summary-card {
+  padding: 4px;
+  gap: 1px;
+  border-radius: var(--ui-control);
+}
+#root .ui-catalog .recipes-summary-card :is(span, strong) {
+  font-size: 12px;
+  line-height: 1.2;
+}
+#root .ui-catalog .recipes-recipe-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(195px, 32%);
+}
+#root .ui-catalog .recipes-recipe-main {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#root
+  .ui-catalog
+  :is(
+    .recipes-tabs-body,
+    .recipes-recipe-main,
+    .recipes-summary-panel,
+    .recipes-nutrition-panel,
+    .courses-tab-body
+  ) {
+  padding: 5px;
+  gap: 5px;
+}
+@media (max-width: 1130px), (max-height: 740px) {
+  #root .ui-catalog :is([class$='-saas-workspace'], .ingredients-std-workspace, .warehouse-articles-workspace) {
+    grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  }
+  #root
+    .ui-catalog
+    :is(
+      [class$='-list-meta'],
+      [class$='-list-filters'],
+      [class$='-actions-bar'],
+      [class$='-detail-actions'],
+      .section-heading,
+      .warehouse-header,
+      .module-header
+    ) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  #root .ui-catalog :is(.warehouse-main-tabs, .warehouse-detail-tabs, .recipes-tabs, .courses-tabs) {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  #root .ui-catalog :is(.warehouse-main-tab, .warehouse-detail-tab, .recipes-tab, .courses-tab) {
+    min-width: 0;
+    padding: 3px;
+    font-size: 11px;
+  }
+  #root .ui-catalog [class*='-field-row'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+  }
+  #root .ui-catalog :is([class$='-field-grid'], .courses-detail-grid, .recipes-detail-grid) {
+    gap: 4px;
+  }
+  #root .ui-catalog :is(.courses-detail-grid, .recipes-detail-grid) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #root .ui-catalog .ingredients-std-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #root .ui-catalog .recipes-recipe-layout {
+    grid-template-columns: minmax(0, 1fr) 150px;
+  }
+  #root .ui-catalog :is(.input, .select) {
+    height: 25px;
+  }
+}
+
+/* Catálogos con formularios densos. Conservar espacio para los listados. */
+#root .ui-catalog .recipes-detail-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+#root .ui-catalog .recipes-field-wide {
+  grid-column: span 2;
+}
+#root .ui-catalog .recipes-process-group {
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+#root .ui-catalog .recipes-process-field {
+  display: flex;
+  align-items: center;
+}
+#root .ui-catalog .recipes-process-select {
+  min-width: 0;
+  width: 115px;
+}
+#root .ui-catalog :is(.recipes-lines-toolbar, .recipes-actions-bar) {
+  gap: 4px;
+  align-items: center;
+}
+#root
+  .ui-catalog
+  :is(
+    .recipes-action-btn,
+    .recipes-line-btn,
+    .courses-action-btn,
+    .customers-action-btn,
+    .action-btn,
+    .recipes-process-modifier
+  ) {
+  padding: 3px 6px;
+  min-height: 0;
+  height: var(--ui-btn);
+  font:
+    600 var(--ui-grid) 'Segoe UI',
+    sans-serif;
+  border-radius: var(--ui-control);
+  color: var(--action, var(--ui-blue));
+  background: color-mix(in srgb, var(--action, var(--ui-blue)) 9%, white);
+  border: 1px solid color-mix(in srgb, var(--action, var(--ui-blue)) 26%, white);
+}
+#root .ui-catalog :is([class*='-btn-success'], .recipes-process-modifier-positive) {
+  --action: var(--ui-green);
+}
+#root .ui-catalog :is([class*='-btn-danger'], .recipes-process-modifier-negative) {
+  --action: var(--ui-red);
+}
+#root .ui-catalog [class*='-btn-warning'] {
+  --action: var(--ui-amber);
+}
+#root .ui-catalog .recipes-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#root .ui-catalog .recipes-summary-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .ui-catalog .recipes-summary-card :is(span, strong) {
+  font-size: 11px;
+}
+#root .ui-catalog .recipes-section-head-compact h3 {
+  font-size: 12px;
+  margin: 0;
+}
+#root .ui-catalog .recipes-section-head-compact p {
+  font-size: 11px;
+  margin: 0;
+}
+#root .ui-catalog .recipes-nutrition-table {
+  grid-template-rows: auto;
+}
+#root .ui-catalog .recipes-nutrition-head {
+  position: sticky;
+  top: 0;
+  background: var(--ui-tint);
+}
+#root .ui-catalog .warehouse-detail-stack {
+  gap: var(--ui-space);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#root .ui-catalog .warehouse-detail-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+@media (max-width: 1000px), (max-height: 680px) {
+  #root .ui-catalog .warehouse-header {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  #root .ui-catalog .warehouse-header-filter {
+    min-width: 0;
+    gap: 2px;
+  }
+  #root .ui-catalog .warehouse-field input {
+    height: 23px;
+  }
+  #root .ui-catalog .warehouse-field span {
+    font-size: 10px;
+  }
+  #root .ui-catalog .warehouse-detail-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #root .ui-catalog .warehouse-detail-tab {
+    padding: 2px;
+    min-height: 24px;
+    height: auto;
+  }
+  #root .ui-catalog .warehouse-detail-tab-body {
+    padding: 3px;
+  }
+  #root .ui-catalog .warehouse-list-filters {
+    gap: 4px;
+    grid-template-columns: 1fr 1fr;
+  }
+  #root .ui-catalog .recipes-detail-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #root
+    .ui-catalog
+    :is(.recipes-action-btn, .recipes-line-btn, .recipes-process-select, .recipes-process-modifier) {
+    font-size: 11px;
+    height: 24px;
+    min-height: 0;
+    padding: 2px 4px;
+  }
+  #root .ui-catalog :is(.recipes-process-field, .recipes-process-group) {
+    flex: 1;
+  }
+  #root .ui-catalog .recipes-actions-bar {
+    padding: 0;
+  }
+  #root .ui-catalog :is(.recipes-summary-grid, .recipes-recipe-layout, .recipes-recipe-main) {
+    gap: 3px;
+  }
+  #root .ui-catalog .recipes-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #root .ui-catalog .recipes-summary-card {
+    padding: 1px;
+  }
+  #root .ui-catalog .recipes-summary-card :is(span, strong) {
+    font-size: 11px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  #root .ui-catalog .recipes-lines-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  #root .ui-catalog .recipes-process-group {
+    flex-basis: 100%;
+  }
+  #root .ui-catalog .recipes-detail-panel {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  #root .ui-catalog :is(.recipes-recipe-main, .recipes-tabs-body, .recipes-tabs-panel, .recipes-summary-panel) {
+    padding: 2px;
+    gap: 2px;
+  }
+  #root .pr {
+    --h: 22px;
+    --g: 3px;
+    font-size: 11px;
+  }
+  #root .pr .ui-head {
+    min-height: 27px;
+    height: 27px;
+  }
+  #root .pr .pr-tabs.ui-tabs button {
+    height: 24px;
+    font-size: 11px;
+    padding: 0 2px;
+  }
+  #root .pr .pr-fields :is(input:not([type='checkbox']), select, output, button[role='switch']) {
+    height: 22px;
+    min-height: 0;
+    margin-top: 1px;
+  }
+  #root .pr .pr-fields :is(.pr-grid, .pr-fields3, .pr-pair) {
+    gap: 2px;
+  }
+  #root .pr .pr-pair section {
+    gap: 2px;
+  }
+  #root .pr .pr-fields h4 {
+    min-height: 21px;
+    padding-block: 1px;
+  }
+  #root .pr .pr-groups :is(.pr-classify, .pr-switch) {
+    padding-block: 1px;
+  }
+  #root .pr .pr-fields,
+  #root .pr .pr-groups {
+    gap: 2px;
+  }
+  #root .db-shell :is(.hs-stats, .os-metrics, .db-metrics) strong {
+    font-size: 16px;
+  }
+}
+
+#root .ui-switch[role='switch'] {
+  align-items: center;
+  background: white;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-control);
+  font: inherit;
+  display: flex;
+  width: 100%;
+  margin-top: 2px;
+  padding: 0 9px;
+  color: #445871;
+  justify-content: space-between;
+}
+#root .ui-switch[aria-checked='true'] {
+  color: var(--ui-green);
+  background: #eff8f4;
+  border-color: #b5d8ca;
+}
+#root .ui-switch[role='switch']:enabled:hover {
+  border-color: var(--ui-blue);
+}
+#root .ui-switch[role='switch']:focus-visible {
+  outline: 2px solid var(--ui-blue);
+  outline-offset: 1px;
+}
+#root .ui-switch span {
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 20px;
+  padding: 3px;
+  background: #738297;
+}
+#root .ui-switch span::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+#root .ui-switch[aria-checked='true'] span {
+  background: var(--ui-green);
+}
+#root .ui-switch[aria-checked='true'] span::before {
+  transform: translateX(16px);
+}

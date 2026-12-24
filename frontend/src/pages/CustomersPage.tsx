@@ -1266,15 +1266,15 @@ export function CustomersPage() {
     : savedCustomerId === selectedCustomerId && draft === syncedDraft ? 'saved'
     : null
   return (
-    <section className="customers-saas-page crm-page">
-      <div className="crm-toolbar">
+    <section className="customers-saas-page crm-page ui-grid">
+      <div className="crm-toolbar ui-toolbar">
         <button className="crm-new" disabled={isCreating || !can('customers', 2)} onClick={openCreateForm}><UserRoundPlus />Nuevo</button>
         <button className="crm-delete" disabled={!can('customers', 8) || isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</button>
         <button onClick={openListingsModal}><List />Listados</button>
         <button className="crm-refresh" disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
         <button className="crm-ai" disabled title="Disponible en PySide6"><Brain />Consultas</button>
         <button className="crm-ai" disabled title="Disponible en PySide6"><Sparkles />Resumen IA</button>
-        <button onClick={() => setHelp(true)}><CircleHelp />Ayuda</button>
+        <button data-action="help" onClick={() => setHelp(true)}><CircleHelp />Ayuda</button>
       </div>
       <div className="crm-jump">
         {Object.entries({ catalog: 'Clientes', detail: 'Detalle', classification: 'Clasificación', history: 'Historial' }).map(([key, label]) =>
@@ -1282,7 +1282,7 @@ export function CustomersPage() {
       </div>
       <div className="crm-work" data-panel={panel} data-expanded={expanded && activeTab === 'sales'}>
         <aside className="crm-catalog">
-          <div className="crm-head"><Users />
+          <div className="crm-head ui-head"><Users />
             Clientes
             <small>{sortedCustomerRows.length} visibles</small>
           </div>
@@ -1433,7 +1433,7 @@ export function CustomersPage() {
           </div>
         </aside>
         <section className="crm-detail" inert={!can('customers', 4)}>
-          <h2 className="crm-head"><Users />Detalle del cliente
+          <h2 className="crm-head ui-head" data-tone="detail"><Users />Detalle del cliente
             {!isCreating && selectedDetail && (
               <small className="crm-detail-status">
                 <span role="status" aria-live="polite" data-state={saveState}>
@@ -1449,11 +1449,11 @@ export function CustomersPage() {
           {!isCreating && selectedDetail ? fields : <QueryState loading={detailQuery.loading} error={detailQuery.error} empty={!selectedDetail} emptyMessage="Selecciona un cliente." />}
         </section>
         <aside className="crm-classification" inert={!can('customers', 4)}>
-          <h2 className="crm-head"><Briefcase />Clasificación del cliente</h2>
+          <h2 className="crm-head ui-head" data-tone="classification"><Briefcase />Clasificación del cliente</h2>
           {!isCreating && selectedDetail && classification}
         </aside>
         <section className="crm-history">
-              <div className="crm-tabs" role="tablist" aria-label="Secciones de cliente">
+              <div className="crm-tabs ui-tabs" role="tablist" aria-label="Secciones de cliente">
                 {TABS.map((tab) => (
                   <button
                     key={tab.key}

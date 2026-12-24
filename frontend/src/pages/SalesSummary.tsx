@@ -230,7 +230,7 @@ function Trend({
                 d={series
                   .map((n, j) => (n === null ? '' : (j && series[j - 1] !== null ? 'L' : 'M') + x(j) + ' ' + y(n)))
                   .join(' ')}
-                stroke={k ? '#286bea' : '#8396b2'}
+                stroke={k ? 'var(--ui-current)' : 'var(--ui-previous)'}
                 strokeDasharray={k ? undefined : '5 4'}
                 strokeWidth="2.2"
                 vectorEffect="non-scaling-stroke"

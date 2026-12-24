@@ -111,7 +111,7 @@
   flex: 1;
   display: grid;
   min-height: 0;
-  padding: 10px;
+  padding: var(--ui-space);
   grid-template-rows: minmax(0, 1fr);
 }
 .od .od-divider {
@@ -133,9 +133,9 @@
 .od :is(article, aside, form) {
   border: 1px solid var(--edge);
   background: white;
-  border-radius: 10px;
+  border-radius: var(--ui-radius);
   overflow: hidden;
-  box-shadow: 0 2px 5px #263d5c09;
+  box-shadow: var(--ui-shadow);
 }
 .od h3 {
   background: #e6effc;
@@ -147,7 +147,7 @@
   margin-left: auto;
 }
 .od .od-right {
-  gap: 10px;
+  gap: var(--ui-space);
 }
 .od .od-filters {
   display: grid;
@@ -452,16 +452,7 @@
   flex-wrap: nowrap;
   padding: 0 12px;
 }
-.od .od-work aside > h3 {
-  background: #305bb4;
-  color: white;
-}
-.od .od-work aside > h3 small {
-  background: #ffffff26;
-  color: white;
-  padding: 3px 9px;
-  border-radius: 16px;
-}
+.od .od-work aside > h3 small { color: inherit; background: transparent; }
 .od .od-work article > h3 span {
   overflow: hidden;
   text-overflow: ellipsis;

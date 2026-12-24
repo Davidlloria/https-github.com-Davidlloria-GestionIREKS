@@ -1,3 +1,5 @@
+import { AppPanelHeader } from '../components/AppPanelHeader'
+import { FlaskConical as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { getRecipeDetail, listRecipeItems, listRecipes } from '../api/recipes'
 import { QueryState } from '../components/QueryState'
@@ -137,17 +139,10 @@ export function RecipesPage() {
   const totalPages = Math.max(1, Math.ceil(recipesQuery.data.total / PAGE_SIZE))
 
   return (
-    <section className="recipes-saas-page">
+    <section className="recipes-saas-page ui-catalog">
       <div className="recipes-saas-workspace">
         <aside className="recipes-list-panel">
-          <div className="recipes-list-head">
-            <div className="recipes-list-head-copy">
-              <p className="recipes-list-kicker">Recetas</p>
-              <h2>Recetas</h2>
-              <p>Listado read-only</p>
-            </div>
-            <span className="surface-chip">{recipesQuery.loading ? 'Cargando...' : `${recipeRows.length} visibles`}</span>
-          </div>
+          <AppPanelHeader title="Recetas" icon={CatalogIcon}><span className="surface-chip">{recipesQuery.loading ? 'Cargando...' : `${recipeRows.length} visibles`}</span></AppPanelHeader>
 
           <div className="recipes-left-tabs" role="tablist" aria-label="Tipos de listado de recetas">
             {LEFT_TABS.map((tab) => (
@@ -256,13 +251,7 @@ export function RecipesPage() {
           </div>
 
           <section className="recipes-detail-card">
-            <div className="recipes-section-head">
-              <div>
-                <p className="recipes-detail-kicker">Modulo read-only</p>
-                <h3>Detalle de receta</h3>
-                <p>Ficha compacta sin mutaciones ni IDs tecnicos destacados.</p>
-              </div>
-            </div>
+            <AppPanelHeader title="Detalle de receta" icon={CatalogIcon} detail />
 
             {!selectedRecipeId && <div className="state">Selecciona una receta para ver el detalle.</div>}
 
@@ -331,7 +320,7 @@ export function RecipesPage() {
           </section>
 
           <section className="recipes-tabs-panel">
-            <div className="recipes-tabs" role="tablist" aria-label="Secciones de la receta">
+            <div className="recipes-tabs ui-tabs" role="tablist" aria-label="Secciones de la receta">
               {DETAIL_TABS.map((tab) => (
                 <button
                   key={tab.key}

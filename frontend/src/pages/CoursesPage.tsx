@@ -1,3 +1,5 @@
+import { AppPanelHeader } from '../components/AppPanelHeader'
+import { GraduationCap as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { getCourseDetail, listCourseAttendees, listCourses } from '../api/courses'
 import { QueryState } from '../components/QueryState'
@@ -82,17 +84,10 @@ export function CoursesPage() {
   const totalPages = Math.max(1, Math.ceil(coursesQuery.data.total / PAGE_SIZE))
 
   return (
-    <section className="courses-saas-page">
+    <section className="courses-saas-page ui-catalog">
       <div className="courses-saas-workspace">
         <aside className="courses-list-panel">
-          <div className="courses-list-head">
-            <div className="courses-list-head-copy">
-              <p className="courses-list-kicker">Cursos</p>
-              <h2>Cursos</h2>
-              <p>Listado read-only</p>
-            </div>
-            <span className="surface-chip">{courseRows.length} visibles</span>
-          </div>
+          <AppPanelHeader title="Cursos" icon={CatalogIcon}><span className="surface-chip">{courseRows.length} visibles</span></AppPanelHeader>
 
           <div className="courses-list-filters">
             <input
@@ -185,13 +180,7 @@ export function CoursesPage() {
               </button>
             </div>
 
-            <div className="courses-section-head">
-              <div>
-                <p className="courses-detail-kicker">Modulo read-only</p>
-                <h3>Detalle de curso</h3>
-                <p>Ficha compacta sin mutaciones.</p>
-              </div>
-            </div>
+            <AppPanelHeader title="Detalle de curso" icon={CatalogIcon} detail />
 
             {!selectedCourseId && <div className="state">Selecciona un curso para ver el detalle.</div>}
 
@@ -229,7 +218,7 @@ export function CoursesPage() {
 
           <section className="courses-tabs-module">
             <div className="courses-tabs-panel">
-              <div className="courses-tabs" role="tablist" aria-label="Secciones del curso">
+              <div className="courses-tabs ui-tabs" role="tablist" aria-label="Secciones del curso">
                 {COURSE_TABS.map((tab) => (
                   <button
                     key={tab.key}

@@ -320,7 +320,7 @@ function Desk({
       }}
       onClick={() => menu && setMenu(undefined)}
     >
-      <nav>
+      <nav className="ui-toolbar">
         <h2 className="sd-heading">Ventas</h2>
         {(Object.keys(names) as Source[]).map((k) => (
           <button key={k} aria-pressed={k === source} onClick={() => change(k)}>
@@ -336,7 +336,7 @@ function Desk({
         )}
         <div className="spacer" />
         {source === 'ireks' && (
-          <button disabled={!rows.length} onClick={() => show('analysis')}>
+          <button data-action="analysis" disabled={!rows.length} onClick={() => show('analysis')}>
             <Sparkles />
             Análisis
           </button>
@@ -349,7 +349,7 @@ function Desk({
           <Wrench />
           Herramientas
         </button>
-        <button aria-label="Actualizar ventas" onClick={() => refresh(tick + 1)}>
+        <button data-action="refresh" aria-label="Actualizar ventas" onClick={() => refresh(tick + 1)}>
           <RefreshCw />
         </button>
       </nav>
@@ -442,7 +442,7 @@ function Desk({
           ),
         )}
       </div>
-      <article className="sd-report">
+      <article className="sd-report ui-grid">
         <div className="sd-scroll" ref={table} onScroll={() => menu && setMenu(undefined)}>
           <table>
             <thead>

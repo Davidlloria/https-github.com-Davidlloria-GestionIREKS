@@ -189,7 +189,7 @@ export function OrdersPage() {
   const [tick, reload] = useState(0)
   const query = useAsyncResource(loadDesk, null, [tick])
   return (
-    <section className="od">
+    <section className="od ui-grid">
       {query.error ? (
         <p role="alert">
           {query.error}
@@ -451,6 +451,7 @@ function Workspace({
         </button>
       )}
       <button
+        data-action="excel"
         disabled={!edit || !o}
         onClick={() => {
           showMenu(null)
@@ -474,11 +475,11 @@ function Workspace({
         Imprimir
       </button>
       {!context && (
-        <button onClick={refresh} aria-label="Actualizar pedidos">
+        <button data-action="refresh" onClick={refresh} aria-label="Actualizar pedidos">
           <RefreshCw />
         </button>
       )}
-      <button style={{ marginLeft: 'auto' }} onClick={() => open({ kind: 'Ayuda' })}>
+      <button data-action="help" onClick={() => open({ kind: 'Ayuda' })}>
         <HelpCircle />
         Ayuda
       </button>
@@ -505,7 +506,7 @@ function Workspace({
   )
   return (
     <>
-      <fieldset disabled={busy || loading} className="od-toolbar">
+      <fieldset disabled={busy || loading} className="od-toolbar ui-toolbar">
         {actions(false)}
       </fieldset>
       {menu && menu.id === pid && (
@@ -630,7 +631,7 @@ function Workspace({
         {!wide && (
           <>
             <aside>
-              <h3 aria-label="Pedidos">
+              <h3 className="ui-head" aria-label="Pedidos">
                 <ClipboardList />
                 Pedidos<small>{filtered.length} visibles</small>
               </h3>
@@ -787,7 +788,7 @@ function Workspace({
         )}
         <div className="od-right">
           <article>
-            <h3>
+            <h3 className="ui-head" data-tone="detail">
               <ClipboardList />
               <span>{o ? o.almacen_nombre + ' · ' + number(pid) : 'Detalle del pedido'}</span>
               <button style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
@@ -798,7 +799,7 @@ function Workspace({
             {o && <Header o={o} />}
           </article>
           <article>
-            <div role="tablist">
+            <div className="ui-tabs" role="tablist">
               {tabs.map((t, i) => {
                 const Icon = icons[i]
                 return (

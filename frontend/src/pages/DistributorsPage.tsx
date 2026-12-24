@@ -1,3 +1,5 @@
+import { AppPanelHeader } from '../components/AppPanelHeader'
+import { Truck as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { getDistributorDetail, listDistributors } from '../api/distributors'
 import { QueryState } from '../components/QueryState'
@@ -61,17 +63,10 @@ export function DistributorsPage() {
   const totalPages = Math.max(1, Math.ceil(distributorsQuery.data.total / PAGE_SIZE))
 
   return (
-    <section className="distributors-saas-page">
+    <section className="distributors-saas-page ui-catalog">
       <div className="distributors-saas-workspace">
         <aside className="distributors-list-panel">
-          <div className="distributors-list-head">
-            <div className="distributors-list-head-copy">
-              <p className="distributors-list-kicker">Distribuidores</p>
-              <h2>Distribuidores</h2>
-              <p>Listado read-only</p>
-            </div>
-            <span className="surface-chip">{rows.length} visibles</span>
-          </div>
+          <AppPanelHeader title="Distribuidores" icon={CatalogIcon}><span className="surface-chip">{rows.length} visibles</span></AppPanelHeader>
 
           <div className="distributors-list-filters">
             <input
@@ -155,14 +150,7 @@ export function DistributorsPage() {
 
         <section className="distributors-detail-panel">
           <div className="distributors-detail-card">
-            <div className="distributors-section-head">
-              <div>
-                <p className="distributors-detail-kicker">Modulo read-only</p>
-                <h3>Detalle de distribuidor</h3>
-                <p>Ficha compacta sin mutaciones.</p>
-              </div>
-              {!!detailDistributor && <span className="surface-chip">Cod. {valueOrDash(detailDistributor.distribuidor_codigo)}</span>}
-            </div>
+            <AppPanelHeader title="Detalle de distribuidor" icon={CatalogIcon} detail>{!!detailDistributor && <span className="surface-chip">Cod. {valueOrDash(detailDistributor.distribuidor_codigo)}</span>}</AppPanelHeader>
 
             {!selectedDistributorId && <div className="state">Selecciona un distribuidor para ver el detalle.</div>}
 

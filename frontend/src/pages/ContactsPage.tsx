@@ -1,3 +1,5 @@
+import { AppPanelHeader } from '../components/AppPanelHeader'
+import { Contact as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { getContactDetail, listContactCompanies, listContacts } from '../api/contacts'
 import { QueryState } from '../components/QueryState'
@@ -64,17 +66,10 @@ export function ContactsPage() {
   const fullDetailName = detailContact ? fullName(detailContact) : '-'
 
   return (
-    <section className="contacts-saas-page">
+    <section className="contacts-saas-page ui-catalog">
       <div className="contacts-saas-workspace">
         <aside className="contacts-list-panel">
-          <div className="contacts-list-head">
-            <div className="contacts-list-head-copy">
-              <p className="contacts-list-kicker">Contactos</p>
-              <h2>Contactos</h2>
-              <p>Listado read-only</p>
-            </div>
-            <span className="surface-chip">{contactRows.length} visibles</span>
-          </div>
+          <AppPanelHeader title="Contactos" icon={CatalogIcon}><span className="surface-chip">{contactRows.length} visibles</span></AppPanelHeader>
 
           <div className="contacts-list-filters">
             <input
@@ -188,14 +183,7 @@ export function ContactsPage() {
 
           <div className="contacts-detail-body">
             <section className="contacts-detail-card">
-              <div className="contacts-section-head">
-                <div>
-                  <p className="contacts-detail-kicker">Modulo read-only</p>
-                  <h3>Detalle de contacto</h3>
-                  <p>Ficha compacta sin mutaciones.</p>
-                </div>
-                {!!detailContact && <span className="surface-chip">Cod. {valueOrDash(detailContact.contacto_codigo)}</span>}
-              </div>
+              <AppPanelHeader title="Detalle de contacto" icon={CatalogIcon} detail>{!!detailContact && <span className="surface-chip">Cod. {valueOrDash(detailContact.contacto_codigo)}</span>}</AppPanelHeader>
 
               {!selectedContactId && <div className="state">Selecciona un contacto para ver el detalle.</div>}
 

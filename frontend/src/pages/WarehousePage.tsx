@@ -631,7 +631,7 @@ export function WarehousePage() {
   })()
 
   return (
-    <section className="page-grid warehouse-page">
+    <section className="page-grid warehouse-page ui-catalog ui-grid">
       <header className="warehouse-header">
         <div className="warehouse-header-copy">
           <p className="warehouse-kicker">Almacén</p>

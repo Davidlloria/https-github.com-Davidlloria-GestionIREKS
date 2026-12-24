@@ -424,7 +424,7 @@ export function IngredientsStdPage() {
   )
 
   return (
-    <section className="page-grid ingredients-std-page">
+    <section className="page-grid ingredients-std-page ui-catalog ui-grid">
       <header className="module-header">
         <div className="module-header-copy">
           <p className="module-kicker">Modulo read-only</p>
@@ -444,7 +444,7 @@ export function IngredientsStdPage() {
           </div>
         </div>
 
-        <div className="ingredients-std-tabs" role="tablist" aria-label="Secciones de materias primas">
+        <div className="ingredients-std-tabs ui-tabs" role="tablist" aria-label="Secciones de materias primas">
           {TABS.map((tab) => (
             <button
               key={tab}

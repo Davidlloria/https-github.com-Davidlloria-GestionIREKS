@@ -31,10 +31,10 @@
 }
 .sv-chart header i {
   width: 24px;
-  border-top: 3px solid #286bea;
+  border-top: 3px solid var(--ui-current);
 }
 .sv-chart header i:last-of-type {
-  border-top: 2px dashed #8396b2;
+  border-top: 2px dashed var(--ui-previous);
   margin-left: 10px;
 }
 .sv-plot {
@@ -86,13 +86,13 @@
   position: absolute;
   width: 8px;
   height: 8px;
-  background: #8396b2;
+  background: var(--ui-previous);
   border-radius: 50%;
   border: 1px solid white;
   transform: translateY(-50%);
 }
 .sv-data button .sv-now {
-  background: #286bea;
+  background: var(--ui-current);
 }
 .sv-lines {
   overflow-y: auto;

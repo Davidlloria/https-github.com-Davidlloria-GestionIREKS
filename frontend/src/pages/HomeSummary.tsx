@@ -74,7 +74,7 @@ function Trend({ sales, source, year, tone }: { sales: Point[]; source: string; 
         <path
           d={d}
           fill="none"
-          stroke={old ? '#8495b4' : tone}
+          stroke={old ? 'var(--ui-previous)' : tone}
           strokeWidth={old ? 2 : 2.6}
           strokeDasharray={old ? '5 4' : undefined}
           vectorEffect="non-scaling-stroke"
@@ -117,7 +117,7 @@ function Trend({ sales, source, year, tone }: { sales: Point[]; source: string; 
             {[previous, current].map((arr, j) =>
               arr.map((v, i) =>
                 v !== undefined ? (
-                  <i key={i} style={{ left: x(i) + '%', top: y(v) + '%', background: j ? tone : '#8495b4' }} />
+                  <i key={i} style={{ left: x(i) + '%', top: y(v) + '%', background: j ? tone : 'var(--ui-previous)' }} />
                 ) : null,
               ),
             )}
@@ -264,8 +264,8 @@ export function HomeSummary({ agenda, open }: { agenda: () => void; open: (v: Vi
         </button>
       </div>
       <div className="hs-pair">
-        <Trend sales={data.sales} year={year} source="IGSA" tone="#2278ef" />
-        <Trend sales={data.sales} year={year} source="IREKS" tone="#079d85" />
+        <Trend sales={data.sales} year={year} source="IGSA" tone="var(--ui-current)" />
+        <Trend sales={data.sales} year={year} source="IREKS" tone="var(--ui-current)" />
       </div>
       <div className="hs-pair hs-bottom">
         <article className="hs-activities">

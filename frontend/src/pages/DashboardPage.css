@@ -20,7 +20,7 @@
   font-variant-numeric: tabular-nums;
   --line: #dce5ef;
   --blue: #2563eb;
-  --space: clamp(8px, 1.45vh, 18px);
+  --space: var(--ui-space);
 }
 .db-shell * {
   box-sizing: border-box;
@@ -90,7 +90,7 @@
   flex-direction: column;
   min-height: 0;
   gap: var(--space);
-  padding: var(--space) clamp(12px, 1.6vw, 28px);
+  padding: var(--space);
 }
 .db-title,
 .db-card header,
