@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChartLine, ChartColumn, Box, Sigma, X } from 'lucide-react'
+import { ChartLine, ChartColumn, Box, Sigma, Euro, Weight, X } from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { apiGet, apiPatch, apiPost } from '../api/http'
 import { useCan } from '../session'
@@ -84,6 +84,9 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
   }
   const [previous, current] = data[idx]
   const delta = current - previous
+  const floor = Math.min(0, previous, current)
+  const range = Math.max(0, previous, current) - floor || 1
+  const unit = money ? '€' : 'kg'
   const signed = (v: number) => (v > 0 ? '+' : '') + fmt(v)
   const max = Math.max(1, ...data.flat().map(Math.abs)),
     lo = Math.min(0, ...data.flat()),
@@ -92,19 +95,31 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
   return (
     <article className="sd-chart">
       <div className="sd-controls" role="group" aria-label="Controles del gráfico">
-        <button disabled={!row} aria-pressed={mode === 'item'} onClick={() => graphMode('item')}>
+        <button
+          data-action="product"
+          disabled={!row}
+          aria-pressed={mode === 'item'}
+          onClick={() => graphMode('item')}
+        >
           <Box />
           Gráfico del producto
         </button>
-        <button disabled={!row} aria-pressed={mode === 'total'} onClick={() => graphMode('total')}>
+        <button
+          data-action="total"
+          disabled={!row}
+          aria-pressed={mode === 'total'}
+          onClick={() => graphMode('total')}
+        >
           <Sigma />
           Gráfico total
         </button>
-        <button onClick={() => B(!bar)}>
+        <button data-action="chart" onClick={() => B(!bar)}>
           {bar ? <ChartLine /> : <ChartColumn />}
           {bar ? 'Líneas' : 'Barras'}
         </button>
-        <button onClick={() => U(!money)}>Ver {money ? 'kg' : '€'}</button>
+        <button data-action="unit" onClick={() => U(!money)}>
+          {money ? <Weight /> : <Euro />}Ver {money ? 'kg' : '€'}
+        </button>
       </div>
       <header>
         <ChartLine />
@@ -180,19 +195,27 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
           </div>
           <section aria-label="Comparación mensual">
             <b>
-              {new Intl.DateTimeFormat('es-ES', { month: 'long' }).format(new Date(2020, idx, 1))} ·{' '}
-              {money ? '€' : 'kg'}
+              {new Intl.DateTimeFormat('es-ES', { month: 'long' }).format(new Date(2020, idx, 1))}
+              <span>{unit}</span>
             </b>
-            <span>
-              {filters.year}
-              <strong>{fmt(current)}</strong>
-            </span>
-            <span>
-              {filters.year - 1}
-              <strong>{fmt(previous)}</strong>
-            </span>
-            <span className={delta > 0 ? 'plus' : delta < 0 ? 'minus' : ''}>
-              Δ {signed(delta)} {money ? '€' : 'kg'}
+            {[current, previous].map((value, index) => (
+              <div className="sd-year" key={index}>
+                <span>
+                  {filters.year - index}
+                  <strong>{fmt(value)}</strong>
+                </span>
+                <div className="sd-track" aria-hidden="true">
+                  <i
+                    style={{
+                      marginLeft: ((Math.min(0, value) - floor) / range) * 100 + '%',
+                      width: (Math.abs(value) / range) * 100 + '%',
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+            <span className={'sd-delta ' + (delta > 0 ? 'plus' : delta < 0 ? 'minus' : '')}>
+              Δ {signed(delta)} {unit}
               <strong>{previous ? signed((100 * delta) / Math.abs(previous)) + ' %' : '—'}</strong>
             </span>
           </section>

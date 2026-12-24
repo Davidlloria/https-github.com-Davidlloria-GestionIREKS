@@ -128,6 +128,7 @@
   color: #a53043;
 }
 .salesdesk .sd-report {
+  margin-top: var(--ui-space);
   flex: 1 1 0;
   position: relative;
 }
@@ -263,8 +264,27 @@
   font-size: var(--ui-grid);
   border-radius: var(--ui-control);
 }
-.salesdesk .sd-controls button:last-child {
-  justify-content: center;
+.salesdesk .sd-controls [data-action='product'] {
+  --action: var(--ui-blue);
+}
+.salesdesk .sd-controls [data-action='total'] {
+  --action: var(--ui-purple);
+}
+.salesdesk .sd-controls [data-action='chart'] {
+  --action: var(--ui-amber);
+}
+.salesdesk .sd-controls [data-action='unit'] {
+  --action: var(--ui-green);
+}
+.salesdesk .sd-controls button[data-action] {
+  color: var(--action);
+  background: color-mix(in srgb, var(--action) 9%, white);
+  border-color: color-mix(in srgb, var(--action) 28%, white);
+}
+.salesdesk .sd-controls button[data-action]:is([aria-pressed='true'], :enabled:hover) {
+  background: var(--action);
+  border-color: var(--action);
+  color: white;
 }
 .salesdesk .sd-chart header {
   color: var(--green);
@@ -304,31 +324,57 @@
 }
 .salesdesk .sd-graph section {
   display: grid;
-  align-content: center;
-  gap: clamp(1px, 0.45vh, 6px);
-  width: clamp(184px, 15vw, 240px);
+  grid-template-rows: auto 1fr 1fr auto;
+  width: clamp(200px, 15vw, 240px);
+  align-self: center;
+  height: min(100%, 158px);
+  background: white;
+  border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius);
-  background: var(--ui-bg);
-  padding-inline: 8px;
-  font-size: var(--ui-grid);
-  font-weight: 600;
+  font:
+    600 var(--ui-grid)/1.2 'Segoe UI',
+    sans-serif;
 }
-.salesdesk .sd-graph section b:first-letter {
-  text-transform: uppercase;
-}
-.salesdesk .sd-graph section span {
+.salesdesk .sd-graph section :is(b, span) {
   display: flex;
   justify-content: space-between;
+  align-items: center;
 }
-.salesdesk .sd-graph section span:nth-child(2) {
-  color: var(--blue);
+.salesdesk .sd-graph section b {
+  background: var(--ui-bg);
+  border-radius: var(--ui-radius) var(--ui-radius) 0 0;
+  text-transform: capitalize;
 }
-.salesdesk .sd-graph section span:nth-child(3) {
-  color: var(--violet);
+.salesdesk .sd-graph section b span {
+  text-transform: none;
 }
-.salesdesk .sd-graph section span:last-child {
-  border-top: 1px solid var(--line);
-  padding-top: 3px;
+.salesdesk .sd-graph section :is(b, .sd-delta) {
+  padding: clamp(3px, 0.7vh, 9px) 9px;
+}
+.salesdesk .sd-year {
+  display: grid;
+  align-content: center;
+  padding-inline: 9px;
+  gap: 3px;
+  color: var(--ui-current);
+}
+.salesdesk .sd-year + .sd-year {
+  color: var(--ui-previous);
+}
+.salesdesk .sd-track {
+  background: var(--ui-bg);
+  height: clamp(4px, 0.6vh, 6px);
+  border-radius: 5px;
+}
+.salesdesk .sd-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+}
+.salesdesk .sd-delta {
+  border-radius: 0 0 var(--ui-radius) var(--ui-radius);
+  background: color-mix(in srgb, currentColor 8%, white);
 }
 .salesdesk .sd-mask {
   position: fixed;
