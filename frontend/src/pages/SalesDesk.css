@@ -1,3 +1,24 @@
+/* El enlace a Productos conserva Ventas montada, pero solo la vista activa ocupa el área completa. */
+#root .app-shell:has(.sales-workspace) {
+  max-width: none;
+}
+#root .app-shell:has(.sales-workspace) :is(.app-content, .view-panel, .sales-workspace) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.sales-workspace > div {
+  min-width: 0;
+}
 .salesdesk {
   --line: #dce4ef;
   --blue: #315bb3;

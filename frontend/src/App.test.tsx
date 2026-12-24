@@ -840,5 +840,8 @@ describe('App shell smoke', () => {
 
     fireEvent.click(getNav().getByRole('button', { name: 'Ventas' }))
     expect(await screen.findByRole('heading', { name: 'Ventas' })).toBeInTheDocument()
+    const sales = screen.getByRole('heading', { name: 'Ventas' }).closest('.sales-workspace')
+    expect(sales).toBeInTheDocument()
+    expect(sales).not.toHaveClass('view-panel')
   }, 15000)
 })

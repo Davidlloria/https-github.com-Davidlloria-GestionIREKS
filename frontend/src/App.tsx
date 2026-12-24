@@ -132,7 +132,7 @@ function App() {
       currentSubtitle={currentView.subtitle}
       navItems={VIEWS.filter(v=>can(v.key))}
     >
-      <section className="view-panel">
+      <section className={activeView === 'sales' ? 'sales-workspace' : 'view-panel'}>
         <AppErrorBoundary>
           {activeView === 'dashboard' && <DashboardPage onChangeView={key=>{if(can(key))setActiveView(key)}} />}
           {(activeView === 'sales' || target) && (
