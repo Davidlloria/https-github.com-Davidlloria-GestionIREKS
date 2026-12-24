@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChartLine, ChartColumn, X } from 'lucide-react'
+import { ChartLine, ChartColumn, Box, Sigma, X } from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { apiGet, apiPatch, apiPost } from '../api/http'
 import { useCan } from '../session'
@@ -12,6 +12,7 @@ import { base, report } from './salesReport'
 export type Monthly = { article: string; code: string; name: string; month: number; values: number[] }
 import { Records, type RecordRow } from './SalesRecords'
 type Props = {
+  graphMode: (mode: 'item' | 'total') => void
   mode: string
   filters: Filters
   row?: Row
@@ -63,7 +64,7 @@ export function SalesExtra(p: Props) {
     </div>
   )
 }
-function Graph({ series, filters, row, mode }: Props) {
+function Graph({ series, filters, row, mode, graphMode }: Props) {
   const [bar, B] = useState(false),
     [money, U] = useState(false),
     [idx, I] = useState(filters.month ? filters.month - 1 : Math.min(11, new Date().getMonth()))
@@ -90,15 +91,24 @@ function Graph({ series, filters, row, mode }: Props) {
     y = (n: number) => 5 + (88 * (max - n)) / (max - lo) + '%'
   return (
     <article className="sd-chart">
-      <header>
-        <ChartLine />
-        <b>{mode === 'total' ? 'Total filtrado' : row?.nombre || 'Evolución mensual'}</b> · {money ? '€' : 'kg'}
-        <div className="spacer" />
+      <div className="sd-controls" role="group" aria-label="Controles del gráfico">
+        <button disabled={!row} aria-pressed={mode === 'item'} onClick={() => graphMode('item')}>
+          <Box />
+          Gráfico del producto
+        </button>
+        <button disabled={!row} aria-pressed={mode === 'total'} onClick={() => graphMode('total')}>
+          <Sigma />
+          Gráfico total
+        </button>
         <button onClick={() => B(!bar)}>
-          <ChartColumn />
+          {bar ? <ChartLine /> : <ChartColumn />}
           {bar ? 'Líneas' : 'Barras'}
         </button>
         <button onClick={() => U(!money)}>Ver {money ? 'kg' : '€'}</button>
+      </div>
+      <header>
+        <ChartLine />
+        <b>{mode === 'total' ? 'Total filtrado' : row?.nombre || 'Evolución mensual'}</b> · {money ? '€' : 'kg'}
       </header>
       {series.loading ? (
         <p>Cargando evolución…</p>

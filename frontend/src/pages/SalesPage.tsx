@@ -1,5 +1,6 @@
+import { AppTableTotals } from '../components/AppTableTotals'
 import { useLayoutEffect, useEffect, useState, useRef } from 'react'
-import { FileSpreadsheet, Wrench, RefreshCw, Users, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { FileSpreadsheet, Wrench, RefreshCw, SlidersHorizontal, Sparkles } from 'lucide-react'
 import {
   getSalesAnnualSummary,
   listSalesAnnualClients,
@@ -423,25 +424,6 @@ function Desk({
           </button>
         </div>
       )}
-      <div className="sd-kpis">
-        {['Kilos ' + (y || '—'), 'Kilos ' + (y ? y - 1 : '—'), 'Variación en kg', 'Ventas ' + (y || '—')].map(
-          (label, i) => (
-            <article key={i} className={i === 2 ? tone(tot[7]) : ''}>
-              {label}
-              <strong>
-                {rows.length
-                  ? [
-                      fmt(tot[3]) + ' kg',
-                      fmt(tot[0]) + ' kg',
-                      tot[0] ? sign(tot[7]) + ' %' : '—',
-                      fmt(tot[5]) + ' €',
-                    ][i]
-                  : '—'}
-              </strong>
-            </article>
-          ),
-        )}
-      </div>
       <article className="sd-report ui-grid">
         <div className="sd-scroll" ref={table} onScroll={() => menu && setMenu(undefined)}>
           <table>
@@ -491,12 +473,12 @@ function Desk({
               ))}
             </tbody>
             {!!rows.length && (
-              <tfoot>
-                <tr>
-                  <td colSpan={2}>TOTAL</td>
-                  {tot.map(cell)}
-                </tr>
-              </tfoot>
+              <AppTableTotals
+                span={2}
+                cells={tot.map((value, i) =>
+                  i < 6 ? value : { value, kind: 'delta', unit: i === 7 || i === 9 ? '%' : '' },
+                )}
+              />
             )}
           </table>
           {!rows.length && (
@@ -505,21 +487,12 @@ function Desk({
             </p>
           )}
         </div>
-        <footer>
-          <button disabled={!selected} onClick={() => show('buyers')}>
-            <Users />
-            Clientes compradores
-          </button>
-          {igsa && (
-            <>
-              {action('detail', 'Detalle', !selected)}
-              {action('issues', 'Incidencias', !selected)}
-            </>
-          )}
-          <div className="spacer" />
-          {action('item', 'Gráfico del producto', !selected)}
-          {action('total', 'Gráfico total', !selected)}
-        </footer>
+        {igsa && (
+          <footer>
+            {action('detail', 'Detalle', !selected)}
+            {action('issues', 'Incidencias', !selected)}
+          </footer>
+        )}
         {menu && selected && menu.id === idOf(selected) && (
           <aside
             ref={popup}
@@ -546,7 +519,12 @@ function Desk({
       </article>
       <SalesExtra
         series={series}
-        key={key + mode + (['item', 'total'].includes(mode) ? '' : selected ? idOf(selected) : '')}
+        graphMode={show}
+        key={
+          key +
+          (['item', 'total'].includes(mode) ? 'graph' : mode) +
+          (['item', 'total'].includes(mode) ? '' : selected ? idOf(selected) : '')
+        }
         mode={mode}
         filters={filters}
         row={selected}
