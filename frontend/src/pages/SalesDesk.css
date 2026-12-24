@@ -31,8 +31,8 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 6px;
-  background: #f1f5fa;
+  padding: var(--gap);
+  background: #eff4fa;
   color: #21334e;
   font:
     clamp(12px, 0.94vw, 15px)/1.25 'Segoe UI',
