@@ -1,0 +1,276 @@
+.salesdesk dialog.ig-review {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1460px, calc(100vw - 24px));
+  height: calc(100dvh - 24px);
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  padding: var(--ui-space);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--ui-bg);
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.ig-review[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space);
+}
+.ig-review::backdrop {
+  background: #16294470;
+}
+.ig-review section {
+  flex: none;
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.ig-review :is(.ir-title, .ir-bar, .ir-tabs, .ir-files > div, label, [role='alert']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ig-review .ir-title {
+  font-size: 1.22em;
+  font-weight: 700;
+}
+.ig-review .ir-title small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--green);
+}
+.ig-review .ir-bar {
+  padding: 5px 12px;
+  background: #eaf0fa;
+  color: var(--blue);
+  gap: 14px;
+}
+.ig-review .ir-bar strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ig-review :is(.ir-title, .ir-bar) > button,
+.ig-review .ir-tabs label {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+}
+.ig-review input[type='number'] {
+  width: 7em;
+}
+.ig-review .ir-bar .ir-main {
+  background: var(--blue);
+  color: white;
+}
+.ig-review .ir-files {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+}
+.ig-review .ir-files > div {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0 7px;
+}
+.ig-review .ir-files label {
+  position: relative;
+  cursor: pointer;
+  flex: 1;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.ig-review .ir-files label:focus-within {
+  outline: 2px solid var(--blue);
+}
+.ig-review .ir-files input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.ig-review .ir-files b {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--blue);
+  font-weight: 500;
+}
+.ig-review .ir-files svg,
+.ig-review [role='alert'] svg {
+  width: 18px;
+  flex: none;
+  color: #ad423e;
+}
+.ig-review .ir-files > div:first-child svg {
+  color: var(--green);
+}
+.ig-review .ir-files button {
+  padding: 3px;
+  border: 0;
+}
+.ig-review [role='alert'] {
+  padding: 4px 12px;
+  background: #fff2d9;
+  color: #89420d;
+  overflow-wrap: anywhere;
+}
+.ig-review [role='alert'] button {
+  flex: none;
+  margin-left: auto;
+}
+.ig-review .ir-results {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.ig-review .ir-tabs {
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.ig-review .ir-tabs button {
+  border: 0;
+  background: white;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  color: #435369;
+  padding: 8px;
+}
+.ig-review .ir-tabs button[aria-pressed='true'] {
+  color: var(--blue);
+  border-color: currentColor;
+}
+.ig-review .ir-tabs input {
+  accent-color: var(--blue);
+}
+.ig-review .ir-list {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+#root .ig-review .ir-list :is(td, th) {
+  text-align: left;
+  max-width: 21vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .ig-review .ir-list td.ir-num {
+  text-align: right;
+}
+#root .ig-review .ir-list td[data-state]:not([data-state='']) {
+  background: #fff1cc;
+  color: #804a00;
+  font-weight: 600;
+}
+#root .ig-review .ir-list td[data-state='correcto'] {
+  background: #e6f4ee;
+  color: var(--green);
+}
+#root .ig-review .ir-list td[data-state='diferencia'] {
+  background: #ffe5cc;
+  color: #993f0a;
+}
+#root .ig-review .ir-list td:is([data-state='sin_correspondencia'], [data-state='referencia_ambigua']) {
+  background: #efeafa;
+  color: var(--violet);
+}
+#root .ig-review .ir-list td[data-state='posible_duplicado'] {
+  background: #ffe2e2;
+  color: #a42539;
+}
+.ig-review .ir-count {
+  background: #edf3fb;
+  color: #304b79;
+  border-top: 2px solid #5474ae;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+.ig-review .ir-source .ir-bar {
+  color: var(--green);
+  background: #e7f3ee;
+}
+.ig-review .ir-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 9px;
+  gap: 12px;
+}
+.ig-review .ir-sides div {
+  border-left: 3px solid var(--green);
+  padding-left: 9px;
+}
+.ig-review .ir-sides div + div {
+  border-color: var(--violet);
+}
+.ig-review .ir-sides strong {
+  color: var(--green);
+}
+.ig-review .ir-sides div + div strong {
+  color: var(--violet);
+}
+.ig-review .ir-sides span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ig-review .ir-info {
+  overflow: auto;
+  max-height: 20vh;
+  overflow-wrap: anywhere;
+}
+.ig-review .ir-info div {
+  padding: 5px 10px;
+}
+.ig-review .ir-info div:nth-child(even) {
+  background: #f2f6fa;
+}
+.ig-review .ir-empty {
+  padding: 20px;
+  text-align: center;
+  color: #486083;
+}
+.ig-review .ir-menu {
+  position: fixed;
+  width: 200px;
+  box-shadow: 0 4px 15px #16294433;
+  z-index: 5;
+}
+@media (max-height: 750px), (max-width: 1000px) {
+  .salesdesk dialog.ig-review {
+    padding: 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .ig-review .ir-files,
+  .ig-review .ir-sides {
+    gap: 5px;
+    padding: 4px;
+  }
+  .ig-review .ir-files label,
+  .ig-review .ir-tabs button {
+    padding: 3px;
+  }
+  .ig-review .ir-bar {
+    padding: 3px 7px;
+  }
+  .ig-review .ir-info {
+    max-height: 15vh;
+  }
+  .ig-review .ir-files > div {
+    gap: 1px;
+    padding: 0 2px;
+  }
+  .ig-review .ir-files label svg {
+    display: none;
+  }
+}

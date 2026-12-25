@@ -1,3 +1,4 @@
+import { SalesReview } from './SalesReview'
 import { useState } from 'react'
 import type { SalesAnnualSummaryRow as Row } from '../types/api'
 import { apiGet, apiPost, apiDelete, apiPostForm } from '../api/http'
@@ -11,6 +12,7 @@ type Preview = { rows: RecordRow[]; valid: number; total: number; issues: string
 type Op = { ok: boolean; message: string; warnings?: string[] }
 export function Tools({ filters, refresh }: { filters: Filters; refresh: () => void }) {
   const { source, year, month } = filters
+  const [review, showReview] = useState(false)
   const can = useCan(),
     write = can('sales', 2) && can('sales', 4)
   const [tab, T] = useState(write ? 'Importar' : 'Historial'),
@@ -19,8 +21,6 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
     [msg, S] = useState(''),
     [busy, B] = useState(false),
     [idx, I] = useState(0),
-    [review, R] = useState<Record<string, RecordRow[]>>(),
-    [view, V] = useState('products'),
     [filter, Q] = useState('')
   const history = useAsyncResource(
     () =>
@@ -116,6 +116,10 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
             disabled={busy}
             aria-pressed={k === tab}
             onClick={() => {
+              if (k === 'Revisión mensual') {
+                showReview(true)
+                return
+              }
               I(0)
               Q('')
               T(k)
@@ -126,6 +130,7 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
           </button>
         ))}
       </div>
+      {review && <SalesReview year={year} month={month} back={() => showReview(false)} />}
       {(msg || history.error || busy) && <p role="status">{busy ? 'Procesando…' : msg || history.error}</p>}
       {tab === 'Importar' ? (
         <>
@@ -186,45 +191,6 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
                   </button>
                 )}
               </footer>
-            </>
-          )}
-        </>
-      ) : tab === 'Revisión mensual' ? (
-        <>
-          <form
-            className="sd-line"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const form = new FormData(e.currentTarget)
-              const m = form.get('month')
-              for (const k of ['venta', 'muestra', 'promocion']) if (!(form.get(k) as File)?.size) form.delete(k)
-              void run(async () => {
-                R(undefined)
-                R(await apiPostForm(base + 'review?year=' + year + '&month=' + m, form))
-              })
-            }}
-          >
-            <label>
-              Mes <input type="number" min={1} max={12} name="month" defaultValue={month || 1} required />
-            </label>
-            {['workbook', 'venta', 'muestra', 'promocion'].map((k, i) => (
-              <label key={k}>
-                {['Excel IGSA', 'PDF de ventas', 'PDF de muestras', 'PDF de promociones'][i]}
-                <input type="file" required={!i} name={k} accept={i ? '.pdf' : '.xlsx,.xlsm'} />
-              </label>
-            ))}
-            <button disabled={busy}>Comparar</button>
-          </form>
-          {review && (
-            <>
-              <div className="sd-line">
-                {['products', 'lots', 'issues', 'lines'].map((k, i) => (
-                  <button aria-pressed={k === view} key={k} onClick={() => V(k)}>
-                    {['Productos', 'Lotes', 'Incidencias', 'Líneas'][i]}
-                  </button>
-                ))}
-              </div>
-              <Records rows={review[view]} />
             </>
           )}
         </>
