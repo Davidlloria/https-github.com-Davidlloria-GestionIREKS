@@ -543,3 +543,127 @@
 .salesdesk #sd-client-options small {
   color: #516482;
 }
+
+#root .salesdesk [data-issue='document'] {
+  background: #fef3c7;
+  color: #804900;
+}
+#root .salesdesk [data-issue='comparison'] {
+  background: #ffdfc0;
+  color: #913600;
+}
+#root .salesdesk [data-issue='both'] {
+  background: linear-gradient(110deg, #fef3c7 50%, #ffdfc0 50%);
+  color: #753200;
+}
+.salesdesk footer span[data-issue] {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.salesdesk footer small[role='alert'] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.salesdesk .sd-igsa {
+  padding-bottom: var(--ui-space);
+  gap: var(--ui-space);
+}
+.salesdesk .sd-igsa > header {
+  background: #eaf0fa;
+  color: #355698;
+  font-weight: 700;
+}
+.salesdesk .sd-igsa > .sd-scroll {
+  margin-inline: var(--ui-space);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 57vh;
+}
+.salesdesk .sd-igsa > .sd-line,
+.salesdesk .sd-igsa form .sd-line {
+  padding: 0 var(--ui-space);
+}
+.salesdesk .sd-igsa .sd-line strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.salesdesk .sd-igsa .sd-line select {
+  max-width: 22vw;
+}
+.salesdesk .sd-igsa form {
+  display: grid;
+  gap: var(--ui-space);
+}
+.salesdesk .sd-igsa form button,
+.salesdesk .sd-igsa output {
+  color: #23624f;
+  background: #e6f3ed;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.salesdesk .sd-igsa summary {
+  padding: 9px;
+  background: #eef3fb;
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.salesdesk .sd-igsa .igsa-notes {
+  max-height: 8vh;
+  overflow: auto;
+}
+.salesdesk .sd-igsa th[colspan] {
+  text-align: center;
+  background: #eaf0fa;
+}
+.salesdesk .sd-igsa th[colspan] + th[colspan] {
+  background: #e6f3ed;
+}
+.salesdesk .sd-igsa td:nth-child(2) {
+  max-width: 22vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.salesdesk .sd-igsa tr td[data-issue] {
+  text-align: right;
+}
+.salesdesk .sd-igsa table[aria-label] thead tr:nth-child(2) th {
+  text-align: right;
+}
+
+.salesdesk .sd-igsa > .sd-scroll:has(table[aria-label]) {
+  min-height: 100px;
+}
+.salesdesk .sd-igsa .sd-scroll:has(details) {
+  padding: 0;
+}
+.salesdesk .sd-igsa details + details {
+  border-top: 1px solid var(--line);
+}
+.salesdesk .sd-igsa .sd-line input[name='motivo'] {
+  flex: 1;
+  min-width: 145px;
+}
+@media (max-height: 800px) {
+  .salesdesk .sd-igsa {
+    gap: 6px;
+  }
+  .salesdesk .sd-igsa p {
+    margin-block: 1px;
+  }
+}
+
+.salesdesk .sd-igsa > .igsa-content:not([hidden]) {
+  display: contents;
+}
+.salesdesk .sd-igsa .igsa-content > .sd-scroll {
+  margin-inline: var(--ui-space);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 57vh;
+}

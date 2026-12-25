@@ -26,6 +26,10 @@ it('keeps the existing IGSA historical customer ID available in IREKS sales', as
 
 afterEach(cleanup)
 vi.mock('../api/http', () => ({ apiGet: vi.fn(async (path:string) =>
+  path.endsWith('/igsa/compare') ? ['Kg vendidos','Kg sin cargo'].map((dato,i)=>({articulo_id:'p1',codigo:'A1',nombre:'Miel',periodo:'2026-01',dato,igsa:12,ireks:i?12:10,diferencia:i?0:2,estado:i?'Coincide':'Diferencia'})) :
+  path.endsWith('/igsa/history') ? ['l1','l2'].map((raw_id,i)=>({raw_id,id:i,motivo:i?'Otro motivo':'Recuento',fecha:'2025-02-20',anterior:'{}',posterior:'{}'})) :
+  path.endsWith('/igsa/products') ? [] :
+  path.endsWith('/igsa/detail') ? [{raw_id:'l1',articulo_id:'p1',periodo:'2025-01',incidencias:['Diferencia entre documentos'],cantidad:2,peso:5,tipo:'Venta'}] :
   path.endsWith('/clientes/filters/clients') ? {items:[{id:'abc',name:'Panadería Sol',code:'12345'},{id:'def',name:'Casa',code:'900'}]} :
   path.endsWith('/workspace/clientes') ? {items:[]} :
   path.endsWith('/clientes/years') ? {items:[{year:2025},{year:2026}]} :
@@ -100,4 +104,36 @@ it('matches fragments of customer names and codes in Clientes', async ()=>{
   expect(input).toHaveValue('Panadería Sol')
   fireEvent.change(input,{target:{value:''}})
   expect(screen.getByText('Casa')).toBeInTheDocument()
+})
+
+it('marks IGSA periods, groups both concepts and scopes history to one line',async()=>{
+  vi.mocked(getSalesAnnualSummary).mockResolvedValue({
+    source: 'igsa', year: 2026, month: 0, acumulado: false, total: 1,
+    items: [{ articulo_id: 'p1', codigo: 'A1', nombre: 'Miel', fabricante_id: '', familia_id: '', subfamilia_id: '',
+      kilos_prev: 10, sc_prev: 0, ventas_prev: 20, kilos_curr: 12, sc_curr: 0, ventas_curr: 24,
+      delta_kg: 2, delta_kg_pct: 20, delta_ventas: 4, delta_ventas_pct: 20 }],
+  })
+
+  render(<SalesPage/>)
+  fireEvent.click(screen.getByText('IGSA'))
+  const product=await screen.findByText('Miel',{selector:'td'})
+  await waitFor(()=>expect(product).toHaveAttribute('data-issue','both'))
+  const cells=product.closest('tr')!.cells
+  expect(cells[4]).toHaveAttribute('data-issue','document')
+  expect(cells[5]).toHaveAttribute('data-issue','comparison')
+  expect(cells[6]).not.toHaveAttribute('data-issue')
+  fireEvent.click(screen.getByRole('button',{name:'Comparativa'}))
+  const comparison=await screen.findByRole('table',{name:'Comparativa por producto y periodo'})
+  expect(comparison.querySelectorAll('tbody tr')).toHaveLength(1)
+  expect(comparison).toHaveTextContent('Kg sin cargo')
+  fireEvent.click(screen.getByText('Cerrar'))
+  fireEvent.contextMenu(product)
+  fireEvent.click(screen.getByText('Ver incidencia'))
+  fireEvent.click(await screen.findByText('Historial de la línea'))
+  await screen.findByText(/Recuento/)
+  expect(screen.queryByText(/Otro motivo/)).toBeNull()
+  fireEvent.click(screen.getByText('Volver al detalle'))
+  fireEvent.click(screen.getByLabelText('Corregir línea'))
+  fireEvent.change(screen.getByLabelText('Envases'),{target:{value:'3'}})
+  expect(screen.getByText(/Kg resultantes/)).toHaveTextContent('15,00')
 })

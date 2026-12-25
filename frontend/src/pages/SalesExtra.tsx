@@ -1,3 +1,4 @@
+import { Comparison, History, LineHistory, Quantities } from './SalesIgsa'
 import { useState } from 'react'
 import { ChartLine, ChartColumn, Box, Sigma, Euro, Weight, X } from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -44,13 +45,21 @@ export function SalesExtra(p: Props) {
       }}
     >
       <article
-        className={mode === 'buyers' ? 'sd-dialog sd-buyers' : 'sd-dialog'}
+        className={
+          mode === 'buyers'
+            ? 'sd-dialog sd-buyers'
+            : ['issues', 'detail', 'compare', 'history'].includes(mode)
+              ? 'sd-dialog sd-igsa'
+              : 'sd-dialog'
+        }
         role="dialog"
         aria-modal="true"
         aria-label={titles[mode]}
       >
         <header>
-          {titles[mode]} · {filters.source.toUpperCase()} {mode !== 'buyers' && filters.year}
+          {titles[mode]}
+          {titles[mode].includes('IGSA') ? '' : ' · ' + filters.source.toUpperCase()}{' '}
+          {mode !== 'buyers' && mode !== 'history' && filters.year}
           <div className="spacer" />
           <button autoFocus onClick={close}>
             <X />
@@ -235,6 +244,7 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
 function Browse({ mode, filters, row, refresh }: Props) {
   const can = useCan(),
     edit = can('sales', 4)
+  const [history, toggleHistory] = useState(false)
   const [index, pick] = useState(0),
     [busy, lock] = useState(false),
     [msg, say] = useState(''),
@@ -283,97 +293,137 @@ function Browse({ mode, filters, row, refresh }: Props) {
           type="search"
           placeholder="Buscar…"
           onChange={(e) => {
+            toggleHistory(false)
+            set(false)
             pick(0)
             search(e.target.value)
           }}
         />
+        {lines && current && (
+          <button aria-pressed={history} onClick={() => toggleHistory(!history)}>
+            {history ? 'Volver al detalle' : 'Historial de la línea'}
+          </button>
+        )}
       </div>
       {error && <p role="alert">{errorText(Error(error))}</p>}
-      {comparison.loading ? <p>Comparando…</p> : !!diffs.length && <Records rows={diffs} />}
-      {result.loading ? (
-        <p>Cargando…</p>
-      ) : (
-        <Records
-          rows={rows}
-          cols={mode === 'history' ? ['fecha', 'motivo'] : undefined}
-          index={index}
-          choose={(i) => {
-            pick(i)
-            set(false)
-          }}
-        />
-      )}
-      {mode === 'history' && current && (
-        <Records
-          rows={['anterior', 'posterior'].map((k) => ({ versión: k, ...JSON.parse(String(current[k])) }))}
-        />
-      )}
-      {lines && current && edit && (
-        <form
-          key={String(current.raw_id)}
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const f = new FormData(e.currentTarget)
-            if (!confirm('¿Registrar esta revisión de IGSA? Se conservará el historial.')) return
-            lock(true)
-            try {
-              await apiPatch(igsa + encodeURIComponent(String(current.raw_id)), {
-                expected: current.snapshot,
-                reason: f.get('motivo'),
-                resolved: f.has('resolved'),
-                values: correct
-                  ? Object.fromEntries(
-                      ['articulo_id', 'tipo', 'cantidad', 'peso', 'euros'].map((k) => [k, f.get(k)]),
-                    )
-                  : null,
-              })
-              refresh()
-            } catch (err) {
-              say(errorText(err))
-            } finally {
-              lock(false)
-            }
-          }}
-        >
-          <div className="sd-line">
-            <label>
-              <input type="checkbox" checked={correct} onChange={(e) => set(e.target.checked)} /> Corregir línea
-            </label>
-            <label>
-              <input name="resolved" type="checkbox" defaultChecked={!!current.resuelta} /> Resuelta
-            </label>
-            <input required name="motivo" placeholder="Motivo de la revisión" />
-            <button disabled={busy || products.loading}>Guardar revisión</button>
-          </div>
-          {correct && (
+      {history && current && <LineHistory filters={filters} line={current} />}
+      <div className="igsa-content" hidden={history && !!current}>
+        {comparison.loading ? (
+          <p>Comparando…</p>
+        ) : (
+          !!diffs.length && (
+            <Comparison
+              rows={comparison.data.filter(
+                (d) =>
+                  diffs.some((x) => x.periodo === d.periodo) &&
+                  (row?.articulo_id ? d.articulo_id === row.articulo_id : d.codigo === row?.codigo),
+              )}
+            />
+          )
+        )}
+        {result.loading ? (
+          <p>Cargando…</p>
+        ) : mode === 'compare' ? (
+          <Comparison rows={rows} />
+        ) : mode === 'history' ? (
+          <History rows={rows} />
+        ) : (
+          <Records
+            rows={rows.map((r) => ({
+              Periodo: r.periodo,
+              Tipo: r.tipo,
+              Lote: r.lote,
+              Envases: r.cantidad,
+              'Kg/envase': r.peso,
+              Kg: r.kilos,
+              '€/kg': r.precio,
+              'Importe €': r.euros,
+              Caducidad: r.caducidad,
+              Resuelta: r.resuelta,
+              Origen: r.fuente,
+            }))}
+            index={index}
+            choose={(i) => {
+              pick(i)
+              set(false)
+            }}
+          />
+        )}
+        {lines && current && (
+          <p className="igsa-notes">
+            {(current.incidencias as string[]).join(' · ') ||
+              String(current.observaciones || 'Sin incidencias documentales.')}
+          </p>
+        )}
+        {lines && current && edit && (
+          <form
+            key={String(current.raw_id)}
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const f = new FormData(e.currentTarget)
+              if (!confirm('¿Registrar esta revisión de IGSA? Se conservará el historial.')) return
+              lock(true)
+              try {
+                await apiPatch(igsa + encodeURIComponent(String(current.raw_id)), {
+                  expected: current.snapshot,
+                  reason: f.get('motivo'),
+                  resolved: f.has('resolved'),
+                  values: correct
+                    ? Object.fromEntries(
+                        ['articulo_id', 'tipo', 'cantidad', 'peso', 'euros'].map((k) => [k, f.get(k)]),
+                      )
+                    : null,
+                })
+                refresh()
+              } catch (err) {
+                say(errorText(err))
+              } finally {
+                lock(false)
+              }
+            }}
+          >
             <div className="sd-line">
-              <select
-                required
-                name="articulo_id"
-                key={products.data.length}
-                defaultValue={String(current.articulo_id)}
-              >
-                <option value="">Selecciona producto</option>
-                {products.data.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-              <select name="tipo" defaultValue={String(current.tipo).toLowerCase().replace('ó', 'o')}>
-                {['venta', 'muestra', 'promocion', 's/c'].map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-              {['cantidad', 'peso', 'euros'].map((k) => (
-                <label key={k}>
-                  {k} <input name={k} type="number" step="any" required defaultValue={String(current[k] ?? '')} />
-                </label>
-              ))}
+              <label>
+                <input type="checkbox" checked={correct} onChange={(e) => set(e.target.checked)} /> Corregir línea
+              </label>
+              <label>
+                <input name="resolved" type="checkbox" defaultChecked={!!current.resuelta} /> Resuelta
+              </label>
+              <input required name="motivo" placeholder="Motivo de la revisión" />
+              <button disabled={busy || products.loading}>Guardar revisión</button>
             </div>
-          )}
-        </form>
-      )}
+            {correct && (
+              <div className="sd-line">
+                <select
+                  required
+                  name="articulo_id"
+                  key={products.data.length}
+                  defaultValue={String(current.articulo_id)}
+                >
+                  <option value="">Selecciona producto</option>
+                  {products.data.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <select name="tipo" defaultValue={String(current.tipo).toLowerCase().replace('ó', 'o')}>
+                  {['venta', 'muestra', 'promocion', 's/c'].map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+                <Quantities line={current} />
+              </div>
+            )}
+            {correct && (
+              <p>
+                La corrección no modifica el Excel ni el almacén. Una reimportación puede sustituirla. El historial
+                se conserva.
+              </p>
+            )}
+          </form>
+        )}
+      </div>
       {msg && <p role="alert">{msg}</p>}
     </>
   )

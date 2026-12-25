@@ -1,3 +1,4 @@
+import { useIgsaFlags, flagCell, productKey } from './useIgsaFlags'
 import { AppTableTotals } from '../components/AppTableTotals'
 import { useLayoutEffect, useEffect, useState, useRef } from 'react'
 import { FileSpreadsheet, Wrench, RefreshCw, SlidersHorizontal, Sparkles } from 'lucide-react'
@@ -247,6 +248,9 @@ function Desk({
         })
   const selected = rows.find((r) => idOf(r) === active) ?? rows[0],
     tot = totals(rows)
+  const flags = useIgsaFlags(filters, tick, result.data, table)
+  const selectedFlags = selected && flags.get(selected)
+  const noIssues = !selectedFlags && !flags.error
   const headings = [
     'Cód.',
     'Producto',
@@ -297,9 +301,9 @@ function Desk({
       </button>
     )
   }
-  function cell(n: number, i: number) {
+  function cell(n: number, i: number, r: Row) {
     return (
-      <td key={i} className={i >= 6 ? tone(n) : ''}>
+      <td key={i} {...flagCell(flags.get(r), i)} className={i >= 6 ? tone(n) : ''}>
         {i >= 6 ? sign(n) : fmt(n)}
         {i === 7 || i === 9 ? ' %' : ''}
       </td>
@@ -453,6 +457,7 @@ function Desk({
               {rows.map((r) => (
                 <tr
                   key={idOf(r)}
+                  data-product={igsa ? productKey(r) : undefined}
                   aria-selected={selected === r}
                   tabIndex={0}
                   onKeyDown={(e) => {
@@ -470,9 +475,11 @@ function Desk({
                     setMenu({ x: e.clientX, y: e.clientY, id: idOf(r) })
                   }}
                 >
-                  <td>{r.codigo}</td>
-                  <td title={r.nombre}>{r.nombre}</td>
-                  {keys.slice(2).map((k, i) => cell(Number(r[k]), i))}
+                  <td {...flagCell(flags.get(r), -1)}>{r.codigo}</td>
+                  <td title={r.nombre} {...flagCell(flags.get(r), -1, r.nombre)}>
+                    {r.nombre}
+                  </td>
+                  {keys.slice(2).map((k, i) => cell(Number(r[k]), i, r))}
                 </tr>
               ))}
             </tbody>
@@ -493,8 +500,17 @@ function Desk({
         </div>
         {igsa && (
           <footer>
+            <span data-issue="document">Documento</span>
+            <span data-issue="comparison">Comparativa</span>
+            {flags.loading && <small role="status">Revisando…</small>}
+            {flags.error && (
+              <small className="minus" role="alert" title={flags.error}>
+                Revisión incompleta · {flags.error}
+              </small>
+            )}
+            <div className="spacer" />
             {action('detail', 'Detalle', !selected)}
-            {action('issues', 'Incidencias', !selected)}
+            {action('issues', 'Incidencias', noIssues)}
           </footer>
         )}
         {menu && selected && menu.id === idOf(selected) && (
@@ -514,7 +530,7 @@ function Desk({
             {action('item', 'Ver gráfico')}
             {igsa && (
               <>
-                {action('issues', 'Ver incidencia')}
+                {action('issues', 'Ver incidencia', noIssues)}
                 {action('detail', 'Detalle de ventas')}
               </>
             )}
