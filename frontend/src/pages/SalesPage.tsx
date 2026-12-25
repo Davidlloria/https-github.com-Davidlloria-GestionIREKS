@@ -381,7 +381,11 @@ function Desk({
             <option value={0}>Mensual</option>
           </select>
         </label>
-        {!igsa && opt(customer ? 'Cliente' : 'Cliente/Distribuidor', clients.data, client, C)}
+        {customer ? (
+          <ClientFilter items={clients.data.items} value={client} select={C} />
+        ) : (
+          !igsa && opt('Cliente/Distribuidor', clients.data, client, C)
+        )}
         <label>
           Producto
           <input
@@ -533,5 +537,92 @@ function Desk({
         refresh={() => refresh(tick + 1)}
       />
     </section>
+  )
+}
+
+const foldClient = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+function ClientFilter({
+  items,
+  value,
+  select,
+}: SalesFilterOptionsResponse & { value: string; select: (id: string) => void }) {
+  const [query, setQuery] = useState<string | null>(null)
+  const [active, setActive] = useState(0)
+  const current = items.find((item) => item.id === value)
+  const term = foldClient(query ?? '')
+  const matches = term
+    ? items.filter((item) => foldClient(item.name).includes(term) || foldClient(item.code ?? '').includes(term))
+    : [{ id: '', name: 'Todos', code: '' }, ...items]
+  const open = query !== null
+  function search(text: string) {
+    setQuery(text)
+    setActive(0)
+  }
+  function choose(id: string) {
+    select(id)
+    setQuery(null)
+  }
+  return (
+    <div className="sd-client-filter">
+      <label>
+        Cliente
+        <input
+          type="search"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls="sd-client-options"
+          aria-activedescendant={open && matches[active] ? 'sd-client-' + active : undefined}
+          placeholder="Nombre o código"
+          value={query ?? current?.name ?? ''}
+          onFocus={(e) => e.target.select()}
+          onClick={() => {
+            if (!open) search('')
+          }}
+          onBlur={() => setQuery(null)}
+          onChange={(e) => {
+            search(e.target.value)
+            if (!e.target.value) select('')
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setQuery(null)
+            }
+            if (e.key === 'Enter' && open && matches[active]) {
+              e.preventDefault()
+              choose(matches[active].id)
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              if (!open) {
+                search('')
+                return
+              }
+              const next = Math.max(0, Math.min(matches.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)))
+              setActive(next)
+              document.getElementById('sd-client-' + next)?.scrollIntoView?.({ block: 'nearest' })
+            }
+          }}
+        />
+      </label>
+      {open && (
+        <div role="listbox" id="sd-client-options" aria-label="Clientes">
+          {matches.map((item, i) => (
+            <div
+              role="option"
+              id={'sd-client-' + i}
+              key={item.id}
+              aria-selected={i === active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(item.id)}
+            >
+              {item.name} {item.code && <small>{item.code}</small>}
+            </div>
+          ))}
+          {!matches.length && <div role="status">Sin coincidencias</div>}
+        </div>
+      )}
+    </div>
   )
 }

@@ -26,6 +26,8 @@ it('keeps the existing IGSA historical customer ID available in IREKS sales', as
 
 afterEach(cleanup)
 vi.mock('../api/http', () => ({ apiGet: vi.fn(async (path:string) =>
+  path.endsWith('/clientes/filters/clients') ? {items:[{id:'abc',name:'Panadería Sol',code:'12345'},{id:'def',name:'Casa',code:'900'}]} :
+  path.endsWith('/workspace/clientes') ? {items:[]} :
   path.endsWith('/clientes/years') ? {items:[{year:2025},{year:2026}]} :
   path.endsWith('/buyers') ? [{cliente_nombre:'Casa',kg_curr:100},{cliente_nombre:'Pan',kg_curr:12}] : [
   { article: 'p1', code: 'A1', name: 'Miel', month: 11, values: [10, 12, 40, 30] },
@@ -82,4 +84,20 @@ it('opens the selected product with its sales year', async () => {
   fireEvent.click(screen.getByText('Cerrar'))
   fireEvent.doubleClick(cell)
   expect(openProduct).toHaveBeenCalledWith({ article: 'p1', code: 'A1', year: 2026 })
+})
+
+it('matches fragments of customer names and codes in Clientes', async ()=>{
+  render(<SalesPage/>)
+  fireEvent.click(screen.getByText('Clientes'))
+  const input=screen.getByRole('combobox',{name:'Cliente'})
+  fireEvent.change(input,{target:{value:'DERI'}})
+  await screen.findByText('Panadería Sol')
+  expect(screen.queryByText('Casa')).toBeNull()
+  fireEvent.keyDown(input,{key:'Enter'})
+  await waitFor(()=>expect(apiGet).toHaveBeenCalledWith('/sales/workspace/clientes',expect.objectContaining({cliente_id:'abc'})))
+  fireEvent.change(input,{target:{value:'234'}})
+  fireEvent.click(screen.getByText('Panadería Sol'))
+  expect(input).toHaveValue('Panadería Sol')
+  fireEvent.change(input,{target:{value:''}})
+  expect(screen.getByText('Casa')).toBeInTheDocument()
 })
