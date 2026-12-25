@@ -74,48 +74,11 @@
   gap: 8px;
   padding: 10px;
 }
-.ig-review .ir-files > div {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 0 7px;
-}
-.ig-review .ir-files label {
-  position: relative;
-  cursor: pointer;
-  flex: 1;
-  padding: 8px 0;
-  font-weight: 600;
-}
-.ig-review .ir-files label:focus-within {
-  outline: 2px solid var(--blue);
-}
-.ig-review .ir-files input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  cursor: pointer;
-}
-.ig-review .ir-files b {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  color: var(--blue);
-  font-weight: 500;
-}
-.ig-review .ir-files svg,
+.ig-review .ir-files > div { min-width: 0; }
 .ig-review [role='alert'] svg {
   width: 18px;
   flex: none;
   color: #ad423e;
-}
-.ig-review .ir-files > div:first-child svg {
-  color: var(--green);
-}
-.ig-review .ir-files button {
-  padding: 3px;
-  border: 0;
 }
 .ig-review [role='alert'] {
   padding: 4px 12px;

@@ -1,3 +1,4 @@
+import { FileField } from '../components/FileField'
 import { Excel } from './SalesExcel'
 import { SalesWarnings } from './SalesWarnings'
 import { SalesReview } from './SalesReview'
@@ -141,20 +142,23 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
       {tab === 'Importar' ? (
         <>
           <div className="sd-line">
-            <label>
-              {source === 'ireks' ? 'JSON de IREKS' : 'Excel de ' + source.toUpperCase()}{' '}
-              <input
-                type="file"
-                disabled={busy}
-                accept={source === 'ireks' ? '.json' : '.xlsx,.xlsm'}
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  P(undefined)
-                  F(f)
-                  if (f) void transfer(f)
-                }}
-              />
-            </label>
+            <FileField
+              label={source === 'ireks' ? 'JSON de IREKS' : 'Excel de ' + source.toUpperCase()}
+              name={file?.name}
+              onClear={() => {
+                F(undefined)
+                P(undefined)
+                S('')
+              }}
+              disabled={busy}
+              accept={source === 'ireks' ? '.json' : '.xlsx,.xlsm'}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                P(undefined)
+                F(f)
+                if (f) void transfer(f)
+              }}
+            />
             {preview && (
               <b>
                 {preview.valid} de {preview.total} filas · {preview.issues.length} avisos{' '}

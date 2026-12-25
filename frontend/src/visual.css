@@ -885,3 +885,69 @@
 #root .ui-switch[aria-checked='true'] span::before {
   transform: translateX(16px);
 }
+
+/* Selector de archivos integrado */
+#root .ui-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  min-width: 0;
+  width: 100%;
+  flex: 1 1 280px;
+  container-type: inline-size;
+  color: var(--ui-ink);
+  font: var(--ui-font) "Segoe UI", sans-serif;
+}
+#root .ui-file-caption { font-weight: 600; }
+#root .ui-file-row {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  background: var(--ui-paper);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-control);
+  color: var(--ui-muted);
+  min-width: 0;
+}
+#root .ui-file-row input[hidden] { display: none; }
+#root .ui-file-row svg { width: 16px; height: 16px; flex: none; color: inherit; }
+#root .ui-file-name {
+  margin-inline: 6px;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .ui-file-name[title] { color: var(--ui-ink); }
+#root .ui-file .ui-file-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: auto;
+  gap: 6px;
+  min-width: 28px;
+  min-height: calc(var(--ui-btn) - 2px);
+  height: auto;
+  margin: 0;
+  padding: 0 5px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  font: inherit;
+  font-weight: 600;
+}
+#root .ui-file .ui-file-row .ui-file-browse {
+  padding-inline: 10px;
+  border-left: 1px solid var(--ui-line);
+  border-radius: 0 var(--ui-control) var(--ui-control) 0;
+  background: var(--ui-tint);
+  color: var(--ui-blue);
+}
+#root .ui-file .ui-file-row button:enabled:hover { background: var(--ui-selected); }
+#root .ui-file .ui-file-row button:focus-visible { outline: 2px solid var(--ui-blue); outline-offset: -2px; }
+@container (max-width: 245px) {
+  #root .ui-file-browse span, #root .ui-file-row > svg { display: none; }
+  #root .ui-file .ui-file-row .ui-file-browse { padding-inline: 6px; }
+}

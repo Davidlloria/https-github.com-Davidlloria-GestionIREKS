@@ -1,5 +1,6 @@
+import { FileField } from '../components/FileField'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Eye, Paperclip, PackageMinus, TriangleAlert, X } from 'lucide-react'
+import { Eye, PackageMinus, TriangleAlert, X } from 'lucide-react'
 import { apiPost, apiPostForm } from '../api/http'
 import { base, fmt, today, type Desk, type Receipt } from './orderLedger'
 
@@ -197,20 +198,17 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
           </label>
         </fieldset>
         <div className="od-reg-evidence">
-          <label>
-            <Paperclip />
-            {shortage ? 'Adjuntar justificante' : 'Añadir imágenes'}
-            <input
-              type="file"
-              multiple
-              disabled={busy}
-              accept={allowed}
-              onChange={(e) => {
-                attach(e.target.files)
-                e.target.value = ''
-              }}
-            />
-          </label>
+          <FileField
+            label={shortage ? 'Adjuntar justificante' : 'Añadir imágenes'}
+            placeholder={files.length ? 'Añadir más archivos' : 'Sin archivos seleccionados'}
+            multiple
+            disabled={busy}
+            accept={allowed}
+            onChange={(e) => {
+              attach(e.target.files)
+              e.target.value = ''
+            }}
+          />
           <small>{shortage ? 'PDF o imagen' : 'JPG, PNG o WEBP'} · Máx. 10 MB por archivo</small>
         </div>
         {!!files.length && (

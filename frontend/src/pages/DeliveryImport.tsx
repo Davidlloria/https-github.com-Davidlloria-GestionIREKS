@@ -1,3 +1,4 @@
+import { FileField } from '../components/FileField'
 import { useState } from 'react'
 import { FileCheck2, Upload, ArrowLeft, Check, X } from 'lucide-react'
 import { apiPostForm } from '../api/http'
@@ -124,18 +125,20 @@ export function DeliveryImport({ order, close, done }: Props) {
             <strong>
               Pedido {visibleNumber(order) || 'sin número'} · {date(order.pedido_fecha)}
             </strong>
-            <label>
-              Seleccionar albarán
-              <input
-                type="file"
-                accept=".pdf,.json,.csv,.xlsx,.xlsm"
-                disabled={busy}
-                onChange={(e) => {
-                  reset()
-                  setFile(e.target.files?.[0])
-                }}
-              />
-            </label>
+            <FileField
+              label="Seleccionar albarán"
+              name={file?.name}
+              onClear={() => {
+                reset()
+                setFile(undefined)
+              }}
+              accept=".pdf,.json,.csv,.xlsx,.xlsm"
+              disabled={busy}
+              onChange={(e) => {
+                reset()
+                setFile(e.target.files?.[0])
+              }}
+            />
             <small>PDF, Excel, CSV o JSON · Hasta 20 MB</small>
           </div>
         ) : (

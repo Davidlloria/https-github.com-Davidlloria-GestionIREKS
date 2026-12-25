@@ -315,7 +315,7 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
           <p>Campos obligatorios: almacen_id y articulo_id.</p>
           <p>Al confirmar, se actualizarán los productos con el mismo identificador y se crearán los nuevos.</p>
           {add && canEditProducts ? (
-            <ImportFile kind="productos" label="Elegir archivo" />
+            <ImportFile kind="productos" label="Archivo de productos" />
           ) : (
             <b>Necesitas permisos de creación y edición de productos para importar.</b>
           )}

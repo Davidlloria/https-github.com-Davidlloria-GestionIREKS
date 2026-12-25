@@ -1,3 +1,4 @@
+import { FileField } from '../components/FileField'
 import { useState, type FormEvent } from 'react'
 import { Sheet, Upload, Check, X, ArrowLeft } from 'lucide-react'
 import { apiPostForm } from '../api/http'
@@ -115,20 +116,22 @@ export function CadelsaImport({ warehouses, close, done }: Props) {
         )}
         {!preview ? (
           <div className="di-file">
-            <label>
-              Documento PDF o Excel (.xlsx){' '}
-              <input
-                aria-label="Documento"
-                type="file"
-                required
-                disabled={busy}
-                accept=".pdf,.xlsx"
-                onChange={(e) => {
-                  setFile(e.target.files?.[0])
-                  setError('')
-                }}
-              />
-            </label>
+            <FileField
+              caption="Documento PDF o Excel (.xlsx)"
+              name={file?.name}
+              onClear={() => {
+                setFile(undefined)
+                setError('')
+              }}
+              label="Documento"
+              required
+              disabled={busy}
+              accept=".pdf,.xlsx"
+              onChange={(e) => {
+                setFile(e.target.files?.[0])
+                setError('')
+              }}
+            />
           </div>
         ) : (
           <>

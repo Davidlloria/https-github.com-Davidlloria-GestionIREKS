@@ -1,3 +1,4 @@
+import { FileField } from '../components/FileField'
 import { useRef } from 'react'
 import { useState, type ReactNode } from 'react'
 import { X, ArrowUp, ArrowDown } from 'lucide-react'
@@ -228,41 +229,39 @@ export function ImportFile({
 }) {
   const [busy, set] = useState(false)
   return (
-    <label className="pr-upload">
-      {busy ? 'Importando…' : label}
-      <input
-        type="file"
-        aria-label={'Importar ' + kind}
-        disabled={busy}
-        accept=".csv,.xlsx,.json"
-        onChange={async (e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (
-            !file ||
-            !confirm('¿Importar ' + file.name + ' en ' + kind + '? Se actualizarán los registros coincidentes.')
+    <FileField
+      caption={busy ? 'Importando…' : label}
+      placeholder="CSV, Excel o JSON"
+      label={'Importar ' + kind}
+      disabled={busy}
+      accept=".csv,.xlsx,.json"
+      onChange={async (e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (
+          !file ||
+          !confirm('¿Importar ' + file.name + ' en ' + kind + '? Se actualizarán los registros coincidentes.')
+        )
+          return
+        set(true)
+        try {
+          const data = new FormData()
+          data.set('file', file)
+          const result = await apiPostForm<{ imported: number; errors: string[] }>(base + 'import/' + kind, data)
+          refresh?.()
+          alert(
+            result.imported +
+              ' importados · ' +
+              result.errors.length +
+              ' errores. ' +
+              result.errors.slice(0, 3).join(' '),
           )
-            return
-          set(true)
-          try {
-            const data = new FormData()
-            data.set('file', file)
-            const result = await apiPostForm<{ imported: number; errors: string[] }>(base + 'import/' + kind, data)
-            refresh?.()
-            alert(
-              result.imported +
-                ' importados · ' +
-                result.errors.length +
-                ' errores. ' +
-                result.errors.slice(0, 3).join(' '),
-            )
-          } catch (e) {
-            alert(errorText(e))
-          } finally {
-            set(false)
-          }
-        }}
-      />
-    </label>
+        } catch (e) {
+          alert(errorText(e))
+        } finally {
+          set(false)
+        }
+      }}
+    />
   )
 }

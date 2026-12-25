@@ -1,3 +1,4 @@
+import { FileField } from '../components/FileField'
 import { useEffect, useState, type FormEvent } from 'react'
 import { History, Paperclip, ListChecks, Eye, Trash2 } from 'lucide-react'
 import { apiDelete, apiGet, apiPut, apiPostForm } from '../api/http'
@@ -252,18 +253,16 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
             ))}
           </div>
           {add && (
-            <label className="ic-upload">
-              {t ? 'Adjuntar PDF o imagen' : 'Añadir imágenes'} · 10 MB máx.
-              <input
-                type="file"
-                multiple
-                accept={accept}
-                onChange={(e) => {
-                  attach(Array.from(e.target.files ?? []))
-                  e.target.value = ''
-                }}
-              />
-            </label>
+            <FileField
+              label={(t ? 'Adjuntar PDF o imagen' : 'Añadir imágenes') + ' · 10 MB máx.'}
+              placeholder="Seleccionar adjuntos"
+              multiple
+              accept={accept}
+              onChange={(e) => {
+                attach(Array.from(e.target.files ?? []))
+                e.target.value = ''
+              }}
+            />
           )}
         </>
       ) : view === 'history' && t ? (

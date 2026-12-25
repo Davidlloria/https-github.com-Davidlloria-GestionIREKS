@@ -1,3 +1,4 @@
+import { FileField } from '../components/FileField'
 import { useMemo, useState } from 'react'
 import {
   getApiProviderSettings,
@@ -694,16 +695,14 @@ export function SettingsPage() {
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Archivo JSON
-                    <input
-                      type="file"
-                      className="input"
-                      accept=".json,application/json"
-                      onChange={(event) => setImportOrdersFile(event.target.files?.[0] ?? null)}
-                      disabled={importOrdersLoading}
-                    />
-                  </label>
+                  <FileField
+                    label="Archivo JSON"
+                    name={importOrdersFile?.name}
+                    onClear={() => setImportOrdersFile(null)}
+                    accept=".json,application/json"
+                    onChange={(event) => setImportOrdersFile(event.target.files?.[0] ?? null)}
+                    disabled={importOrdersLoading}
+                  />
                 </div>
                 <div className="toolbar">
                   <button

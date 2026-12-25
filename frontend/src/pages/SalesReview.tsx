@@ -1,5 +1,6 @@
+import { FileField } from '../components/FileField'
 import { useState, useMemo, useRef, useLayoutEffect } from 'react'
-import { Files, FileSpreadsheet, FileText, X, GitCompare, ScanSearch, AlertTriangle } from 'lucide-react'
+import { Files, X, GitCompare, ScanSearch, AlertTriangle } from 'lucide-react'
 import { apiPostForm } from '../api/http'
 import { base } from './salesReport'
 import { errorText, fmt } from './productData'
@@ -351,44 +352,27 @@ export function SalesReview({ year, month, back }: { year: number; month: number
           <div className="ir-files">
             {fields.map((field, i) => (
               <div key={field}>
-                <label>
-                  {i ? <FileText /> : <FileSpreadsheet />}
-                  <span>
-                    {titles[i]}
-                    <b title={files[field]?.name}>
-                      {files[field]?.name || (i ? 'Añadir PDF' : 'Seleccionar Excel')}
-                    </b>
-                  </span>
-                  <input
-                    type="file"
-                    aria-label={titles[i]}
-                    disabled={busy}
-                    accept={i ? '.pdf' : '.xlsx,.xlsm'}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) {
-                        reset()
-                        F({ ...files, [field]: file })
-                      }
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
-                {files[field] && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={'Quitar ' + titles[i]}
-                    onClick={() => {
-                      const next = { ...files }
-                      delete next[field]
+                <FileField
+                  name={files[field]?.name}
+                  placeholder={i ? 'Añadir PDF' : 'Seleccionar Excel'}
+                  onClear={() => {
+                    const next = { ...files }
+                    delete next[field]
+                    reset()
+                    F(next)
+                  }}
+                  label={titles[i]}
+                  disabled={busy}
+                  accept={i ? '.pdf' : '.xlsx,.xlsm'}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) {
                       reset()
-                      F(next)
-                    }}
-                  >
-                    <X />
-                  </button>
-                )}
+                      F({ ...files, [field]: file })
+                    }
+                    e.target.value = ''
+                  }}
+                />
               </div>
             ))}
           </div>
