@@ -1,5 +1,8 @@
 """Operaciones de Ventas compartidas con los servicios de escritorio."""
 import json
+import logging
+from contextlib import contextmanager
+from app.services.sales_reconciliation_service import SalesOpResult
 from datetime import datetime
 from sqlalchemy import inspect, text
 from app.core.database import engine
@@ -57,14 +60,29 @@ def record(action, detail, result):
     return result
 
 
-def history():
+@contextmanager
+def audit_failure(action, detail, enabled=True):
+    try:
+        yield
+    except Exception as exc:
+        if enabled:
+            try:
+                reason = getattr(exc, "detail", None) or str(exc) or type(exc).__name__
+                record(action, detail, SalesOpResult(False, str(reason)))
+            except Exception:
+                logging.exception("Error al registrar el fallo de Ventas")
+        raise
+
+
+def history(action="all"):
     # El método de escritorio crea la tabla al leerla. Evitar DDL en GET.
     if not inspect(engine).has_table("sales_tools_history"):
         return []
     with engine.connect() as conn:
         return [dict(r) for r in conn.execute(text(
-            "SELECT created_at,action,detail,status,message,warnings_json FROM sales_tools_history ORDER BY id DESC LIMIT 200"
-        )).mappings()]
+            "SELECT created_at,action,detail,status,message,warnings_json FROM sales_tools_history "
+            "WHERE :action = 'all' OR action = :action ORDER BY id DESC LIMIT 200"
+        ), {"action": action}).mappings()]
 
 
 def transfer(service, path, source, commit, replace):
@@ -96,7 +114,6 @@ def export(action, title, headers, rows):
     import os
     from uuid import uuid4
     from app.services.report_export_service import ReportExportService
-    from app.services.sales_reconciliation_service import SalesOpResult
 
     service = ReportExportService()
     suffix = "xlsx" if action == "excel" else "pdf"
@@ -108,8 +125,8 @@ def export(action, title, headers, rows):
                              [[safe(x) for x in row] for row in rows], "Ventas", column_formats=tuple("#,##0.00" for _ in headers))
     else:
         service.export_pdf(path, title, headers, rows)
-    record("export", title, SalesOpResult(True, str(path)))
     os.startfile(str(path), "print" if action == "print" else "open")
+    record("export", title, SalesOpResult(True, str(path)))
     return {"path": str(path)}
 
 
@@ -193,23 +210,51 @@ def grouped(service, source, year, month, accumulated, client, filters, groups, 
     return export("excel", f"Ventas {source.upper()} {year}", headers+["Δ kg", "Δ kg %", "Δ €", "Δ € %"], rows)
 
 
+def raw_workbook():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    book = Workbook()
+    book.remove(book.active)
+    schema = inspect(engine)
+    for table, title in (("ventas_import_lotes", "Ventas import lotes"), ("ventas_mensuales_raw", "Ventas mensuales raw")):
+        if not schema.has_table(table):
+            continue
+        columns = [r["name"] for r in schema.get_columns(table)]
+        ws = book.create_sheet(title)
+        ws.append(columns)
+        ws.freeze_panes = "A2"
+        widths = [max(10, len(name)) for name in columns]
+        for cell in ws[1]:
+            cell.font = Font(bold=True, color="FF14213D")
+            cell.fill = PatternFill("solid", fgColor="E8EEF7")
+        for row in SalesToolsService().read_table_rows(table, columns):
+            values = []
+            for i, value in enumerate(row):
+                if isinstance(value, bytes):
+                    value = value.decode("utf8", errors="replace")
+                if isinstance(value, str) and value.startswith("="):
+                    value = "'" + value
+                widths[i] = max(widths[i], len(str(value)))
+                values.append(value)
+            ws.append(values)
+        for i, width in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(i)].width = min(width + 2, 42)
+    if not book.worksheets:
+        raise ValueError("No hay tablas de ventas IREKS para exportar.")
+    return book
+
+
 def export_raw():
     import os
     from uuid import uuid4
-    from openpyxl import Workbook
     from app.services.report_export_service import ReportExportService
-    from app.services.sales_reconciliation_service import SalesOpResult
 
-    book = Workbook(write_only=True)
+    book = raw_workbook()
     path = ReportExportService().default_path("Ventas_IREKS_" + uuid4().hex[:10], "xlsx", folder="sales")
-    for table, title in (("ventas_import_lotes", "Ventas import lotes"), ("ventas_mensuales_raw", "Ventas mensuales raw")):
-        columns = [r["name"] for r in inspect(engine).get_columns(table)]
-        ws = book.create_sheet(title)
-        ws.append(columns)
-        for row in SalesToolsService().read_table_rows(table, columns):
-            ws.append(["'" + v if isinstance(v, str) and v.startswith("=") else v for v in row])
     path.parent.mkdir(parents=True, exist_ok=True)
     book.save(path)
-    record("export", "Ventas IREKS", SalesOpResult(True, str(path)))
     os.startfile(str(path))
+    record("export", "Ventas IREKS", SalesOpResult(True, str(path)))
     return {"path": str(path)}

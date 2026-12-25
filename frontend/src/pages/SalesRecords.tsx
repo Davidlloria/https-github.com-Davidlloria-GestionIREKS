@@ -18,10 +18,12 @@ export function Records({
   rows,
   cols,
   choose,
+  activate,
   index,
 }: {
   rows: RecordRow[]
   cols?: string[]
+  activate?: (i: number) => void
   choose?: (i: number) => void
   index?: number
 }) {
@@ -47,8 +49,9 @@ export function Records({
               key={i}
               tabIndex={choose ? 0 : undefined}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') choose?.(i)
+                if (e.key === 'Enter') (activate ?? choose)?.(i)
               }}
+              onDoubleClick={() => activate?.(i)}
               onClick={() => choose?.(i)}
               aria-selected={index === i}
             >

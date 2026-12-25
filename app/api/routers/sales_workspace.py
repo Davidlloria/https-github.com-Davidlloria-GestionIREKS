@@ -91,8 +91,8 @@ def correct(raw_id: str, change: Revision, service=Depends(get_sales_annual_comp
 
 
 @router.get("/history")
-def history():
-    return desk.history()
+def history(action: Literal["all", "import", "export", "revert"] = "all"):
+    return desk.history(action)
 
 
 @router.get("/lots")
@@ -104,10 +104,11 @@ def lots(service=Depends(get_sales_reconciliation_service)):
 def revert(lot: str, confirmation: str, service=Depends(get_sales_reconciliation_service)):
     if confirmation != lot:
         raise bad_request("Confirma el lote seleccionado.")
-    result = service.delete_all_clientes_imports() if lot == "ALL" else service.delete_clientes_import_lote(lot)
+    with desk.audit_failure("revert", lot):
+        result = service.delete_all_clientes_imports() if lot == "ALL" else service.delete_clientes_import_lote(lot)
+    desk.record("revert", lot, result)
     if not result.ok:
         raise bad_request(result.message)
-    desk.record("revert", lot, result)
     return {"ok": True}
 
 
@@ -115,14 +116,15 @@ def revert(lot: str, confirmation: str, service=Depends(get_sales_reconciliation
 async def transfer(source: Source, file: UploadFile, commit: bool = False, replace: bool = False,
                    service=Depends(get_sales_reconciliation_service)):
     suffixes = {".json"} if source == "ireks" else {".xlsx", ".xlsm"}
-    tmp = await upload_to_temp_file_path(file, field_name="Ventas", allowed_suffixes=suffixes)
-    try:
-        with TemporaryDirectory() as folder, checked():
-            path = Path(folder) / Path(file.filename).name
-            tmp.replace(path)
-            return desk.transfer(service, path, source, commit, replace)
-    finally:
-        tmp.unlink(missing_ok=True)
+    with desk.audit_failure("import", f"{source} · {Path(file.filename or '').name}", commit):
+        tmp = await upload_to_temp_file_path(file, field_name="Ventas", allowed_suffixes=suffixes)
+        try:
+            with TemporaryDirectory() as folder, checked():
+                path = Path(folder) / Path(file.filename).name
+                tmp.replace(path)
+                return desk.transfer(service, path, source, commit, replace)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 @router.post("/review")
@@ -161,7 +163,7 @@ class Report(BaseModel):
 
 @router.post("/report/{action}")
 def report(action: Literal["excel", "pdf", "print"], data: Report):
-    with checked():
+    with checked(), desk.audit_failure("export", data.title):
         return desk.export(action, data.title, data.headers, data.rows)
 
 
@@ -172,12 +174,12 @@ class Groups(Selection):
 
 @router.post("/grouped")
 def grouped(q: Groups, service=Depends(get_sales_annual_comparison_service)):
-    with checked():
+    with checked(), desk.audit_failure("export", "Ventas agrupadas"):
         return desk.grouped(service, q.source, q.year, q.month, q.acumulado, q.cliente_id,
                             Selection.model_validate(q.model_dump()).filters(), q.groups, q.subtotals)
 
 
 @router.post("/raw")
 def raw():
-    with checked():
+    with checked(), desk.audit_failure("export", "Ventas IREKS"):
         return desk.export_raw()

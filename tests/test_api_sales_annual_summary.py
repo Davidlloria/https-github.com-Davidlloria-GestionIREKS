@@ -662,3 +662,57 @@ def test_sales_excel_screen_order(api_client, tmp_path, monkeypatch):
     assert [r["cells"] for r in data["rows"][:-1]]==rows
     assert data["rows"][-1]["cells"][8]==10
     assert workbook(data).active["B4"].data_type=="s"
+
+
+def test_sales_history_and_raw_destination(api_client, tmp_path, monkeypatch):
+    from app.api.routers import sales_excel as excel
+    from app.services import sales_tools_service as tools, sales_workspace as desk
+    from sqlalchemy import create_engine
+    from openpyxl import load_workbook
+
+    db = create_engine(f"sqlite:///{tmp_path / 'test.sqlite'}")
+    monkeypatch.setattr(tools, "engine", db)
+    monkeypatch.setattr(desk, "engine", db)
+    monkeypatch.setattr(excel.local, "PREFS", tmp_path / "prefs")
+    monkeypatch.setattr(excel.local, "choose_folder", lambda *_: str(tmp_path))
+    url = "/sales/workspace/"
+    history = url + "history?action="
+    assert api_client.get(history+"unknown").status_code == 422
+    assert api_client.get(history+"all").json() == []
+    for commit in ("false", "true"):
+        response = api_client.post(url+"import/igsa?commit="+commit, files={"file": ("bad.json", b"[]")})
+        assert response.status_code == 400
+    errors = api_client.get(history+"import").json()
+    assert len(errors) == 1 and errors[0]["status"] == "ERROR"
+    with db.begin() as conn:
+        for table in ("ventas_import_lotes", "ventas_mensuales_raw"):
+            conn.exec_driver_sql(f"CREATE TABLE {table} (codigo TEXT)")
+            conn.exec_driver_sql(f"INSERT INTO {table} VALUES ('=test'), ('abcdefghijklmnop')")
+        conn.exec_driver_sql("INSERT INTO sales_tools_history (created_at,action,detail,status,message,warnings_json) "
+                             "VALUES (?,'revert','test','OK','','[]')", [("now",) for _ in range(201)])
+    assert len(api_client.get(history+"all").json()) == 200
+    assert api_client.get(history+"import").json() == errors
+    url += "excel/"
+    token = api_client.post(url+"tables").json()["token"]
+    api_client.post(url+"folder/"+token).raise_for_status()
+    save = url+"save/"+token
+    target = tmp_path / "datos.xlsx"
+    target.write_bytes(b"original")
+    assert api_client.post(save, json={"name":"datos"}).json()["exists"]
+    assert not api_client.get(history+"export").json()
+    with monkeypatch.context() as patch:
+        def fail(*args):
+            raise OSError("archivo bloqueado")
+        patch.setattr(excel.local, "write_book", fail)
+        assert api_client.post(save, json={"name":"datos","replace":True}).status_code == 400
+    assert target.read_bytes() == b"original"
+    api_client.post(save, json={"name":"datos","replace":True}).raise_for_status()
+    assert [r["status"] for r in api_client.get(history+"export").json()] == ["OK","ERROR"]
+    book = load_workbook(target)
+    assert len(book.worksheets) == 2
+    for sheet in book:
+        assert sheet.freeze_panes == "A2" and sheet["A1"].font.bold
+        assert sheet.column_dimensions["A"].width == 18
+        assert sheet["A2"].data_type == "s"
+    book.close()
+    db.dispose()

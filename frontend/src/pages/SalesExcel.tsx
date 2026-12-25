@@ -37,7 +37,7 @@ function asRow(r: Row) {
     r.delta_ventas_pct,
   ]
 }
-export function Excel({ filters, rows, filterLabels }: { filters: Filters; rows: Row[]; filterLabels: string }) {
+export function Excel({ filters, rows, filterLabels, back }: { back?: () => void; filters: Filters; rows: Row[]; filterLabels: string }) {
   const [advanced, mode] = useState(true),
     [groups, group] = useState(['Mes']),
     [sub, subtotal] = useState(true)
@@ -63,6 +63,7 @@ export function Excel({ filters, rows, filterLabels }: { filters: Filters; rows:
     'Δ €',
     'Δ € %',
   ]
+  const raw = !!back
   const payload = JSON.stringify({
     ...filters,
     filter_labels: filterLabels,
@@ -78,7 +79,7 @@ export function Excel({ filters, rows, filterLabels }: { filters: Filters; rows:
       setPreview(undefined)
       say('')
       done(undefined)
-      apiPost<Preview>(url + 'preview', { ...JSON.parse(payload), previous: token.current })
+      apiPost<Preview>(url + (raw ? 'tables' : 'preview'), raw ? {} : { ...JSON.parse(payload), previous: token.current })
         .then((p) => {
           if (!stopped) {
             token.current = p.token
@@ -93,7 +94,7 @@ export function Excel({ filters, rows, filterLabels }: { filters: Filters; rows:
       stopped = true
       clearTimeout(timer)
     }
-  }, [payload, tick])
+  }, [payload, tick, raw])
   function change(fn: () => void) {
     setPreview(undefined)
     say('')
@@ -163,7 +164,16 @@ export function Excel({ filters, rows, filterLabels }: { filters: Filters; rows:
     )
   }
   return (
-    <div className="sx">
+    <div className={raw ? 'sx sx-raw' : 'sx'}>
+      {back ? (
+        <section>
+          <div className="sx-bar">
+            <Table2 /> TABLAS IREKS
+            <button disabled={busy} onClick={back}>Volver</button>
+          </div>
+          <p>Se exportarán todos los lotes de importación y las ventas mensuales originales en hojas separadas, sin aplicar los filtros de pantalla.</p>
+        </section>
+      ) : <>
       <section>
         <div className="sx-bar">
           <Settings2 /> CONFIGURACIÓN <span>{rows.length} productos</span>
@@ -273,9 +283,10 @@ export function Excel({ filters, rows, filterLabels }: { filters: Filters; rows:
           <div role="status">{message ? 'Vista previa no disponible' : 'Preparando la vista previa…'}</div>
         )}
       </section>
+      </>}
       <section className="sx-target">
         <div className="sx-bar">
-          <FolderOpen /> DESTINO <span>Libro de Excel · 12 columnas</span>
+          <FolderOpen /> DESTINO <span>{raw ? 'Libro completo de IREKS' : 'Libro de Excel · 12 columnas'}</span>
         </div>
         <fieldset disabled={!preview || busy || !!saved}>
           <div>

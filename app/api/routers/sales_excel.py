@@ -1,5 +1,6 @@
 """Previsualización y exportación local de Ventas por usuario."""
 from dataclasses import dataclass
+from datetime import datetime
 import os
 from pathlib import Path
 from secrets import token_urlsafe
@@ -57,6 +58,16 @@ def preview_excel(q: Options, request: Request, service=Depends(get_sales_annual
     actor = request.state.actor
     with checked():
         data = sales_excel.preview(service, q, Selection.model_validate(q.model_dump()).filters())
+    return prepare(actor, data, q.previous)
+
+
+@router.post("/tables")
+def prepare_tables(request: Request):
+    name = datetime.now().strftime("ventas_ireks_%Y%m%d_%H%M%S.xlsx")
+    return prepare(request.state.actor, {"title": "Tablas IREKS", "raw": True, "name": name})
+
+
+def prepare(actor, data, previous=""):
     token = token_urlsafe()
     folder = local.last_folder(f"sales-{actor}")
     with lock:
@@ -65,10 +76,10 @@ def preview_excel(q: Options, request: Request, service=Depends(get_sales_annual
                 del jobs[key]
         while len(jobs) >= 24:
             del jobs[next(iter(jobs))]
-        old = jobs.get(q.previous)
+        old = jobs.get(previous)
         if old and old.actor == actor and not old.saved:
             folder = old.folder
-            del jobs[q.previous]
+            del jobs[previous]
         jobs[token] = Job(actor, data, folder, monotonic()+1800)
     return {**data, "token": token, "folder": str(folder)}
 
@@ -96,20 +107,21 @@ def save_sales_excel(token: str, body: local.Destination, request: Request):
         job = lookup(request, token)
         if job.saved:
             raise ValueError("Este informe ya está guardado.")
-        path = job.folder / local.filename(body.name)
-        if job.folder.resolve(strict=True) != job.folder or path.is_symlink():
-            raise ValueError("Selecciona otro destino.")
-        replacing = path.exists()
-        if replacing:
-            if not path.is_file():
-                raise ValueError("El destino no es un archivo.")
-            stat = path.stat()
-            identity = (path, stat.st_ino, stat.st_size, stat.st_mtime_ns)
-            if not body.replace or job.overwrite != identity:
-                job.overwrite = identity
-                return {"exists": True, "path": str(path)}
-        book = sales_excel.workbook(job.data)
-        local.write_book(book, path, replacing)
+        with sales_workspace.audit_failure("export", job.data["title"]):
+            path = job.folder / local.filename(body.name)
+            if job.folder.resolve(strict=True) != job.folder or path.is_symlink():
+                raise ValueError("Selecciona otro destino.")
+            replacing = path.exists()
+            if replacing:
+                if not path.is_file():
+                    raise ValueError("El destino no es un archivo.")
+                stat = path.stat()
+                identity = (path, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+                if not body.replace or job.overwrite != identity:
+                    job.overwrite = identity
+                    return {"exists": True, "path": str(path)}
+            book = sales_workspace.raw_workbook() if job.data.get("raw") else sales_excel.workbook(job.data)
+            local.write_book(book, path, replacing)
         job.saved = path
         warnings = []
         try:

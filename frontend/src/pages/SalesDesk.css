@@ -667,3 +667,21 @@
   border-radius: 8px;
   max-height: 57vh;
 }
+
+.salesdesk .sales-warnings td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.salesdesk .sales-warnings th:last-child {
+  width: 52%;
+}
+.salesdesk .sales-warnings th:first-child {
+  width: 10%;
+}
+.salesdesk .sd-dialog:has(.sx-raw) {
+  height: auto;
+  width: min(1100px, 96vw);
+}
+.salesdesk .sx.sx-raw {
+  flex: none;
+}

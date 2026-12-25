@@ -1,16 +1,21 @@
+import { Excel } from './SalesExcel'
+import { SalesWarnings } from './SalesWarnings'
 import { SalesReview } from './SalesReview'
 import { useState } from 'react'
-import { apiGet, apiPost, apiDelete, apiPostForm } from '../api/http'
+import { apiGet, apiDelete, apiPostForm } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { useCan } from '../session'
 import type { Filters } from './SalesPage'
-import { base } from './salesReport'
+import { base, warningsOf } from './salesReport'
 import { Records, type RecordRow } from './SalesRecords'
 import { errorText } from './productData'
 type Preview = { rows: RecordRow[]; valid: number; total: number; issues: string[]; duplicates?: number }
 type Op = { ok: boolean; message: string; warnings?: string[] }
 export function Tools({ filters, refresh }: { filters: Filters; refresh: () => void }) {
   const { source, year, month } = filters
+  const [action, setAction] = useState('all')
+  const [tables, showTables] = useState(false)
+  const [warnings, showWarnings] = useState<string[]>([])
   const [review, showReview] = useState(false)
   const can = useCan(),
     write = can('sales', 2) && can('sales', 4)
@@ -24,14 +29,15 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
   const history = useAsyncResource(
     () =>
       ['Historial', 'Lotes'].includes(tab)
-        ? apiGet<RecordRow[]>(base + (tab === 'Lotes' ? 'lots' : 'history'))
+        ? apiGet<RecordRow[]>(base + (tab === 'Lotes' ? 'lots' : 'history?action=' + action))
         : Promise.resolve([]),
     [],
-    [tab],
+    [tab, action, tables],
   )
-  const records = history.data.filter(
-    (r) => !filter || JSON.stringify(r).toLowerCase().includes(filter.toLowerCase()),
-  )
+  const records =
+    history.loading || history.error
+      ? []
+      : history.data.filter((r) => !filter || JSON.stringify(r).toLowerCase().includes(filter.toLowerCase()))
   const lot = records[idx]
   async function run(fn: () => Promise<void>) {
     B(true)
@@ -90,17 +96,18 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
       refresh()
     })
   }
+  const warningCount = warningsOf(lot?.warnings_json).length
+  if (tables) return <Excel filters={filters} rows={[]} filterLabels="" back={() => showTables(false)} />
+  if (warnings.length) return <SalesWarnings warnings={warnings} back={() => showWarnings([])} />
+  const openWarnings = (i: number) => {
+    I(i)
+    showWarnings(warningsOf(records[i]?.warnings_json))
+  }
   return (
     <>
       <div className="sd-line">
         {source === 'ireks' && can('sales', 2) && (
-          <button
-            disabled={busy}
-            onClick={() => {
-              if (confirm('¿Exportar las tablas completas de lotes y ventas mensuales a Excel?'))
-                void run(async () => S((await apiPost<{ path: string }>(base + 'raw')).path))
-            }}
-          >
+          <button disabled={busy} onClick={() => showTables(true)}>
             Exportar tablas
           </button>
         )}
@@ -170,7 +177,9 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
                   <button
                     onClick={() => {
                       const a = document.createElement('a')
-                      a.href = URL.createObjectURL(new Blob([preview.issues.join('\n')], { type: 'text/plain' }))
+                      a.href = URL.createObjectURL(
+                        new Blob([preview.issues.join('\n')], { type: 'text/plain' }),
+                      )
                       a.download = 'incidencias-ventas.txt'
                       a.click()
                       setTimeout(() => URL.revokeObjectURL(a.href), 1000)
@@ -196,6 +205,21 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
       ) : (
         <>
           <div className="sd-line">
+            {tab === 'Historial' && (
+              <select
+                aria-label="Tipo de operación"
+                value={action}
+                onChange={(e) => {
+                  I(0)
+                  setAction(e.target.value)
+                }}
+              >
+                <option value="all">Todas las operaciones</option>
+                <option value="export">Exportaciones</option>
+                <option value="import">Importaciones</option>
+                <option value="revert">Reversiones</option>
+              </select>
+            )}
             <input
               placeholder="Buscar en el historial"
               type="search"
@@ -209,17 +233,17 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
           </div>
           <Records
             rows={records}
+            activate={tab === 'Historial' ? openWarnings : undefined}
             index={idx}
             choose={I}
             cols={tab === 'Historial' ? ['created_at', 'action', 'detail', 'status', 'message'] : undefined}
           />
-          {tab === 'Historial' && lot && lot.warnings_json !== '[]' && (
-            <div className="sd-scroll">
-              <pre>{String(lot.warnings_json)}</pre>
-              <button onClick={() => navigator.clipboard.writeText(String(lot.warnings_json))}>
-                Copiar avisos
+          {tab === 'Historial' && !history.loading && !history.error && (
+            <footer>
+              <button disabled={!warningCount} onClick={() => openWarnings(idx)}>
+                Ver avisos ({warningCount})
               </button>
-            </div>
+            </footer>
           )}
           {tab === 'Lotes' && can('sales', 8) && (
             <footer>
