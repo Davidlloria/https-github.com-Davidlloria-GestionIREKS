@@ -69,7 +69,50 @@ it.each([
   } as unknown as Desk
   vi.mocked(loadDesk).mockResolvedValue({ orders: [order], data })
   render(<OrdersPage />)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Albarán' }))
+  const tab = await screen.findByRole('tab', { name: 'Albarán' })
+  if (dates) {
+    fireEvent.click(screen.getByRole('button', { name: 'Ver albarán 55' }))
+  } else {
+    expect(document.querySelector('.od-note-pending')?.textContent).toBe('Pendiente')
+    fireEvent.click(tab)
+  }
+  expect(tab.getAttribute('aria-selected')).toBe('true')
   expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(disabled)
   can.mockReturnValue(true)
+})
+
+it('muestra el primer albarán, los adicionales y el estado de cada recepción', async () => {
+  const order = {
+    pedido_id: 'p', pedido_numero: '3446', almacen_id: 'x', almacen_nombre: 'IGSA',
+    pedido_fecha: new Date().getFullYear() + '-01-01', total_kg: 10, semana: 1,
+  } as Order
+  const notes = ['2026090138', '2026090142', '2026090144'].map((number, i) => ({
+    pedido_id: 'p', albaran_id: String(i), albaran_numero: number, albaran_fecha: '2026-12-0' + (i + 1),
+  }))
+  const data = {
+    warehouses: [{ value: 'x', label: 'IGSA' }], products: {}, lines: [], pending: {},
+    cancelled: {}, invoices: [], billed: [], incidents: [], images: [], notes,
+    receipts: notes.map((n, i) => ({
+      ...n, item_id: String(i), articulo_id: 'a', articulo_cantidad: 1, units: 1, split: {},
+      recepcion_fisica_pendiente: i !== 0, fecha_recepcion_fisica: i ? '' : '2026-12-11',
+    })),
+  } as unknown as Desk
+  vi.mocked(loadDesk).mockResolvedValue({ orders: [order], data })
+  const { container } = render(<OrdersPage />)
+  const link = await screen.findByRole('button', { name: 'Ver albarán 2026090138 y 2 más' })
+  expect(link.textContent).toContain('+2')
+  expect([...container.querySelectorAll('.od-fields > *')].map(e => e.firstChild?.textContent))
+    .toEqual(['Semana','N.º albarán','N.º pedido','Fecha','Llegada estimada'])
+  fireEvent.mouseEnter(link)
+  const tip = screen.getByRole('tooltip')
+  for (const note of notes) expect(tip.textContent).toContain(note.albaran_numero)
+  expect(tip.textContent).toContain('Recibido · 11/12/2026')
+  expect(tip.textContent).toContain('En tránsito')
+  fireEvent.keyDown(link, { key: 'Escape' })
+  expect(screen.queryByRole('tooltip')).toBeNull()
+  fireEvent.focus(link)
+  expect(screen.getByRole('tooltip')).toBeTruthy()
+  fireEvent.click(link)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+  expect(screen.getByRole('tab', { name: 'Albarán' }).getAttribute('aria-selected')).toBe('true')
 })

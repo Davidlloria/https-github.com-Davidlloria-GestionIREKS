@@ -163,22 +163,67 @@ function Grid({
     </div>
   )
 }
-function Header({ o }: { o: Order }) {
+function Header({ o, notes, receipts, open }: {
+  o: Order
+  notes: Desk['notes']
+  receipts: Receipt[]
+  open: () => void
+}) {
+  const [show, setShow] = useState(false)
   const eta = new Date(o.pedido_fecha)
   eta.setUTCDate(eta.getUTCDate() + 14)
+  const first = notes[0]?.albaran_numero || 'Sin número'
   return (
-    <div className="od-fields">
+    <div className="od-fields" data-cadelsa={isCadelsa(o)}>
       <label>
         Semana<b>{o.semana}</b>
       </label>
-      <label>
-        Fecha<b>{date(o.pedido_fecha)}</b>
-      </label>
+      <div className="od-note-field">
+        N.º albarán
+        {notes.length ? (
+          <div className="od-note-link" onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}>
+            <button
+              type="button"
+              aria-label={'Ver albarán ' + first + (notes.length > 1 ? ' y ' + (notes.length - 1) + ' más' : '')}
+              aria-describedby={show ? 'od-note-info' : undefined}
+              onFocus={() => setShow(true)}
+              onBlur={() => setShow(false)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setShow(false) }}
+              onClick={() => {
+                setShow(false)
+                open()
+              }}
+            >
+              <span>{first}</span>
+              {notes.length > 1 && <strong>+{notes.length - 1}</strong>}
+            </button>
+            {show && (
+              <div id="od-note-info" role="tooltip">
+                {notes.map((n) => {
+                  const { status, arrived, transit } = receptionState(receipts.filter(r => r.albaran_id === n.albaran_id))
+                  return (
+                    <div key={n.albaran_id}>
+                      <strong>{n.albaran_numero || 'Sin número'}</strong>
+                      <span>{date(n.albaran_fecha)}</span>
+                      <span className={transit ? 'od-wait' : 'od-arrived'}>
+                        {status}{!transit && arrived ? ' · ' + date(arrived) : ''}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        ) : <b className="od-note-pending">Pendiente</b>}
+      </div>
       {!isCadelsa(o) && (
         <label>
           N.º pedido<b>{visibleNumber(o) || '—'}</b>
         </label>
       )}
+      <label>
+        Fecha<b>{date(o.pedido_fecha)}</b>
+      </label>
       <label>
         Llegada estimada<b>{isNaN(+eta) ? '—' : date(eta.toISOString().slice(0, 10))}</b>
       </label>
@@ -796,7 +841,14 @@ function Workspace({
                 {wide ? 'Restaurar' : 'Ampliar'}
               </button>
             </h3>
-            {o && <Header o={o} />}
+            {o && (
+              <Header key={pid} o={o} notes={p.notes} receipts={p.own} open={() => {
+                choose(1)
+                N(p.notes[0].albaran_id)
+                filterLots('')
+                L('')
+              }} />
+            )}
           </article>
           <article>
             <div className="ui-tabs" role="tablist">
