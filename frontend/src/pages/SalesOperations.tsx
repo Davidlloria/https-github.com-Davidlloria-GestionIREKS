@@ -1,11 +1,10 @@
 import { SalesReview } from './SalesReview'
 import { useState } from 'react'
-import type { SalesAnnualSummaryRow as Row } from '../types/api'
 import { apiGet, apiPost, apiDelete, apiPostForm } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { useCan } from '../session'
 import type { Filters } from './SalesPage'
-import { base, report } from './salesReport'
+import { base } from './salesReport'
 import { Records, type RecordRow } from './SalesRecords'
 import { errorText } from './productData'
 type Preview = { rows: RecordRow[]; valid: number; total: number; issues: string[]; duplicates?: number }
@@ -234,96 +233,6 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
           )}
         </>
       )}
-    </>
-  )
-}
-export function Excel({ filters, rows }: { filters: Filters; rows: Row[] }) {
-  const [groups, G] = useState<string[]>([]),
-    [sub, S] = useState(true),
-    [msg, M] = useState(''),
-    [busy, B] = useState(false)
-  const can = useCan(),
-    y = filters.year,
-    u = filters.source === 'clientes' ? 'Uds.' : 'S/C'
-  async function save() {
-    B(true)
-    M('')
-    try {
-      const title =
-        'Ventas ' +
-        filters.source.toUpperCase() +
-        ' ' +
-        y +
-        (filters.month ? (filters.acumulado ? ' · Acumulado hasta mes ' : ' · Mes ') + filters.month : '')
-      const result = groups.length
-        ? await apiPost<{ path: string }>(base + 'grouped', { ...filters, groups, subtotals: sub })
-        : await report(
-            'excel',
-            title,
-            [
-              'Código',
-              'Producto',
-              ...[y - 1, y].flatMap((a) => ['Kg ' + a, u + ' ' + a, '€ ' + a]),
-              'Δ kg',
-              'Δ kg %',
-              'Δ €',
-              'Δ € %',
-            ],
-            rows.map((r) => [
-              r.codigo,
-              r.nombre,
-              r.kilos_prev,
-              r.sc_prev,
-              r.ventas_prev,
-              r.kilos_curr,
-              r.sc_curr,
-              r.ventas_curr,
-              r.delta_kg,
-              r.delta_kg_pct,
-              r.delta_ventas,
-              r.delta_ventas_pct,
-            ]),
-          )
-      M('Guardado en ' + result.path)
-    } catch (e) {
-      M(errorText(e))
-    } finally {
-      B(false)
-    }
-  }
-  return (
-    <>
-      <p>Listado filtrado · {rows.length} productos. Sin agrupación se respeta el orden de la tabla.</p>
-      <div className="sd-line">
-        {[
-          'Mes',
-          ...(filters.source === 'ireks' && !filters.cliente_id ? ['Cliente'] : []),
-          'Fabricante',
-          'Familia',
-          'Subfamilia',
-        ].map((k) => (
-          <label key={k}>
-            <input
-              type="checkbox"
-              checked={groups.includes(k)}
-              onChange={(e) => G(e.target.checked ? [...groups, k] : groups.filter((x) => x !== k))}
-            />
-            {k}
-          </label>
-        ))}
-      </div>
-      {!!groups.length && (
-        <label>
-          <input type="checkbox" checked={sub} onChange={(e) => S(e.target.checked)} /> Incluir subtotales por
-          grupo
-        </label>
-      )}
-      <footer>
-        <button disabled={busy || !can('sales', 2)} onClick={save}>
-          Guardar y abrir Excel
-        </button>
-      </footer>
-      <p role="status">{busy ? 'Generando…' : msg}</p>
     </>
   )
 }

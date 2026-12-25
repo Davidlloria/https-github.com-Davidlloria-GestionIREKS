@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 
+from app.api.routers.sales_excel import router as excel_router
 from app.api.routers.sales_workspace import router as workspace_router
 from app.api.deps import get_sales_annual_comparison_service
 from app.api.deps import get_sales_reconciliation_service
@@ -25,6 +26,7 @@ from app.services.sales_reconciliation_service import SalesReconciliationService
 
 router = APIRouter(prefix="/sales", tags=["sales"])
 router.include_router(workspace_router)
+router.include_router(excel_router, prefix='/workspace')
 
 
 @router.get("/annual-summary", response_model=SalesAnnualSummaryResponse)

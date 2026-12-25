@@ -598,3 +598,67 @@ def test_sales_group_totals(api_client, monkeypatch):
     assert total[4] == "TOTAL"
     annual = api_client.get("/sales/annual-summary?year=2026").json()["items"]
     assert total[8] == pytest.approx(sum(r["kilos_curr"] for r in annual))
+
+
+@pytest.mark.parametrize("source", ["ireks", "igsa", "clientes"])
+def test_excel_advanced_sales(api_client, monkeypatch, tmp_path, source):
+    from app.api.routers import sales_excel as excel
+    from app.models import VentaClientesRaw
+    from openpyxl import load_workbook
+
+    monkeypatch.setattr(excel.local, "PREFS", tmp_path / "prefs")
+    monkeypatch.setattr(excel.local, "choose_folder", lambda *_: str(tmp_path))
+    monkeypatch.setattr(excel.sales_workspace, "record", lambda *_: None)
+    with Session(sales_annual_service_module.engine) as session:
+        _seed_sales_summary_data(session)
+        for m in (1, 2):
+            session.add(VentaClientesRaw(raw_id=str(m), lote_id="test", cliente_id="cli-1",
+                        anio=2026, mes=m, articulo_id="art-1", articulo_codigo_origen="A", kg=10, euros=20))
+        session.commit()
+    url = "/sales/workspace/excel/"
+    params = dict(source=source, year=2026, month=2, acumulado=True, groups=["Mes", "Familia"])
+    def preview(**changes):
+        result = api_client.post(url+"preview", json=params | changes)
+        assert result.is_success, result.text
+        return result.json()
+    data = preview()
+    plain = preview(groups=[], sort=5, desc=False)
+    kilos = [r["cells"][5] for r in plain["rows"] if r["kind"] == "item"]
+    assert kilos == sorted(kilos)
+    assert all(r["kind"] != "subtotal" for r in preview(subtotals=False)["rows"])
+    total = data["rows"][-1]["cells"]
+    assert total == preview(groups=[], subtotals=False)["rows"][-1]["cells"]
+    assert total[8] == pytest.approx(total[5]-total[2] + (0 if source=="clientes" else total[6]-total[3]))
+    if source=="clientes":
+        assert total[5] == 20
+    if source=="ireks":
+        assert preview(groups=["Mes","Cliente"])["rows"][-1]["cells"] == total
+    else:
+        assert api_client.post(url+"preview", json=params | {"groups":["Cliente"]}).status_code==400
+    token = data["token"]
+    assert api_client.post(url+"folder/"+token).json() == str(tmp_path.resolve())
+    target = tmp_path / "ventas.xlsx"
+    target.write_bytes(b"old")
+    save = url+"save/"+token
+    assert api_client.post(save, json={"name":"../other"}).status_code==400
+    assert api_client.post(save, json={"name":"ventas","replace":True}).json()["exists"]
+    assert target.read_bytes()==b"old"
+    assert api_client.post(save, json={"name":"ventas","replace":True}).is_success
+    assert preview()["folder"]==str(tmp_path.resolve())
+    sheet = load_workbook(target).active
+    assert sheet.freeze_panes=="C4" and sheet.max_column==12
+    assert [cell.value for cell in sheet[sheet.max_row]][2:] == pytest.approx(total[2:])
+    assert sheet.max_row==len(data["rows"])+3
+    assert api_client.post(save, json={"name":"again"}).status_code==400
+
+
+def test_sales_excel_screen_order(api_client, tmp_path, monkeypatch):
+    from app.api.routers import sales_excel as excel
+    from app.services.sales_excel import workbook
+    monkeypatch.setattr(excel.local,"PREFS",tmp_path)
+    rows = [[code,"=1+1",10,2,30,15,4,60,5,50,30,100] for code in ("B","A")]
+    data = api_client.post("/sales/workspace/excel/preview",
+                           json=dict(source="igsa",year=2026,groups=[],screen=rows)).json()
+    assert [r["cells"] for r in data["rows"][:-1]]==rows
+    assert data["rows"][-1]["cells"][8]==10
+    assert workbook(data).active["B4"].data_type=="s"

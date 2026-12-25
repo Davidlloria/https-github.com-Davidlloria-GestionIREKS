@@ -113,12 +113,11 @@ def export(action, title, headers, rows):
     return {"path": str(path)}
 
 
-def grouped(service, source, year, month, accumulated, client, filters, groups, subtotals):
+def sales_buckets(service, source, year, month, accumulated, client, filters, groups):
     from collections import defaultdict
-    from itertools import groupby
 
     levels = [k for k in ("Mes", "Cliente", "Fabricante", "Familia", "Subfamilia") if k in groups]
-    if not levels or ("Cliente" in levels and (source != "ireks" or client)):
+    if ("Cliente" in levels and (source != "ireks" or client)):
         raise ValueError("Agrupación no disponible para esta selección.")
     igsa = source == "igsa"
     customers = source == "clientes"
@@ -158,6 +157,16 @@ def grouped(service, source, year, month, accumulated, client, filters, groups, 
                     add(r, m, (r.kilos_prev, r.sc_prev, r.ventas_prev, r.kilos_curr, r.sc_curr, r.ventas_curr))
     if not buckets:
         raise ValueError("No hay datos para exportar.")
+
+    return levels, buckets
+
+
+def grouped(service, source, year, month, accumulated, client, filters, groups, subtotals):
+    from itertools import groupby
+    customers = source == "clientes"
+    if not groups:
+        raise ValueError("Selecciona una agrupación.")
+    levels, buckets = sales_buckets(service, source, year, month, accumulated, client, filters, groups)
 
     def numbers(v):
         a, _, b, c, _, d = v

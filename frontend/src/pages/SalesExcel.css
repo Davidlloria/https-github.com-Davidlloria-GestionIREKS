@@ -1,0 +1,185 @@
+.salesdesk .sd-dialog:has(.sx) {
+  height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 24px);
+  width: min(1480px, calc(100vw - 24px));
+  background: var(--ui-bg);
+  gap: var(--ui-space);
+  padding-bottom: var(--ui-space);
+}
+.salesdesk .sd-dialog:has(.sx) > header {
+  background: white;
+  font-weight: 700;
+  color: var(--blue);
+}
+.salesdesk .sx {
+  margin-inline: var(--ui-space);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space);
+  flex: 1;
+  min-height: 0;
+}
+.sx section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  flex: none;
+}
+.sx :is(.sx-bar, fieldset > div, .sx-actions, label) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sx .sx-bar {
+  background: #eaf0fb;
+  color: var(--blue);
+  padding: 4px 10px;
+  min-height: 32px;
+  font-weight: 700;
+}
+.sx .sx-bar svg {
+  width: 17px;
+  height: 17px;
+}
+.sx .sx-bar span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sx fieldset {
+  display: grid;
+  border: 0;
+  padding: 8px 10px;
+  gap: 7px;
+  margin: 0;
+}
+.sx fieldset > div {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.sx .sx-sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sx .sx-sheet .sx-bar {
+  background: #e6f3ee;
+  color: var(--green);
+}
+.sx .sx-target .sx-bar {
+  background: #f0ebfa;
+  color: var(--violet);
+}
+.sx .sx-title,
+.sx [role='status'] {
+  padding: 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sx .sx-list {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+#root .sx .sx-list th {
+  background: #465988;
+  color: white;
+  white-space: nowrap;
+}
+#root .sx .sx-list th[data-section='prev'] {
+  background: #69538e;
+}
+#root .sx .sx-list th[data-section='curr'] {
+  background: #346952;
+}
+#root .sx .sx-list th[data-section='diff'] {
+  background: #4b586c;
+}
+#root .sx .sx-list tr[data-level] td {
+  background: var(--level, #dee9fc);
+  font-weight: 650;
+}
+.sx tr[data-level='1'] {
+  --level: #eae2fa;
+}
+.sx tr[data-level='2'] {
+  --level: #dbf2e8;
+}
+.sx tr[data-level='3'] {
+  --level: #fff0d6;
+}
+.sx tr[data-level='4'] {
+  --level: #fbe3ea;
+}
+#root .sx .sx-list :is(.sx-subtotal, .sx-total) td:not(:first-child) {
+  text-align: right;
+}
+#root .sx .sx-list tfoot {
+  top: auto;
+  bottom: 0;
+}
+#root .sx .sx-list tfoot td {
+  background: #d4e3fc;
+  border-top: 2px solid var(--blue);
+  font-weight: 700;
+}
+.sx .sx-actions {
+  justify-content: space-between;
+}
+.sx .sx-actions button {
+  flex: none;
+}
+.salesdesk .sx .sx-save {
+  background: var(--green);
+  color: white;
+}
+.sx .sx-target label {
+  flex: 1;
+}
+.sx .sx-target input {
+  flex: 1;
+}
+.sx [role='alert'] {
+  color: #a22638;
+  overflow-wrap: anywhere;
+}
+.salesdesk .sx label {
+  font-weight: 600;
+  gap: 4px;
+  white-space: nowrap;
+}
+.salesdesk .sx label:has(:disabled) {
+  opacity: 0.6;
+}
+.salesdesk .sx input[type='checkbox'] {
+  accent-color: var(--blue);
+  margin: 0;
+  min-height: 0;
+  width: 15px;
+  height: 15px;
+}
+@media (max-height: 760px), (max-width: 1040px) {
+  .salesdesk .sd-dialog:has(.sx),
+  .salesdesk .sx {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .salesdesk .sx :is(button, select, input:not([type='checkbox'])) {
+    min-height: 24px;
+    padding: 3px 6px;
+  }
+  .sx fieldset,
+  .sx .sx-bar {
+    padding: 4px 6px;
+    gap: 5px;
+  }
+  .sx fieldset > div {
+    gap: 6px;
+  }
+  .sx .sx-target .sx-bar {
+    min-height: 22px;
+  }
+}

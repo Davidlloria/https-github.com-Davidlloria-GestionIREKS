@@ -546,6 +546,15 @@ function Desk({
           (['item', 'total'].includes(mode) ? '' : selected ? idOf(selected) : '')
         }
         mode={mode}
+        filterLabels={[
+          client && 'Cliente: ' + (clients.data.items.find((o) => o.id === client)?.name || client),
+          q && 'Producto: ' + q,
+          maker && 'Fabricante: ' + (makers.data.items.find((o) => o.id === maker)?.name || maker),
+          family && 'Familia: ' + (families.data.items.find((o) => o.id === family)?.name || family),
+          sub && 'Subfamilia: ' + (subs.data.items.find((o) => o.id === sub)?.name || sub),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         filters={filters}
         row={selected}
         rows={rows}

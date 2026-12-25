@@ -7,7 +7,8 @@ import { useCan } from '../session'
 import type { SalesAnnualSummaryRow as Row } from '../types/api'
 import { fmt, errorText } from './productData'
 import type { Filters } from './SalesPage'
-import { Tools, Excel } from './SalesOperations'
+import { Excel } from './SalesExcel'
+import { Tools } from './SalesOperations'
 
 import { SalesBuyers } from './SalesBuyers'
 import { base, report } from './salesReport'
@@ -16,6 +17,7 @@ import { Records, type RecordRow } from './SalesRecords'
 type Props = {
   graphMode: (mode: 'item' | 'total') => void
   mode: string
+  filterLabels: string
   filters: Filters
   row?: Row
   rows: Row[]

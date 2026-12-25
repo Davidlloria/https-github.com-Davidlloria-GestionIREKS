@@ -51,14 +51,14 @@ def last_folder(actor):
     return docs if docs.is_dir() else Path.home()
 
 
-def choose_folder(current):
+def choose_folder(current, description="Destino del pedido Excel"):
     # STA separado para no bloquear el bucle de la API ni crear otra aplicación Qt.
     script = """
     $ErrorActionPreference='Stop'
     Add-Type -AssemblyName System.Windows.Forms
     [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
     $d=New-Object System.Windows.Forms.FolderBrowserDialog
-    $d.Description='Destino del pedido Excel'
+    $d.Description=$env:IREKS_FOLDER_DESCRIPTION
     $d.SelectedPath=$env:IREKS_INITIAL_FOLDER
     $owner=New-Object System.Windows.Forms.Form
     $owner.ShowInTaskbar=$false
@@ -71,7 +71,7 @@ def choose_folder(current):
     """
     shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
     result = subprocess.run([str(shell), '-NoProfile', '-STA', '-Command', script],
-                            env={**os.environ, 'IREKS_INITIAL_FOLDER': str(current)},
+                            env={**os.environ, 'IREKS_FOLDER_DESCRIPTION': description, 'IREKS_INITIAL_FOLDER': str(current)},
                             capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=300)
     if result.returncode:
         raise bad_request("No se pudo abrir el selector de carpetas.")
