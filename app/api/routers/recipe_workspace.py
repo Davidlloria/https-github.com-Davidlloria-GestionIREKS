@@ -37,9 +37,7 @@ def remove(key: int):
 
 @router.put("/version/{key}")
 def version(key: int, body: dict):
-    a = run(w.existing, key)
-    RecipeService().save_version(a.receta, a.lineas, body.get("comment", ""))
-    return True
+    return run(w.save_snapshot, key, body)
 
 
 @router.post("/calculate")

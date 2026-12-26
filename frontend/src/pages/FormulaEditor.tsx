@@ -1,3 +1,5 @@
+import { Yeast } from './Yeast'
+import { yeastType } from './formulaDraft'
 import { useState, useEffect, useCallback } from 'react'
 import { FlaskConical } from 'lucide-react'
 import { ActionButton as B } from '../components/AppButton'
@@ -101,6 +103,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
   function patch(i: number, x: Partial<Line>) {
     change({ lineas: lines.map((a, j) => (j === i ? { ...a, ...x } : a)) })
   }
+  const leaving = useRef<HTMLElement | null>(null)
   const save = useCallback(
     () =>
       run(async () => {
@@ -116,9 +119,17 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
   )
   useEffect(() => {
     if (!dirty || busy || error || !key || panel) return
-    const t = setTimeout(save, 1300)
+    const t = setTimeout(save, leaving.current ? 0 : 1300)
     return () => clearTimeout(t)
   }, [dirty, busy, error, key, panel, save])
+  useEffect(() => {
+    if (error) leaving.current = null
+    if (!busy && !dirty && leaving.current) {
+      const next = leaving.current
+      leaving.current = null
+      next.click()
+    }
+  }, [busy, dirty, error])
   function start(next: Draft) {
     set(next)
     S('')
@@ -132,12 +143,14 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     start({
       ...d,
       source: key!,
+      sourceStamp: r.updated_at,
       receta: {
         ...r,
         id: null,
         codigo_receta: '',
         nombre: r.nombre + (adapt ? '' : ' · Copia'),
         version: '1.0',
+        estado: 'borrador',
         es_base: adapt ? false : r.es_base,
         cliente_id: adapt ? null : r.cliente_id,
         receta_base_id: r.es_base && adapt ? key : base,
@@ -154,20 +167,53 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       change({ lineas: next })
     }
   }
+  const primary = d.primary && processes.includes(d.primary) ? d.primary : processes[0]
+  function reorder(delta: number) {
+    const i = processes.indexOf(p)
+    const next = processes.slice()
+    if (!next[i + delta]) return
+    next.splice(i, 1)
+    next.splice(i + delta, 0, p)
+    S(p)
+    change({ order: next, primary })
+  }
   function process(action: string) {
-    const name = action === 'remove' ? '' : prompt('Nombre del proceso', action === 'rename' ? p : '')?.trim()
     if (action === 'remove') {
-      if (lines.some((x) => x.proceso_nombre === p || x.proceso_origen_nombre === p))
-        return err('Mueva las líneas y referencias antes de quitar el proceso.')
-      change({ order: processes.filter((a) => a !== p) })
-      S('')
+      if (primary === p || processes.length === 1) return
+      const keep = lines.filter((x) => x.proceso_nombre !== p && x.proceso_origen_nombre !== p)
+      if (
+        !confirm(
+          '¿Eliminar «' +
+            p +
+            '» junto con sus ingredientes y las referencias de otros procesos? Se quitarán ' +
+            (lines.length - keep.length) +
+            ' líneas.',
+        )
+      )
+        return
+      change({
+        order: processes.filter((x) => x !== p),
+        operations: [...(d.operations || []), { old: p }],
+        lineas: keep,
+      })
+      S(primary)
+      I(-1)
       return
     }
-    if (!name || processes.includes(name)) return
+    const name = prompt('Nombre del proceso', action === 'rename' ? p : '')?.trim()
+    if (!name || name === p) return
+    if (
+      name.includes('::') ||
+      name.length > 120 ||
+      processes.some((x) => x.trim().toLowerCase() === name.toLowerCase())
+    )
+      return err('Nombre no válido o ya utilizado.')
     if (action === 'add') change({ order: [...processes, name] })
     else
       change({
         order: processes.map((x) => (x === p ? name : x)),
+        primary: primary === p ? name : primary,
+        operations: [...(d.operations || []), { old: p, name }],
         lineas: lines.map((x) => ({
           ...x,
           proceso_nombre: x.proceso_nombre === p ? name : x.proceso_nombre,
@@ -221,6 +267,12 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     const stop = (e: Event) => {
       e.preventDefault()
       e.stopPropagation()
+      const button = e.target instanceof Element ? e.target.closest('button') : null
+      if (button && key && !panel && !error) {
+        leaving.current = button
+        if (!busy) void save()
+        return
+      }
       alert('Guarda o descarta los cambios antes de salir de Fórmulas.')
     }
     window.addEventListener('beforeunload', guard)
@@ -229,7 +281,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       window.removeEventListener('beforeunload', guard)
       nav?.removeEventListener('click', stop, true)
     }
-  }, [dirty, busy])
+  }, [dirty, busy, key, panel, error, save])
   const displayed = cost && d.sheets?.[p] && !dirty ? d.sheets[p] : lines
   const [pad, toggle] = useState(false)
   const sheet = d.sheets?.[p] || []
@@ -299,7 +351,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
             const comment = prompt('Guardar versión · Comentario')
             if (comment !== null)
               run(async () => {
-                await apiPut(url + 'version/' + key, { comment })
+                await apiPut(url + 'version/' + key, { comment, stamp: r.updated_at })
                 alert('Versión guardada')
               })
           }}
@@ -497,13 +549,38 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   </>
                 ) : (
                   <>
+                    <button
+                      aria-label="Adelantar proceso"
+                      title="Adelantar proceso"
+                      disabled={!edit || p === processes[0]}
+                      onClick={() => reorder(-1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      aria-label="Retrasar proceso"
+                      title="Retrasar proceso"
+                      disabled={!edit || p === processes[processes.length - 1]}
+                      onClick={() => reorder(1)}
+                    >
+                      ↓
+                    </button>
+                    {lines.some((x) => yeastType(x.nombre_mostrado, x)) && (
+                      <B action="unit" disabled={!edit} onClick={() => P('yeast')}>
+                        Levadura
+                      </B>
+                    )}
                     <B action="create" disabled={!edit} onClick={() => process('add')}>
                       Proceso
                     </B>
                     <B action="edit" disabled={!edit} onClick={() => process('rename')}>
                       Renombrar
                     </B>
-                    <B action="delete" disabled={!edit || processes.length === 1} onClick={() => process('remove')}>
+                    <B
+                      action="delete"
+                      disabled={!edit || processes.length === 1 || primary === p}
+                      onClick={() => process('remove')}
+                    >
                       Quitar
                     </B>
                     <B action="create" disabled={!edit} onClick={() => find(false)}>
@@ -795,6 +872,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
               <strong>
                 {
                   {
+                    yeast: 'Convertir levadura · Todos los procesos',
                     ingredient: 'Seleccionar ingrediente o proceso',
                     scale: 'Escalar fórmula',
                     prices: 'Precios registrados',
@@ -825,6 +903,15 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                 ))}
               </div>
             )}
+            {panel === 'yeast' && (
+              <Yeast
+                lines={lines}
+                apply={(next) => {
+                  change({ lineas: next })
+                  P('')
+                }}
+              />
+            )}
             {panel === 'ingredient' && (
               <>
                 <input
@@ -847,13 +934,18 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                       key={x.tipo_origen + x.ingrediente_id}
                       onClick={() => {
                         let n = l?.cantidad_base_g || 0
-                        if (l && /levadura/i.test(l.nombre_mostrado) && /levadura/i.test(x.nombre)) {
-                          if (
-                            confirm(
-                              '¿Convertir la dosis de levadura? Fresca a instantánea ÷3, instantánea a fresca ×3',
-                            )
-                          )
-                            n = Number((/seca|instant/i.test(x.nombre) ? n / 3 : n * 3).toFixed(2))
+                        const from = l && yeastType(l.nombre_mostrado, l),
+                          to = yeastType(x.nombre)
+                        if (
+                          from &&
+                          to &&
+                          from !== 'unknown' &&
+                          to !== 'unknown' &&
+                          from !== to &&
+                          confirm('¿Convertir también la dosis de esta línea?')
+                        ) {
+                          n = Number((to === 'instant' ? n / 3 : n * 3).toFixed(2))
+                          if (!Number.isFinite(n) || n <= 0) return err('Revise la dosis de levadura.')
                         }
                         pick(ingredient(x, p, n))
                       }}

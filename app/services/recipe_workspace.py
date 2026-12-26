@@ -186,8 +186,85 @@ def pack(r, lines):
             exclude={"parametros_elaboracion_json", "escandallo_detalle_json"}
         ),
         lineas=[x.model_dump() for x in lines],
-        order=json.loads(params(r).get("recipe_process_order") or "[]"),
+        order=list(
+            dict.fromkeys(
+                [
+                    *json.loads(params(r).get("recipe_process_order") or "[]"),
+                    *(x.proceso_nombre for x in lines),
+                ]
+            )
+        ),
     )
+
+
+def save_snapshot(s, key, body):
+    with lock:
+        a = existing(s, key)
+        if body.get("stamp") != a.receta.model_dump(mode="json")["updated_at"]:
+            raise ValueError(
+                "La ficha ha cambiado. Recargue antes de crear una versión."
+            )
+        s.save_version(a.receta, a.lineas, body.get("comment", ""))
+        return True
+
+
+def process_changes(r, body, source, s):
+    data = params(r)
+    costs = json.loads(r.escandallo_detalle_json or "{}")
+    order = body.get("order", [])
+    if not isinstance(order, list) or any(
+        not isinstance(n, str) or not n.strip() or len(n) > 120 or "::" in n
+        for n in order
+    ):
+        raise ValueError("Nombre de proceso no válido")
+    if len({n.strip().casefold() for n in order}) != len(order):
+        raise ValueError("Hay procesos repetidos")
+    previous = set(json.loads(data.get("recipe_process_order") or "[]"))
+    if source:
+        previous.update(x.proceso_nombre for x in existing(s, source.id).lineas)
+    primary = data.get("recipe_primary_process", "Masa final")
+    if primary not in previous and previous:
+        primary = (
+            next(iter(json.loads(data.get("recipe_process_order") or "[]")), None)
+            or existing(s, source.id).lineas[0].proceso_nombre
+        )
+    removed = set()
+    for op in body.get("operations", []):
+        old, new = op["old"], op.get("name")
+        if (
+            not old
+            or "::" in old
+            or (new is not None and (not new.strip() or "::" in new))
+        ):
+            raise ValueError("Proceso incorrecto")
+        if old == primary:
+            if not new:
+                raise ValueError("No se puede eliminar el proceso principal")
+            primary = new
+        previous.discard(old)
+        if new:
+            previous.add(new)
+        else:
+            removed.add(old)
+        for obj in (data, costs):
+            for k in list(obj):
+                if k.startswith(f"proceso::{old}::"):
+                    value = obj.pop(k)
+                    if new:
+                        obj[f"proceso::{new}::" + k.split("::", 2)[2]] = value
+    if previous and primary not in order and (order or body.get("operations")):
+        raise ValueError("Falta el proceso principal")
+    if order and primary not in order:
+        primary = order[0]
+    if any(
+        x.get("proceso_nombre") in removed - set(order)
+        or x.get("proceso_origen_nombre") in removed - set(order)
+        for x in body["lineas"]
+    ):
+        raise ValueError("Quedan referencias al proceso eliminado")
+    data["recipe_primary_process"] = primary
+    r.escandallo_detalle_json = json.dumps(costs, ensure_ascii=False)
+    return data
 
 
 def calculate(s: RecipeService, body, key=None, save=False):
@@ -244,7 +321,12 @@ def calculate(s: RecipeService, body, key=None, save=False):
                 and any(x.receta_base_id == key for x in s.list_recipes())
             ):
                 raise ValueError("Esta base tiene adaptaciones")
-        data = params(r)
+        if not key and source:
+            if body.get("sourceStamp") != source.model_dump(mode="json")["updated_at"]:
+                raise ValueError("La fórmula original ha cambiado. Vuelva a cargarla.")
+            r.estado = "borrador"
+            r.version = "1.0"
+        data = process_changes(r, body, source, s)
         if source and source.proceso != r.proceso:
             data.pop("__proceso_rich_html", None)
             data.pop("proceso_rich_html", None)

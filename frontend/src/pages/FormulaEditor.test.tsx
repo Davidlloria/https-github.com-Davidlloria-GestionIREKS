@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { FormulaEditor } from './FormulaEditor'
 import { apiGet, apiPost, apiPut } from '../api/http'
-import { blank } from './formulaDraft'
+import { Yeast } from './Yeast'
+import { blank, yeastType } from './formulaDraft'
 vi.mock('../api/http', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn() }))
 async function open(menu = false) {
   const draft = blank()
@@ -18,7 +19,7 @@ async function open(menu = false) {
     draft.lineas = [{ ...item, proceso_nombre: 'Crema' }, item, { ...item }]
     draft.sheets = { 'Masa final': [item, item] }
   }
-  Object.assign(draft.receta, { id: 5, nombre: 'Brioche', codigo_receta: 'B' })
+  Object.assign(draft.receta, { id: 5, nombre: 'Brioche', codigo_receta: 'B', estado: 'publicada' })
   vi.mocked(apiGet).mockResolvedValue(draft)
   vi.mocked(apiPut).mockResolvedValue(draft)
   vi.mocked(apiPost).mockResolvedValue({ ...draft, receta: { ...draft.receta, id: 9 } })
@@ -45,7 +46,13 @@ it('crea una adaptación sin sobrescribir el origen', async () => {
     expect(apiPost).toHaveBeenCalledWith(
       '/recipes/workspace/record',
       expect.objectContaining({
-        receta: expect.objectContaining({ id: null, cliente_id: 'c', receta_base_id: 5, es_base: false }),
+        receta: expect.objectContaining({
+          estado: 'borrador',
+          id: null,
+          cliente_id: 'c',
+          receta_base_id: 5,
+          es_base: false,
+        }),
       }),
     ),
   )
@@ -92,4 +99,56 @@ it('aplica el histórico solo a la segunda aparición', async () => {
   const cells = screen.getAllByLabelText('Precio Harina')
   expect(cells[0]).toHaveValue('1,00')
   expect(cells[1]).toHaveValue('2,50')
+})
+
+it('identifica levaduras de panadero y excluye otras familias', () => {
+  for (const x of [
+    'química',
+    'de cerveza',
+    'nutricional',
+    'inactiva',
+    'seca activa',
+    'madre',
+    'royal',
+    'gasificante',
+  ])
+    expect(yeastType('Levadura ' + x)).toBeNull()
+  expect(yeastType('Levadura prensada')).toBe('fresh')
+  expect(yeastType('Levadura liofilizada')).toBe('instant')
+  expect(yeastType('Levadura seca')).toBe('unknown')
+})
+it('convierte varios procesos con identificación manual y conserva notas y agua', async () => {
+  vi.mocked(apiGet).mockResolvedValueOnce([])
+  const apply = vi.fn()
+  const item = {
+    nombre_mostrado: 'Levadura fresca',
+    cantidad_base_g: 30,
+    proceso_nombre: 'Masa final',
+    codigo_ingrediente: 'F',
+    precio_kg_snapshot: 2,
+    tipo_origen: 'std',
+    notas: 'fría',
+  }
+  const water = { ...item, nombre_mostrado: 'Agua' }
+  render(
+    <Yeast
+      apply={apply}
+      lines={[item, { ...item, nombre_mostrado: 'Levadura seca', proceso_nombre: 'Prefermento' }, water]}
+    />,
+  )
+  await screen.findByText(/Sin precio de destino/)
+  expect(screen.getByText('Aplicar dosis')).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Identificar Levadura seca'), { target: { value: 'fresh' } })
+  fireEvent.click(screen.getByText('Aplicar dosis'))
+  expect(apply).toHaveBeenCalledWith([
+    expect.objectContaining({ cantidad_base_g: 10, notas: 'fría' }),
+    expect.objectContaining({ cantidad_base_g: 10, proceso_nombre: 'Prefermento' }),
+    water,
+  ])
+})
+it('reordena y protege la masa principal', async () => {
+  await open(true)
+  expect(screen.getByText('Quitar')).toBeDisabled()
+  fireEvent.click(screen.getByLabelText('Retrasar proceso'))
+  expect(screen.getByLabelText('Adelantar proceso')).toBeEnabled()
 })

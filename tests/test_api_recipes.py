@@ -172,7 +172,16 @@ def test_formula_workspace(api_client, monkeypatch, tmp_path):
     assert api_client.get(url + "/1").json()["lineas"][0]["cantidad_base_g"] == 1000
     assert response.json()["receta"]["codigo_receta"] == "C001"
     assert api_client.delete(url + "/1").status_code == 422
-    assert api_client.put("/recipes/workspace/version/2", json={}).is_success
+    assert (
+        api_client.put(
+            "/recipes/workspace/version/2", json={"stamp": "old"}
+        ).status_code
+        == 422
+    )
+    assert api_client.put(
+        "/recipes/workspace/version/2",
+        json={"stamp": response.json()["receta"]["updated_at"]},
+    ).is_success
     import base64
     import io
     from PIL import Image
@@ -231,3 +240,62 @@ def test_process_format():
     from app.services.recipe_workspace import safe_process
 
     assert safe_process('<b onclick="alert()">Pan</b><img src="demo">') == "<b>Pan</b>"
+
+
+def test_formula_process_metadata(api_client):
+    import json
+
+    with Session(recipe_service_module.engine) as db:
+        db.add(
+            Receta(
+                nombre="Pan",
+                codigo_receta="B001",
+                es_base=True,
+                estado="publicada",
+                parametros_elaboracion_json=json.dumps(
+                    {
+                        "recipe_primary_process": "Masa",
+                        "recipe_process_order": json.dumps(["Masa", "Crema"]),
+                        "proceso::Masa::tiempo": "20",
+                    }
+                ),
+                escandallo_detalle_json=json.dumps(
+                    {
+                        "proceso::Masa::costes_fijos": "12",
+                        "proceso::Crema::otros_costes": "1",
+                    }
+                ),
+            )
+        )
+        db.commit()
+    url = "/recipes/workspace/record"
+    d = api_client.get(url + "/1").json()
+    d.update(order=["Crema"], operations=[{"old": "Masa"}])
+    assert api_client.put(url + "/1", json=d).status_code == 422
+    d.update(order=["Mix", "mix"], operations=[{"old": "Masa", "name": "Mix"}])
+    assert api_client.put(url + "/1", json=d).status_code == 422
+    d.update(
+        order=["Mix"], operations=[{"old": "Masa", "name": "Mix"}, {"old": "Crema"}]
+    )
+    d["lineas"] = [
+        dict(
+            nombre_mostrado="Harina",
+            es_harina=True,
+            cantidad_base_g=1000,
+            proceso_nombre="Mix",
+        )
+    ]
+    result = api_client.put(url + "/1", json=d).json()
+    assert result["primary"] == "Mix"
+    assert result["extras"] == {"proceso::Mix::costes_fijos": "12"}
+    with Session(recipe_service_module.engine) as db:
+        assert (
+            json.loads(db.get(Receta, 1).parametros_elaboracion_json)[
+                "proceso::Mix::tiempo"
+            ]
+            == "20"
+        )
+    result.update(source=1, sourceStamp=result["receta"]["updated_at"])
+    copy = api_client.post(url, json=result).json()
+    assert copy["receta"]["estado"] == "borrador"
+    assert copy["receta"]["codigo_receta"] == "B002"

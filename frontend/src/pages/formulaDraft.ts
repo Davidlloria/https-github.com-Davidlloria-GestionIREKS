@@ -25,6 +25,7 @@ export type Line = {
   promocion_compra_snapshot?: number
   promocion_sin_cargo_snapshot?: number
   notas?: string
+  es_subreceta?: boolean
   tipo_linea?: string
   proceso_origen_nombre?: string
   cantidad_origen_g?: number
@@ -43,6 +44,8 @@ export type Draft = {
   }
   lineas: Line[]
   order: string[]
+  sourceStamp?: string | null
+  operations?: { old: string; name?: string }[]
   source?: number
   sheets?: Record<string, Line[]>
   rich?: string
@@ -99,4 +102,26 @@ export function blank(): Draft {
     order: ['Masa final'],
     lineas: [],
   }
+}
+
+export function yeastType(name: string, line?: Line) {
+  if (line?.es_subreceta || line?.tipo_linea === 'proceso') return null
+  const words = new Set(
+    name
+      .toLowerCase()
+      .normalize('NFC')
+      .match(/[\p{L}\p{N}_]+/gu),
+  )
+  function any(...values: string[]) {
+    return values.some((x) => words.has(x))
+  }
+  if (
+    !words.has('levadura') ||
+    any('química', 'quimica', 'cerveza', 'nutricional', 'inactiva', 'gasificante', 'royal', 'madre')
+  )
+    return null
+  if (any('instantánea', 'instantanea', 'instant', 'liofilizada')) return 'instant'
+  if (words.has('seca') && words.has('activa')) return null
+  if (any('seca', 'activa')) return 'unknown'
+  return any('fresca', 'prensada') ? 'fresh' : 'unknown'
 }
