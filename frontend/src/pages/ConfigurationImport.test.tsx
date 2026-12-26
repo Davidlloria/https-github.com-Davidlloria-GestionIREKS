@@ -56,6 +56,7 @@ it.each([3, 5])('exige alta y edición con permisos %i', async (rights) => {
 
 it('avisa de las empresas provisionales antes de importar contactos', async () => {
   await openImport(1,7)
+  vi.mocked(apiPostForm).mockResolvedValueOnce({imported:2,errors:Array.from({length:12},(_,i)=>'Fila '+(i+2)+': Error de prueba '+i)})
   fireEvent.click(screen.getByText('Contactos'))
   const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   vi.spyOn(window,'alert').mockImplementation(()=>{})
@@ -67,4 +68,10 @@ it('avisa de las empresas provisionales antes de importar contactos', async () =
   choose()
   await waitFor(()=>expect(apiPostForm).toHaveBeenCalledWith('/contacts/import/file',expect.any(FormData)))
   expect(vi.mocked(apiPostForm).mock.calls[0][1].get('confirmed')).toBe('true')
+  expect(await screen.findByText('Importados · 2')).toBeVisible()
+  expect(screen.getByText('Errores · 12')).toBeVisible()
+  expect(screen.getByText('Error de prueba 11')).toBeVisible()
+  expect(screen.getByText('13')).toBeVisible()
+  fireEvent.click(screen.getByText('Cerrar'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

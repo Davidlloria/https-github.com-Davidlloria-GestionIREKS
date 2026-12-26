@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ContactsPage } from './ContactsPage'
-import { updateContact, createContact, deleteContact } from '../api/contacts'
+import { listContacts, listContactCompanies, updateContact, createContact, deleteContact } from '../api/contacts'
 
 const ana = {
   contacto_id: '1',
@@ -18,11 +18,11 @@ const ana = {
   updated_at: null,
 }
 vi.mock('../api/contacts', () => ({
-  listContacts: async (_q: string, _id: string, _limit: number, offset: number) => ({
+  listContacts: vi.fn(async (_q: string, _id: string, _limit: number, offset: number) => ({
     items: [offset ? { ...ana, contacto_id: '2', nombre: 'José' } : ana],
     total: 2,
-  }),
-  listContactCompanies: async () => [{ cliente_id: 'a', nombre: 'Pan' }],
+  })),
+  listContactCompanies: vi.fn(async () => [{ cliente_id: 'a', nombre: 'Pan' }]),
   contactCourses: async (id: string) =>
     id === '1' ? [{ date: '2026-05-01', confirmed: true, name: 'Masas' }] : [],
   updateContact: vi.fn(),
@@ -99,4 +99,47 @@ it('exige nombre y empresa, crea explícitamente y confirma el borrado', async (
   fireEvent.click(screen.getByText('Eliminar'))
   await waitFor(() => expect(screen.queryByText('Eva Gil')).toBeNull())
   expect(deleteContact).toHaveBeenCalledWith('3')
+})
+
+it('mantiene la primera selección implícita y la desplaza bajo la cabecera al invertir el orden', async () => {
+  await start()
+  const list = screen.getByText('Ana Gil').closest('.ct-scroll') as HTMLElement
+  const tr = screen.getByText('Ana Gil').closest('tr')!
+  vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 100))
+  vi.spyOn(tr, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 190, 300, 30))
+  fireEvent.click(screen.getByLabelText('Ordenar por Nombre'))
+  expect(screen.getByLabelText('Nombre')).toHaveValue('Ana')
+  expect(list.scrollTop).toBe(120)
+  expect(list.querySelector('tbody tr')).toHaveTextContent('José')
+  fireEvent.click(screen.getByText('José Gil'))
+  fireEvent.click(screen.getByLabelText('Ordenar por Empresa'))
+  expect(screen.getByLabelText('Nombre')).toHaveValue('José')
+})
+
+it('recupera la empresa actualizada y conserva pestaña, filtros y posición al volver', async () => {
+  const props = { onBusy: vi.fn(), openCustomer: vi.fn() }
+  const page = render(<ContactsPage {...props} />)
+  await screen.findByText('Masas')
+  fireEvent.change(screen.getByLabelText('Filtrar por empresa'), { target: { value: 'a' } })
+  fireEvent.change(screen.getByLabelText('Buscar contacto'), { target: { value: 'gil' } })
+  fireEvent.click(screen.getByText('José Gil'))
+  fireEvent.click(screen.getByRole('button', { name: 'Empresa' }))
+  const list = screen.getByText('José Gil').closest('.ct-scroll') as HTMLElement
+  list.scrollTop = 55
+  fireEvent.click(screen.getByText('Abrir ficha del cliente'))
+  list.scrollTop = 0
+  vi.mocked(listContactCompanies).mockResolvedValueOnce([{ cliente_id: 'a', nombre: 'Pan nuevo' }])
+  vi.mocked(listContacts).mockResolvedValueOnce({
+    items: [ana, { ...ana, contacto_id: '2', nombre: 'José' }].map((r) => ({ ...r, cliente_nombre: 'Pan nuevo' })),
+    total: 2,
+    limit: 1000,
+    offset: 0,
+  })
+  page.rerender(<ContactsPage {...props} revision={1} />)
+  await screen.findByText('Pan nuevo', { selector: 'strong' })
+  expect(screen.getByLabelText('Filtrar por empresa')).toHaveDisplayValue('Pan nuevo')
+  expect(screen.getByLabelText('Buscar contacto')).toHaveValue('gil')
+  expect(screen.getByLabelText('Nombre')).toHaveValue('José')
+  expect(list.scrollTop).toBe(55)
+  expect(updateContact).not.toHaveBeenCalled()
 })

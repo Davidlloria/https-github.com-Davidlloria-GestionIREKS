@@ -5,7 +5,7 @@ import { Permissions } from './Permissions'
 import { FileField } from '../components/FileField'
 import { apiPostForm } from '../api/http'
 import { useCan, useSession } from '../session'
-import { useState, useEffect, type FormEvent, type CSSProperties } from 'react'
+import { useRef, useState, useEffect, type FormEvent, type CSSProperties } from 'react'
 import {
   Trash2,
   ShieldCheck,
@@ -269,10 +269,12 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
   const can = useCan()
   const [contactsImport,setContactsImport]=useState(false)
   const [importing,setImporting]=useState(false)
+  const [report, setReport] = useState<ContactReport | null>(null)
   const { add, edit: canEditProducts } = useRights()
   const other = tab === 'import' || tab === 'users' || tab === 'permissions' ? null : CONFIG_TAB_CONTENT[tab]
   return (
     <section className="db-main cfg">
+      {report && <ContactImportReport report={report} close={() => setReport(null)} />}
       <header className="db-title">
         <div>
           <h1>Configuración</h1>
@@ -334,8 +336,12 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                   data.set('file',file)
                   data.set('confirmed','true')
                   const result=await apiPostForm<{imported:number;errors:string[]}>('/contacts/import/file',data)
-                  alert(result.imported+' importados · '+result.errors.length+' errores. '+result.errors.slice(0,3).join(' '))
-                }catch(error){alert(String(error))}finally{setImporting(false)}
+                  setReport({ ...result, file: file.name })
+                } catch(error) {
+                  let detail = error instanceof Error ? error.message : String(error)
+                  try { detail = JSON.parse(detail)?.detail || detail } catch { /* Texto sin JSON */ }
+                  setReport({file:file.name, imported:null, errors:[String(detail)]})
+                } finally { setImporting(false) }
               }}/> : <b>Necesitas permisos de creación y edición de contactos.</b>}
           </> : <>
           <p>Importa el catálogo de productos desde Excel (.xlsx), CSV o JSON.</p>
@@ -536,5 +542,45 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
         </div>
       )}
     </section>
+  )
+}
+
+type ContactReport = {file: string; imported: number | null; errors: string[]}
+
+function ContactImportReport({report, close}: {report: ContactReport; close: () => void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (element.showModal) element.showModal()
+    else element.setAttribute('open', '')
+    return () => element.close?.()
+  }, [])
+  return (
+    <dialog ref={dialog} aria-labelledby="ct-report-title" className="ui-dialog ct-report" onCancel={close}>
+      <div className="ui-head" id="ct-report-title"><Users />Importación de contactos</div>
+      <div className="ct-result">
+        <strong>{report.file}</strong>
+        {report.imported === null ? <b role="alert">No se pudo confirmar el resultado</b> :
+          <div className="ct-summary">
+            <strong>Importados · {report.imported}</strong>
+            <strong data-errors={report.errors.length > 0}>Errores · {report.errors.length}</strong>
+          </div>}
+        {!!report.errors.length && <div className="ct-issues">
+          <table className="ui-table">
+            <thead><tr><th>Fila</th><th>Incidencia</th></tr></thead>
+            <tbody>{report.errors.map((error,index) => {
+              const match = /^Fila (\d+):\s*/i.exec(error)
+              const reason = error.slice(match?.[0].length ?? 0).split('[SQL:')[0].trim()
+              return <tr key={index}><td>{match?.[1] ?? '—'}</td>
+                <td>{/UNIQUE constraint failed: contactos\.contacto_id/i.test(reason)
+                  ? 'El identificador del contacto ya existe.' : reason}</td>
+              </tr>
+            })}</tbody>
+          </table>
+        </div>}
+        <div className="ui-tools"><ActionButton action="close" onClick={close}>Cerrar</ActionButton></div>
+      </div>
+    </dialog>
   )
 }

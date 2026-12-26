@@ -247,3 +247,27 @@
   opacity: 0;
   cursor: pointer;
 }
+
+.cfg dialog.ct-report {
+  width:min(640px,94vw);
+  max-height:90dvh;
+  margin:auto;
+  padding:0;
+  overflow:hidden;
+  border:1px solid var(--ui-line);
+  border-radius:var(--ui-radius);
+  color:var(--ui-ink);
+  background:var(--ui-paper);
+}
+.ct-report::backdrop {background:#0e203c66}
+.ct-result {display:flex;flex-direction:column;gap:var(--ui-space);padding:var(--ui-space);max-height:calc(90dvh - var(--ui-head) - 4px);box-sizing:border-box}
+.ct-result > strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-summary {display:grid;grid-template-columns:1fr 1fr;gap:var(--ui-space)}
+.ct-summary strong {padding:10px;border-radius:var(--ui-control);background:var(--ui-alt);color:var(--ui-green)}
+.ct-summary [data-errors=true],.ct-result [role=alert] {color:var(--ui-red)}
+.ct-issues {overflow:auto;min-height:0}
+.ct-issues table {width:100%;table-layout:fixed;border-spacing:0;text-align:left}
+.ct-issues :is(th,td) {padding:8px;overflow-wrap:anywhere;text-align:left}
+.ct-issues th {position:sticky;top:0}
+.ct-issues th:first-child {width:62px}
+.ct-result .ui-tools {display:flex;justify-content:flex-end}

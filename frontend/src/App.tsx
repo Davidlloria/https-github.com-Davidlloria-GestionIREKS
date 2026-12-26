@@ -119,6 +119,7 @@ function App() {
   const can=useCan()
   const [countDirty, setCountDirty] = useState(false)
   const [contactTarget,setContactTarget]=useState('')
+  const [contactRevision, refreshContacts] = useState(0)
   const [contactBusy,setContactBusy]=useState(false)
   function navigate(key:ViewKey){
     if(activeView==='contacts' && contactBusy) {
@@ -130,6 +131,7 @@ function App() {
       setCountDirty(false)
     }
     if(!can(key))return
+    if (contactTarget && key === 'contacts') refreshContacts(n => n + 1)
     setContactTarget('')
     setTarget(undefined)
     setActiveView(key)
@@ -160,7 +162,7 @@ function App() {
           {activeView === 'customers' && <CustomersPage initialId={contactTarget} back={contactTarget ? ()=>navigate('contacts') : undefined} />}
           {(activeView === 'contacts' || contactTarget) && (
             <div style={{display:contactTarget?'none':'flex',flex:1,minHeight:0,minWidth:0}}>
-              <ContactsPage onBusy={setContactBusy} openCustomer={id=>{
+              <ContactsPage revision={contactRevision} onBusy={setContactBusy} openCustomer={id=>{
                 if(!contactBusy && can('customers') && id){setContactTarget(id);setActiveView('customers')}
               }}/>
             </div>

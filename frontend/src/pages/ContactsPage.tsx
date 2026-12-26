@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from 'react'
+import { useLayoutEffect, useEffect, useState, useMemo, useRef } from 'react'
 import { Building2, Contact, GraduationCap, Phone, UserRound, Ellipsis, UserRoundPlus } from 'lucide-react'
 import { ActionButton } from '../components/AppButton'
 import { AppPanelHeader } from '../components/AppPanelHeader'
@@ -73,9 +73,11 @@ function Courses({ id }: { id: string }) {
 }
 
 export function ContactsPage({
+  revision = 0,
   openCustomer,
   onBusy,
 }: {
+  revision?: number
   openCustomer: (id: string) => void
   onBusy: (v: boolean) => void
 }) {
@@ -91,17 +93,24 @@ export function ContactsPage({
   const [creating, create] = useState(false)
   const [busy, working] = useState(false)
   const [error, fail] = useState('')
-  const [loading, load] = useState(true)
+  const [loadedRevision, setLoadedRevision] = useState(-1)
+  const [refreshing, load] = useState(false)
+  const loading = refreshing || loadedRevision !== revision
+  const listRef = useRef<HTMLDivElement>(null)
+  const returnScroll = useRef<number | null>(null)
+  const reveal = useRef(false)
   const [tick, reload] = useState(0)
   const [menu, show] = useState<{ x: number; y: number } | null>(null)
   const [notice, notify] = useState('')
   const menuRef = useRef<HTMLDivElement>(null)
   const locked = busy || creating || !!changes
+  const blocked = locked || loading
   useEffect(() => {
     let alive = true
     Promise.all([allRows(), listContactCompanies()])
       .then(([items, options]) => {
         if (alive) {
+          fail('')
           setRows(items)
           setCompanies(options)
         }
@@ -110,12 +119,15 @@ export function ContactsPage({
         if (alive) fail(message(e))
       })
       .finally(() => {
-        if (alive) load(false)
+        if (alive) {
+          load(false)
+          setLoadedRevision(revision)
+        }
       })
     return () => {
       alive = false
     }
-  }, [tick])
+  }, [tick, revision])
   useEffect(() => {
     onBusy(locked)
     if (!locked) return
@@ -161,6 +173,28 @@ export function ContactsPage({
   }, [rows, search, company, sort])
   const row = creating ? undefined : (visible.find((r) => r.contacto_id === selected) ?? visible[0])
   const id = row?.contacto_id
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list || loading) return
+    if (returnScroll.current !== null) {
+      list.scrollTop = returnScroll.current
+      returnScroll.current = null
+    }
+    if (!reveal.current) return
+    reveal.current = false
+    const selectedRow = list.querySelector('tr[aria-selected="true"]')
+    if (!selectedRow) return
+    const bounds = list.getBoundingClientRect()
+    const top = bounds.top + (list.querySelector('thead')?.offsetHeight ?? 0)
+    const target = selectedRow.getBoundingClientRect()
+    if (target.top < top) list.scrollTop += target.top - top
+    else if (target.bottom > bounds.bottom) list.scrollTop += target.bottom - bounds.bottom
+  }, [sort, loading, revision])
+  function sortBy(column: number) {
+    if (id) select(id)
+    reveal.current = true
+    order(sort === column ? -column : column)
+  }
   const draft = { ...(row ?? blank), ...changes }
   const valid = !!draft.nombre.trim() && !!draft.cliente_id
   const readonly = (!creating && (!row || !can('contacts', 4))) || loading
@@ -267,7 +301,11 @@ export function ContactsPage({
   }
   function open() {
     show(null)
-    if (row && !locked) openCustomer(row.cliente_id)
+    if (row && !locked && !loading) {
+      select(row.contacto_id)
+      returnScroll.current = listRef.current?.scrollTop ?? 0
+      openCustomer(row.cliente_id)
+    }
   }
   async function copy(value: string) {
     show(null)
@@ -279,7 +317,7 @@ export function ContactsPage({
     }
   }
   function context(r: Row, x: number, y: number) {
-    if (locked) return
+    if (blocked) return
     pick(r)
     show({
       x: Math.max(4, Math.min(x, window.innerWidth - 244)),
@@ -297,7 +335,7 @@ export function ContactsPage({
           <ActionButton
             action="create"
             customIcon
-            disabled={locked || loading || !can('contacts', 2)}
+            disabled={blocked || !can('contacts', 2)}
             onClick={() => {
               reset()
               create(true)
@@ -313,12 +351,12 @@ export function ContactsPage({
             {creating ? 'Cancelar' : 'Descartar'}
           </ActionButton>
         )}
-        <ActionButton action="delete" disabled={locked || loading || !row || !can('contacts', 8)} onClick={remove}>
+        <ActionButton action="delete" disabled={blocked || !row || !can('contacts', 8)} onClick={remove}>
           Eliminar
         </ActionButton>
         <ActionButton
           action="refresh"
-          disabled={locked || loading}
+          disabled={blocked}
           onClick={() => {
             reset()
             load(true)
@@ -350,7 +388,7 @@ export function ContactsPage({
               type="search"
               aria-label="Buscar contacto"
               placeholder="Buscar contacto, cargo o empresa…"
-              disabled={locked}
+              disabled={blocked}
               value={search}
               onChange={(e) => {
                 query(e.target.value)
@@ -359,7 +397,7 @@ export function ContactsPage({
             />
             <select
               aria-label="Filtrar por empresa"
-              disabled={locked}
+              disabled={blocked}
               value={company}
               onChange={(e) => {
                 filter(e.target.value)
@@ -374,7 +412,7 @@ export function ContactsPage({
               ))}
             </select>
           </div>
-          <div className="ct-scroll">
+          <div className="ct-scroll" ref={listRef} aria-busy={loading}>
             <table>
               <thead>
                 <tr>
@@ -383,7 +421,7 @@ export function ContactsPage({
                       key={n}
                       aria-sort={Math.abs(sort) !== i + 1 ? 'none' : sort > 0 ? 'ascending' : 'descending'}
                     >
-                      <button disabled={locked} aria-label={'Ordenar por ' + n} onClick={() => order(sort === i + 1 ? -sort : i + 1)}>
+                      <button disabled={blocked} aria-label={'Ordenar por ' + n} onClick={() => sortBy(i + 1)}>
                         {n}
                         {Math.abs(sort) === i + 1 ? (sort > 0 ? ' ↑' : ' ↓') : ''}
                       </button>
@@ -401,11 +439,11 @@ export function ContactsPage({
                       context(r, e.clientX, e.clientY)
                     }}
                     onClick={() => {
-                      if (!locked) pick(r)
+                      if (!blocked) pick(r)
                     }}
                   >
                     <td>
-                      <button disabled={locked} title={nameOf(r)}>
+                      <button disabled={blocked} title={nameOf(r)}>
                         {nameOf(r)}
                       </button>
                     </td>
@@ -467,7 +505,7 @@ export function ContactsPage({
               Comunicación
               <button
                 aria-label="Acciones del contacto"
-                disabled={!row || locked}
+                disabled={!row || blocked}
                 onClick={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect()
                   if (row) context(row, rect.left, rect.bottom)
@@ -500,12 +538,12 @@ export function ContactsPage({
             {!row ? (
               <p>{creating ? 'Crea el contacto para consultar sus relaciones.' : 'Selecciona un contacto'}</p>
             ) : tab === 'courses' ? (
-              <Courses key={id} id={row.contacto_id} />
+              <Courses key={JSON.stringify([id, revision, tick])} id={row.contacto_id} />
             ) : (
               <>
                 <footer className="ui-tools">
                   <strong>{row.cliente_nombre}</strong>
-                  <ActionButton action="open" disabled={locked} onClick={open}>
+                  <ActionButton action="open" disabled={blocked} onClick={open}>
                     Abrir ficha del cliente
                   </ActionButton>
                 </footer>
@@ -526,14 +564,14 @@ export function ContactsPage({
                           <tr
                             key={r.contacto_id}
                             onClick={() => {
-                              if (!locked) {
+                              if (!blocked) {
                                 query('')
                                 pick(r)
                               }
                             }}
                           >
                             <td>
-                              <button disabled={locked}>{nameOf(r)}</button>
+                              <button disabled={blocked}>{nameOf(r)}</button>
                             </td>
                             <td>{r.cargo}</td>
                             <td>{r.telefono}</td>
