@@ -200,3 +200,59 @@ it('revisa el PDF y carga sin guardar, conservando página, proceso y notas', as
   expect(apiPost).toHaveBeenCalledTimes(1)
   expect(apiPost).toHaveBeenCalledWith('/recipes/workspace/library/refresh', {})
 })
+
+it('actualiza un borrador sin grabarlo e ignora respuestas antiguas', async () => {
+  await open(true)
+  const post = vi.mocked(apiPost).mockClear()
+  vi.mocked(apiPut).mockClear()
+  let finish!: (d: ReturnType<typeof blank>) => void
+  post
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockImplementation(async (_, body) => body)
+  fireEvent.click(screen.getByText('Duplicar'))
+  expect(screen.queryByText('Recalcular')).toBeNull()
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  fireEvent.change(screen.getByLabelText('Fórmula'), { target: { value: 'Pan nuevo' } })
+  await screen.findByText('Borrador calculado · Sin guardar')
+  finish(blank())
+  await new Promise((resolve) => setTimeout(resolve, 1400))
+  expect(screen.getByDisplayValue('Pan nuevo')).toBeTruthy()
+  expect(post.mock.calls.map(([path]) => path)).toEqual([
+    '/recipes/workspace/calculate',
+    '/recipes/workspace/calculate',
+  ])
+  expect(apiPut).not.toHaveBeenCalled()
+  expect(screen.getByText('Generar PDF').closest('button')?.disabled).toBe(true)
+})
+it('abre la configuración del PDF y genera una vista previa sin enviar correo', async () => {
+  await open()
+  vi.mocked(apiGet).mockResolvedValue([])
+  vi.mocked(apiPut).mockClear().mockResolvedValue('JVBERg==')
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL() {
+        return 'blob:pdf'
+      }
+      static revokeObjectURL() {}
+    },
+  )
+  try {
+    fireEvent.click(screen.getByText('Generar PDF'))
+    fireEvent.change(screen.getByLabelText('Diseño del PDF'), { target: { value: 'extended' } })
+    fireEvent.click(screen.getByText('Vista previa PDF'))
+    await screen.findByText('Descargar PDF')
+    expect(apiPut).toHaveBeenCalledWith(
+      '/recipes/workspace/pdf/5',
+      expect.objectContaining({ layout: 'extended', mail: '' }),
+    )
+    fireEvent.click(screen.getByText('Cerrar vista previa'))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

@@ -26,7 +26,10 @@ type Props = {
 const tabs = ['Receta', 'Escandallo', 'Proceso', 'Observaciones', 'Imágenes', 'Documentos', 'Comparar', 'Nutrición']
 export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide, expand }: Props) {
   const can = useCan()
-  const [d, set] = useState<Draft>(blank)
+  const [input, set] = useState<Draft>(blank)
+  const [calculation, computed] = useState<{ input: Draft; result?: Draft; warning?: string }>()
+  const current = calculation?.input === input ? calculation : undefined
+  const d = current?.result ?? input
   const [dirty, mark] = useState(false),
     [busy, wait] = useState(false),
     [error, err] = useState(''),
@@ -132,6 +135,22 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       next.click()
     }
   }, [busy, dirty, error])
+  useEffect(() => {
+    if (key || !dirty || busy || !edit) return
+    let active = true
+    const timer = setTimeout(async () => {
+      try {
+        const result = await apiPost<Draft>(url + 'calculate', input)
+        if (active) computed({ input, result: { ...input, ...result, receta: { ...result.receta, id: null } } })
+      } catch (e) {
+        if (active) computed({ input, warning: e instanceof Error ? e.message : 'No se pudo calcular el borrador' })
+      }
+    }, 450)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [input, key, dirty, busy, edit])
   function start(next: Draft) {
     set(next)
     S('')
@@ -255,7 +274,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     P('context')
   }
   function sourceIndex(i: number) {
-    return cost && d.sheets?.[p] && !dirty
+    return cost && d.sheets?.[p] && (!dirty || current?.result)
       ? (lines.map((line, index) => ({ line, index })).filter((x) => x.line.proceso_nombre === p)[i]?.index ?? -1)
       : i
   }
@@ -284,7 +303,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       nav?.removeEventListener('click', stop, true)
     }
   }, [dirty, busy, key, panel, error, save])
-  const displayed = cost && d.sheets?.[p] && !dirty ? d.sheets[p] : lines
+  const displayed = cost && d.sheets?.[p] && (!dirty || current?.result) ? d.sheets[p] : lines
   const [pad, toggle] = useState(false)
   const sheet = d.sheets?.[p] || []
   const mass = (items: Line[]) => items.reduce((sum, x) => sum + x.cantidad_base_g, 0)
@@ -364,6 +383,14 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
           Importar
         </B>
         <B
+          action="pdf"
+          disabled={!key || dirty || !edit}
+          title={!key || dirty ? 'Guarda la fórmula para generar el PDF' : 'Configurar y ver el PDF'}
+          onClick={() => P('pdf')}
+        >
+          Generar PDF
+        </B>
+        <B
           action="delete"
           disabled={dirty || !key || !can('recipes', 8)}
           onClick={() =>
@@ -378,13 +405,26 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
         </B>
       </div>
       {error && <div role="alert">{error}</div>}
+      {current?.warning && <div role="alert">{current.warning}</div>}
       {ready && (
         <>
           <div className="ui-head" data-tone="detail">
             <FlaskConical />
             <h3>Detalle de fórmula</h3>
             <span>
-              {busy ? 'Procesando…' : dirty ? 'Cambios pendientes' : key ? '✓ Guardada' : 'Nueva fórmula'}
+              {busy
+                ? 'Procesando…'
+                : !key && dirty
+                  ? current?.warning
+                    ? 'Revisar borrador'
+                    : current?.result
+                      ? 'Borrador calculado · Sin guardar'
+                      : 'Calculando…'
+                  : dirty
+                    ? 'Cambios pendientes'
+                    : key
+                      ? '✓ Guardada'
+                      : 'Nueva fórmula'}
             </span>
             {base && !dirty && (
               <button className="formula-origin" onClick={() => navigate(base)}>
@@ -605,18 +645,6 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                     </B>
                   </>
                 )}
-                <B
-                  action="refresh"
-                  disabled={!can('recipes', 2)}
-                  onClick={() =>
-                    run(async () => {
-                      const x = await apiPost<Draft>(url + 'calculate', d)
-                      set({ ...d, ...x })
-                    })
-                  }
-                >
-                  Recalcular
-                </B>
               </div>
               <div className="fe-list" onContextMenu={cost ? undefined : (e) => context(e, -1)}>
                 <table>
@@ -882,6 +910,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                     scale: 'Escalar fórmula',
                     prices: 'Precios registrados',
                     import: 'Importar desde documentación IREKS',
+                    pdf: 'Generar PDF · ' + r.nombre,
                     promo: 'Promociones del cliente',
                   }[panel]
                 }
@@ -1010,6 +1039,9 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   </>
                 )}
               </>
+            )}
+            {panel === 'pdf' && key && (
+              <Files pdfOnly pictures={false} id={key} stamp={r.updated_at} run={run} reload={load} />
             )}
             {panel === 'import' && <Import start={start} />}
             {panel === 'promo' && r.cliente_id && <Promos run={run} customer={r.cliente_id} lines={lines} />}

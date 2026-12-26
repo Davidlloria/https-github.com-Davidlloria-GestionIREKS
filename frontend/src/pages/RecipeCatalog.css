@@ -358,3 +358,13 @@
 .formula-menu summary:hover {
   background: #eef4ff;
 }
+
+.formula-edit > .fe-tools > button[data-ui-action='pdf'] {
+  color: #a52b40;
+  background: #fff0f1;
+  border: 1px solid #e7b5bc;
+}
+.formula-edit > .fe-tools > button[data-ui-action='pdf']:enabled:hover {
+  color: white;
+  background: #a52b40;
+}

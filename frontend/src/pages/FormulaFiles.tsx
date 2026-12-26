@@ -6,12 +6,13 @@ import { ActionButton as B } from '../components/AppButton'
 import { url, type Ingredient, type Line } from './formulaDraft'
 type Run = { run: (f: () => Promise<void>) => Promise<void> }
 export function Files({
+  pdfOnly = false,
   pictures,
   id,
   stamp,
   run,
   reload,
-}: Run & { pictures: boolean; id: number; stamp: string | null; reload: () => Promise<void> }) {
+}: Run & { pdfOnly?: boolean; pictures: boolean; id: number; stamp: string | null; reload: () => Promise<void> }) {
   const edit = useCan()('recipes', 4)
   const path = url + (pictures ? 'gallery/' : 'docs/') + id
   const list = useAsyncResource(
@@ -155,7 +156,7 @@ export function Files({
                 ))}
               </select>
             )}
-            <select value={layout} onChange={(e) => L(e.target.value)}>
+            <select aria-label="Diseño del PDF" value={layout} onChange={(e) => L(e.target.value)}>
               <option value="minimal">Mínimo</option>
               <option value="simple">Simple</option>
               <option value="extended">Extendido</option>
@@ -197,13 +198,15 @@ export function Files({
                   </div>
                 ))}
           </div>
-          <div className="fe-tools">
-            <input placeholder="Destinatarios separados por ;" value={mail} onChange={(e) => M(e.target.value)} />
-            <input placeholder="Mensaje" value={message} onChange={(e) => F(e.target.value)} />
-            <B action="mail" disabled={!edit || !mail.trim()} onClick={() => pdf(true)}>
-              Borrador Outlook
-            </B>
-          </div>
+          {!pdfOnly && (
+            <div className="fe-tools">
+              <input placeholder="Destinatarios separados por ;" value={mail} onChange={(e) => M(e.target.value)} />
+              <input placeholder="Mensaje" value={message} onChange={(e) => F(e.target.value)} />
+              <B action="mail" disabled={!edit || !mail.trim()} onClick={() => pdf(true)}>
+                Borrador Outlook
+              </B>
+            </div>
+          )}
         </>
       )}
     </>
