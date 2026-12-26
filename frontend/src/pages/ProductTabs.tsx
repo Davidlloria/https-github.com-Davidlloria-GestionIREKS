@@ -18,6 +18,7 @@ type Payload = {
 type Props = {
   p: Product
   tab: number
+  stockLocation?:string
   salesYear?:number
   save: (fn: () => Promise<unknown>) => void
   waitForSaves: () => Promise<unknown>
@@ -33,10 +34,10 @@ export function ProductTabs(props: Props) {
   if (tab === 8) return <Documents p={p} attachments={props.attachments} attach={props.attach} />
   return <Activity {...props} />
 }
-function Activity({ p, tab,salesYear }: Props) {
+function Activity({ p, tab,salesYear,stockLocation }: Props) {
   const [from, start] = useState(year + '-01-01'),
     [to, end] = useState(year + '-12-31'),
-    [wh, set] = useState<string | undefined>(),
+    [wh, set] = useState<string | undefined>(stockLocation),
     [yr, annual] = useState(tab===9 ? salesYear??0 : 0)
   const mode = tab === 9 ? 'customers' : 'stock'
   const { data, error, loading } = useAsyncResource(

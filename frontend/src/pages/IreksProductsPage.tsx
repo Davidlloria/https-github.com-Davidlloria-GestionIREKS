@@ -343,7 +343,7 @@ function Form({
   )
 }
 
-type SalesOrigin={article:string;code:string;year:number;warehouse?:boolean}
+type SalesOrigin={article:string;code:string;year:number;warehouse?:boolean;stockLocation?:string}
 export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>void}={}) {
   const [tick, reload] = useState(0)
   const result = useAsyncResource(loadProducts, null, [tick])
@@ -360,7 +360,7 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
         </p>
       ) : result.data ? (
         origin && !match ? <p role="alert">No hay una ficha única para {origin.code || origin.article}.</p> :
-        <Desk initial={result.data} start={match} back={back} warehouse={origin?.warehouse} salesYear={origin?.year} />
+        <Desk initial={result.data} start={match} back={back} warehouse={origin?.warehouse} stockLocation={origin?.stockLocation} salesYear={origin?.year} />
       ) : (
         <p>Cargando catálogo…</p>
       )}
@@ -368,7 +368,7 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
   )
 }
 
-function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;initial: Data;start?:Product;back?:()=>void;salesYear?:number }) {
+function Desk({ initial,start,back,salesYear,warehouse,stockLocation }: { warehouse?:boolean;stockLocation?:string;initial: Data;start?:Product;back?:()=>void;salesYear?:number }) {
   const { add, edit, del } = useRights()
   const [data, set] = useState(initial),
     [id, pick] = useState<number | null>(start?.id??null),
@@ -721,7 +721,7 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
                 />
               ) : (
                 <ProductTabs
-                  salesYear={salesYear}
+                  salesYear={salesYear} stockLocation={stockLocation}
                   key={activeId + '-' + tab}
                   p={p}
                   tab={tab}

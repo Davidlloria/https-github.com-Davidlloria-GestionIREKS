@@ -442,3 +442,39 @@
     max-width: 125px;
   }
 }
+
+#root .wh .wh-review {
+  padding: 6px var(--ui-space);
+  background: var(--ui-paper);
+  gap: var(--ui-space);
+  color: var(--ui-ink);
+}
+#root .wh tr[data-pending] {
+  background: color-mix(in srgb, var(--ui-amber) 14%, white);
+}
+#root .wh .wh-annual thead button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: inline;
+  height: auto;
+}
+#root .wh .wh-filters select {
+  padding-inline: 4px;
+}
+@media (max-width: 1380px) {
+  #root .wh .wh-filters:has([aria-label='Mes desde']) .app-button__label {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  #root .wh .wh-filters:has([aria-label='Mes desde']) select {
+    max-width: 103px;
+  }
+  #root .wh .wh-filters .app-button {
+    flex: none;
+  }
+  #root .wh .ui-list-title small {
+    font-size: 11px;
+  }
+}

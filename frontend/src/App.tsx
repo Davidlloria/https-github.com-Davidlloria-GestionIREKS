@@ -115,9 +115,14 @@ const VIEW_META: Record<ViewKey, ViewMeta> = {
 
 function App() {
   const [activeView, setActiveView] = useState<ViewKey>('dashboard')
-  const [target, setTarget] = useState<{article:string;code:string;year:number;warehouse?:boolean}>()
+  const [target, setTarget] = useState<{article:string;code:string;year:number;warehouse?:boolean;stockLocation?:string}>()
   const can=useCan()
+  const [countDirty, setCountDirty] = useState(false)
   function navigate(key:ViewKey){
+    if(activeView==='warehouse' && key!=='warehouse' && can(key) && countDirty){
+      if(!confirm('Se perderán los conteos sin aplicar. ¿Salir de Almacén?'))return
+      setCountDirty(false)
+    }
     if(!can(key))return
     setTarget(undefined)
     setActiveView(key)
@@ -155,7 +160,7 @@ function App() {
           {activeView === 'ingredientsStd' && <IngredientsStdPage />}
           {(activeView === 'warehouse' || target?.warehouse) && (
             <div style={{display:target?'none':'flex',flex:1,minHeight:0,minWidth:0}}>
-              <WarehousePage openProduct={can('ingredientsIreks') ? item=>{
+              <WarehousePage onDirty={setCountDirty} openProduct={can('ingredientsIreks') ? item=>{
                 setTarget({...item,warehouse:true})
                 setActiveView('ingredientsIreks')
               }:undefined} />

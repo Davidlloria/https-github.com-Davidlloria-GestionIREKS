@@ -182,6 +182,8 @@ export function Manual({
   )
 }
 function Table({
+  sortable,
+  review,
   annual,
   headers,
   rows,
@@ -189,6 +191,8 @@ function Table({
   index,
   totals,
 }: {
+  sortable?: boolean
+  review?: boolean
   annual?: boolean
   headers: string[]
   rows: ReactNode[][]
@@ -196,25 +200,58 @@ function Table({
   index?: number
   totals?: ReactNode
 }) {
+  const [sort, order] = useState<{ col: number; dir: number }>()
+  const indexed = rows.map((line, i) => ({ line, i }))
+  if (sort) {
+    const value = (v: ReactNode) =>
+      typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split('/').reverse().join('-') : v
+    indexed.sort((a, b) => {
+      const x = value(a.line[sort.col]),
+        y = value(b.line[sort.col])
+      return (
+        sort.dir *
+        (typeof x === 'number' && typeof y === 'number'
+          ? x - y
+          : String(x ?? '').localeCompare(String(y ?? ''), 'es', { numeric: true }))
+      )
+    })
+  }
   return (
     <article className={annual ? 'ui-list wh-annual' : 'ui-list'}>
       <div className="wh-scroll">
         <table>
           <thead>
             <tr>
-              {headers.map((h) => (
-                <th key={h}>{h}</th>
+              {headers.map((h, col) => (
+                <th
+                  key={h}
+                  aria-sort={sort?.col === col ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}
+                >
+                  {sortable ? (
+                    <button onClick={() => order({ col, dir: sort?.col === col ? -sort.dir : 1 })}>
+                      {h}
+                      {sort?.col === col ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}
+                    </button>
+                  ) : (
+                    h
+                  )}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((line, i) => (
-              <tr key={i} aria-selected={i === index} onClick={() => select?.(i)}>
+            {indexed.map(({ line, i }) => (
+              <tr
+                data-pending={(review && line[7] === null) || undefined}
+                key={i}
+                aria-selected={i === index}
+                onClick={() => select?.(i)}
+              >
                 {line.map((v, j) => (
                   <td
                     title={typeof v === 'string' ? v : undefined}
                     key={j}
-                    className={typeof v === 'number' ? 'num' : ''}
+                    className={typeof v === 'number' ? (review && v < 0 ? 'num negative' : 'num') : ''}
                   >
                     {typeof v === 'number' ? fmt(v) : (v ?? '—')}
                   </td>
@@ -230,7 +267,17 @@ function Table({
   )
 }
 type RecordRow = Record<string, string | number | null>
-function History({ scope, save }: { scope: string; save: (id: string) => void }) {
+function History({
+  scope,
+  save,
+  busy,
+}: {
+  scope: string
+  busy: boolean
+  save: (id: string, filename: string) => void
+}) {
+  const [mode, choose] = useState('selected')
+  const [filename, name] = useState('')
   const can = useCan()
   const history = useAsyncResource(() => apiGet<RecordRow[]>(root + 'history', { scope }), [], [scope])
   const [idx, set] = useState(0)
@@ -259,7 +306,21 @@ function History({ scope, save }: { scope: string; save: (id: string) => void })
       />
       <div className="wh-line">
         <b>Detalle de inventario</b>
-        <AppButton action="excel" disabled={!selected || !can('warehouse', 2)} onClick={() => save(selected)}>
+        <select aria-label="Alcance de exportación" value={mode} onChange={(e) => choose(e.target.value)}>
+          <option value="selected">Inventario seleccionado</option>
+          <option value="all">Historial completo</option>
+        </select>
+        <input
+          aria-label="Nombre del archivo Excel"
+          placeholder="Nombre automático"
+          value={filename}
+          onChange={(e) => name(e.target.value)}
+        />
+        <AppButton
+          action="excel"
+          disabled={busy || !selected || !can('warehouse', 2)}
+          onClick={() => save(mode === 'selected' ? selected : '', filename.trim())}
+        >
           Exportar a Excel
         </AppButton>
       </div>
@@ -318,11 +379,17 @@ export function Inventory({
       L(false)
     }
   }
-  const save = (id: string) =>
+  const save = (id: string, filename?: string) =>
     run(async () =>
       W(
-        (await apiPost<string>(root + 'excel' + query(scope) + '&selected=' + encodeURIComponent(id))) ||
-          'Exportación cancelada',
+        (await apiPost<string>(
+          root +
+            'excel' +
+            query(scope) +
+            '&selected=' +
+            encodeURIComponent(id) +
+            (filename === undefined ? '' : '&history=true&filename=' + encodeURIComponent(filename)),
+        )) || 'Exportación cancelada',
       ),
     )
   const lines = d.stock.map((x) => ({ ...x, key: keyOf(x), p: d.products[x.article] }))
@@ -441,38 +508,52 @@ export function Inventory({
       {!scope && <p>Selecciona un almacén para trabajar con un inventario.</p>}
       {(message || busy) && <p role="status">{busy ? 'Procesando…' : message}</p>}
       {page === 1 ? (
-        <History scope={scope} save={save} />
+        <History scope={scope} save={save} busy={busy} />
       ) : page === 2 ? (
-        <Table
-          headers={[
-            'Fila',
-            'Ref.',
-            'Producto',
-            'Lote',
-            'Caduca',
-            'Teórico',
-            'Físico',
-            'Δ uds.',
-            'Δ kg',
-            'Revisión',
-            'Notas',
-          ]}
-          rows={review
-            .filter((x) => match(Object.values(x).join(' '), q))
-            .map((x) => [
-              String(x.row ?? '—'),
-              x.code,
-              x.name,
-              x.lot,
-              x.expiry,
-              x.theoretical,
-              x.count,
-              x.delta,
-              x.kg,
-              x.status,
-              x.notes,
-            ])}
-        />
+        <>
+          <div className="wh-line wh-review" role="status">
+            <b>Cierre {date(cutoff)}</b>
+            <span>{review.length} líneas</span>
+            <span>
+              {review.filter((x) => x.delta !== null && Math.abs(Number(x.delta)) > 1e-6).length} diferencias
+            </span>
+            <span>{review.filter((x) => x.delta === null).length} pendientes o excluidas</span>
+            <span>Solo lectura · Δ = físico − teórico</span>
+          </div>
+          <Table
+            review
+            headers={[
+              'Fila',
+              'Ref.',
+              'Producto',
+              'Lote',
+              'Caduca',
+              'Teórico',
+              'Físico',
+              'Δ uds.',
+              'Δ kg',
+              'Revisión',
+              'Notas',
+              'Origen',
+            ]}
+            rows={review
+              .filter((x) => match(Object.values(x).join(' '), q))
+              .map((x) => [
+                String(x.row ?? '—'),
+                x.code,
+                x.name,
+                x.lot,
+                x.expiry,
+                x.theoretical,
+                x.count,
+                x.delta,
+                x.kg,
+                x.status,
+                x.notes,
+                x.row == null ? 'Almacén' : 'INVENTARIO',
+              ])}
+          />
+        </>
       ) : (
         <>
           <Table
@@ -564,7 +645,12 @@ type Annual = {
   order_count: number
   last_order_date: string | null
 }
-export function Monthly({ scope, d, close }: Context & { close: () => void }) {
+export function Monthly({
+  scope,
+  d,
+  close,
+  locationName,
+}: Context & { locationName: string; close: () => void }) {
   const [year, Y] = useState(0),
     [q, Q] = useState(''),
     [article, S] = useState(''),
@@ -588,7 +674,7 @@ export function Monthly({ scope, d, close }: Context & { close: () => void }) {
   )
   const values = list.map((x) => [...x.monthly_quantities, x.total_quantity, x.total_kg])
   return (
-    <Dialog title="Resumen mensual de recepciones · Unidades" close={close}>
+    <Dialog title={'Resumen mensual de recepciones · ' + locationName + ' · Unidades'} close={close}>
       <div className="wh-line">
         <select aria-label="Año" value={year || report.data.year} onChange={(e) => Y(+e.target.value)}>
           {report.data.years.map((y) => (
@@ -616,6 +702,7 @@ export function Monthly({ scope, d, close }: Context & { close: () => void }) {
       {(report.error || details.error) && <p role="alert">{report.error || details.error}</p>}
       <Table
         annual
+        sortable
         headers={[
           'Ref.',
           'Producto',
@@ -637,9 +724,10 @@ export function Monthly({ scope, d, close }: Context & { close: () => void }) {
         totals={
           <AppTableTotals
             span={2}
+            label={'TOTAL · ' + list.length + ' productos'}
             cells={[
               ...Array.from({ length: 14 }, (_, j) => values.reduce((acc, x) => acc + x[j], 0)),
-              null,
+              list.reduce((sum, r) => sum + r.order_count, 0),
               null,
             ]}
           />
@@ -654,6 +742,7 @@ export function Monthly({ scope, d, close }: Context & { close: () => void }) {
             </AppButton>
           </div>
           <Table
+            sortable
             headers={['Pedido', 'Albarán', 'Fecha', 'Uds.', 'Kg']}
             rows={
               details.loading

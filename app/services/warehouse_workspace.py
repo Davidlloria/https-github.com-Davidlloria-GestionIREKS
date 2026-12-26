@@ -49,7 +49,7 @@ def workspace(scope):
     rev = reversed_ids(moves)
     entries, latest = [], {}
     for m in moves:
-        entry = dict(id=m.id, article=m.articulo_id, lot=(m.articulo_lote or "").strip(),
+        entry = dict(id=m.id, warehouse_id=m.almacen_id, article=m.articulo_id, lot=(m.articulo_lote or "").strip(),
                      expiry=m.articulo_caducidad, day=m.fecha_pedido, units=m.cantidad,
                      order=m.pedido_numero, doc=m.pedido_albaran_numero or "",
                      manual=manual(m, rev), reversed=str(m.id) in rev)
@@ -154,22 +154,32 @@ def import_counts(path):
         book.close()
 
 
-def workbook(scope, selected=""):
+def workbook(scope, selected="", history=False):
     book = Workbook()
     sheet = book.active
-    if selected:
-        flow = WarehouseHistoryFlowService()
-        entries = [h for h in flow.load_history(scope).rows if h.inventario_id == selected]
-        if not entries:
-            raise ValueError("Selecciona un inventario del almacén.")
-        sheet.title = "Historial"
-        sheet.append(["Código", "Fecha", "Contador", "Aprobador", "Líneas", "Ajustes", "Estado"])
-        for h in entries:
-            sheet.append(list(vars(h).values()))
+    if selected or history:
+        payload = WarehouseHistoryFlowService().prepare_export_payload(scope, selected)
+        if not payload.headers:
+            raise ValueError("No hay inventarios para esta selección.")
+        sheet.title = "Inventarios"
+        sheet.append(["inventario_id", "fecha", "almacen_id", "contador", "aprobador", "lineas", "ajustes", "estado"])
+        for h in payload.headers:
+            sheet.append([h.inventario_id, h.fecha.isoformat() if h.fecha else "", h.almacen_id,
+                          h.contador, h.aprobador, int(h.lineas or 0), int(h.ajustes or 0), h.estado])
         sheet = book.create_sheet("Detalle")
-        sheet.append(["Inventario", "Artículo", "Ref.", "Nombre", "Lote", "Caduca", "Teórico", "Conteo", "Diferencia", "Kg ajuste"])
-        for line in flow.load_history_detail(selected):
-            sheet.append(list(vars(line).values()))
+        sheet.append(["inventario_id", "articulo_id", "ref", "nombre", "lote", "caducidad",
+                      "teorico_uds", "conteo_uds", "diferencia_uds", "kg_ajuste"])
+        items = {x.articulo_id: x for x in payload.items}
+        for line in payload.details:
+            item = items.get(line.articulo_id)
+            sheet.append([line.inventario_id, line.articulo_id,
+                          getattr(item, "articulo_referencia_corta", "") or line.articulo_id,
+                          getattr(item, "articulo_descripcion", "") or line.articulo_id,
+                          line.articulo_lote, line.articulo_caducidad.isoformat() if line.articulo_caducidad else "",
+                          float(line.teorico_uds or 0), float(line.conteo_uds or 0),
+                          float(line.diferencia_uds or 0), float(line.kg_ajuste or 0)])
+            for cell in sheet[sheet.max_row][6:]:
+                cell.number_format = "#,##0.00"
     else:
         check_scope(scope)
         data = workspace(scope)

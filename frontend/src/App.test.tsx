@@ -6,7 +6,7 @@ vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
     path === '/warehouse/workspace/locations' ? Promise.resolve([{id:'ALM-1',name:'IGSA'}]) :
-    path === '/warehouse/workspace/ledger' ? Promise.resolve({stock:[],moves:[],products:{},options:[],today:'2026-12-25',minimum:1}) :
+    path === '/warehouse/workspace/ledger' ? Promise.resolve({stock:[{id:1,article:'A',lot:'L',expiry:null,day:'2026-10-01',units:3,doc:'123'}],moves:[],products:{A:{name:'Prueba',ref:'R',weight:1}},options:[],today:'2026-12-25',minimum:1}) :
     path === '/ingredients/products/references' || path === '/ingredients/ireks/ART-1/tarifas' ? Promise.resolve([]) : path === '/orders/desk/data' ? Promise.resolve({
       pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[],
       notes:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,albaran_fecha:'2026-01-04'})),
@@ -835,6 +835,17 @@ describe('App shell smoke', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Inventarios' }))
     expect(screen.getByRole('button', { name: 'Historial' })).toBeInTheDocument()
+    const input = screen.getByLabelText('Conteo Prueba L')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      fireEvent.change(input, { target: { value: '0' } })
+      fireEvent.click(getNav().getByRole('button', { name: 'Ventas' }))
+      expect(ask).toHaveBeenCalledOnce()
+      expect(screen.getByLabelText('Conteo Prueba L')).toHaveValue('0')
+      fireEvent.change(input, { target: { value: '' } })
+    } finally {
+      ask.mockRestore()
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Stock' }))
     expect(await screen.findByRole('heading', { name: /^Stock/ })).toBeInTheDocument()
 

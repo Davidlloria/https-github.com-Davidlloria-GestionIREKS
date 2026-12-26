@@ -2,6 +2,7 @@ export const root = '/warehouse/workspace/'
 export type Location = { id: string; name: string }
 export type Move = {
   id: number
+  warehouse_id?: string
   article: string
   units: number
   day: string
@@ -67,4 +68,4 @@ export function describe(m: Move, d: Ledger, min: number): Row {
 }
 export const keyOf = (r: { article: string; lot: string; expiry: string | null }) =>
   JSON.stringify([r.article, r.lot, r.expiry || ''])
-export type Origin = { article: string; code: string; year: number }
+export type Origin = { article: string; code: string; year: number; stockLocation?: string }

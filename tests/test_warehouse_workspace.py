@@ -80,7 +80,19 @@ def test_count(client, tmp_path):
     selected = client.get(BASE+"history"+SCOPE).json()[0]["inventario_id"]
     tail = SCOPE+"&selected="+selected
     assert client.get(BASE+"history"+tail).json()[0]["lote"] == "C"
-    assert Path(client.post(BASE+"excel"+tail).json()).is_file()
+    selected_book = load_workbook(client.post(BASE+"excel"+tail).json())
+    assert selected_book["Inventarios"]["C2"].value == "W"
+    assert selected_book["Detalle"]["I2"].value == -5
+    assert client.post(BASE+"manual"+SCOPE, json=dict(MOVE, articulo_lote="D")).is_success
+    payload["rows"][0]["lot"] = "D"
+    assert client.post(url, json=payload).is_success
+    export = BASE+"excel"+SCOPE+"&history=true&filename=Recuento"
+    result = client.post(export)
+    assert Path(result.json()) == tmp_path / "Recuento.xlsx"
+    full = load_workbook(result.json())
+    assert full["Inventarios"].max_row == full["Detalle"].max_row == 3
+    assert client.post(export).status_code == 400
+    assert client.post(BASE+"excel"+SCOPE+"&filename=../fuera").status_code == 400
 
 
 def test_settings_and_lot_change(client):

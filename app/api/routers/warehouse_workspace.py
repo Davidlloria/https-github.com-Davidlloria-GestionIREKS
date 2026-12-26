@@ -132,12 +132,15 @@ async def read(scope: str, file: UploadFile, cutoff: date | None = None):
 
 
 @router.post("/excel")
-def excel(request: Request, scope: str = "", selected: str = ""):
-    book = execute(desk.workbook, scope, selected)
+def excel(request: Request, scope: str = "", selected: str = "", history: bool = False, filename: str = ""):
+    book = execute(desk.workbook, scope, selected, history)
+    destination = order_excel.filename(filename) if filename else ""
     folder = order_excel.choose_folder(order_excel.last_folder(f"warehouse-{request.state.actor}"), "Destino del inventario")
     if not folder:
         return ""
-    name = "Historial" if selected else "Conteo"
-    path = Path(folder) / f"{name}_{datetime.now():%Y%m%d_%H%M%S_%f}.xlsx"
+    name = "Historial" if selected or history else "Conteo"
+    path = Path(folder) / (destination or f"{name}_{datetime.now():%Y%m%d_%H%M%S_%f}.xlsx")
+    if path.exists():
+        raise bad_request("Ya existe ese archivo. Elige otro nombre.")
     execute(order_excel.write_book, book, path, False)
     return str(path)

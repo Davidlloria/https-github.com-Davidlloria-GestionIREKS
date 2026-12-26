@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 from sqlmodel import Session, select
 
 from app.core.database import engine
+from app.services.warehouse_scope import warehouse_filter_ids
 from app.models import AlmacenMovimiento, IngredienteIreks
 
 
@@ -41,7 +42,7 @@ class InventoryReviewService:
         with Session(self.engine) as session:
             products = list(session.exec(select(IngredienteIreks)))
             moves = list(session.exec(select(AlmacenMovimiento).where(
-                AlmacenMovimiento.almacen_id == warehouse,
+                AlmacenMovimiento.almacen_id.in_(warehouse_filter_ids(session, warehouse)),
                 AlmacenMovimiento.fecha_pedido <= cutoff)))
         aliases = defaultdict(dict)
         by_id = {p.articulo_id: p for p in products}

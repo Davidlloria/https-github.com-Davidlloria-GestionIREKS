@@ -52,7 +52,7 @@ const columns: Col[][] = [
   [],
   ['order', 'doc', 'day', 'ref', 'name', 'units', 'kg', 'lot', 'expiry'],
 ]
-type Props = { openProduct?: (item: Origin) => void }
+type Props = { onDirty?: (dirty: boolean) => void; openProduct?: (item: Origin) => void }
 function Select({
   title,
   items,
@@ -73,13 +73,18 @@ function Select({
     </select>
   )
 }
-export function WarehousePage({ openProduct }: Props) {
+export function WarehousePage({ openProduct, onDirty }: Props) {
   const [version, refresh] = useState(0)
   const locations = useAsyncResource(() => apiGet<Location[]>(root + 'locations'), [], [version])
   const [chosen, pick] = useState<string>()
   const scope = chosen ?? locations.data.find((w) => w.name.trim().toUpperCase() === 'IGSA')?.id ?? ''
   const [tab, change] = useState(0),
-    [dirty, mark] = useState(false)
+    [dirty, setDirty] = useState(false)
+  function mark(value: boolean) {
+    setDirty(value)
+    onDirty?.(value)
+  }
+  const locationName = locations.data.find((x) => x.id === scope)?.name || 'Todos'
   const [report, setReport] = useState(false)
   const [tick, reload] = useState(0)
   const request = useAsyncResource(
@@ -179,7 +184,9 @@ export function WarehousePage({ openProduct }: Props) {
               openProduct={openProduct}
             />
           ))}
-        {report && d && <Monthly scope={scope} d={d} close={() => setReport(false)} />}
+        {report && d && (
+          <Monthly locationName={locationName} scope={scope} d={d} close={() => setReport(false)} />
+        )}
       </div>
     </section>
   )
@@ -198,8 +205,9 @@ function List({
     [risk, status] = useState(''),
     [minimum, min] = useState(String(d.minimum)),
     [days, near] = useState(30)
-  const [year, setYear] = useState(''),
-    [month, setMonth] = useState('')
+  const [year, setYear] = useState(moves ? d.today.slice(0, 4) : ''),
+    [first, setFirst] = useState(1),
+    [last, setLast] = useState(12)
   const [saved, setSaved] = useState(d.minimum)
   const [from, start] = useState(''),
     [to, end] = useState(''),
@@ -243,7 +251,9 @@ function List({
           (!family || r.family === family) &&
           (!sub || r.sub === sub) &&
           (!year || day?.slice(0, 4) === year) &&
-          (!month || day?.slice(5, 7) === month) &&
+          (!moves ||
+            (Number(day?.slice(5, 7)) >= Math.min(first, last) &&
+              Number(day?.slice(5, 7)) <= Math.max(first, last))) &&
           (!from || (day && day >= from)) &&
           (!to || (day && day <= to)) &&
           (expiry
@@ -274,10 +284,15 @@ function List({
           a.name.localeCompare(b.name),
       )
     return list
-  }, [d, moves, tab, minimum, expiry, q, maker, family, sub, year, month, from, to, days, risk, sort])
+  }, [d, moves, tab, minimum, expiry, q, maker, family, sub, year, first, last, from, to, days, risk, sort])
   const r = rows.find((x) => x.id === id) ?? rows[0]
   const open = (x: Row) =>
-    openProduct?.({ article: x.article, code: x.ref, year: Number(d.today.slice(0, 4)) })
+    openProduct?.({
+      article: x.article,
+      code: x.ref,
+      stockLocation: x.warehouse_id || scope || undefined,
+      year: Number(d.today.slice(0, 4)),
+    })
   async function run(fn: () => Promise<void>) {
     lock(true)
     warn('')
@@ -354,18 +369,26 @@ function List({
               title="Todos los años"
               value={year}
               set={setYear}
-              items={[...new Set(d.moves.map((x) => x.day?.slice(0, 4)).filter(Boolean))].sort().reverse()}
+              items={[
+                ...new Set([d.today.slice(0, 4), ...d.moves.map((x) => x.day?.slice(0, 4)).filter(Boolean)]),
+              ]
+                .sort()
+                .reverse()}
             />
-            <select aria-label="Mes" value={month} onChange={(e) => setMonth(e.target.value)}>
-              <option value="">Todos los meses</option>
-              {'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'
-                .split(' ')
-                .map((v, i) => (
-                  <option key={v} value={String(i + 1).padStart(2, '0')}>
-                    {v}
+            {['Desde', 'Hasta'].map((label, i) => (
+              <select
+                key={label}
+                aria-label={'Mes ' + label.toLowerCase()}
+                value={i ? last : first}
+                onChange={(e) => (i ? setLast : setFirst)(+e.target.value)}
+              >
+                {'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic'.split(' ').map((v, j) => (
+                  <option key={v} value={j + 1}>
+                    {label} · {v}
                   </option>
                 ))}
-            </select>
+              </select>
+            ))}
           </>
         )}
         {!moves && (
@@ -445,8 +468,9 @@ function List({
               M('')
               F('')
               S('')
-              setYear('')
-              setMonth('')
+              setYear(moves ? d.today.slice(0, 4) : '')
+              setFirst(1)
+              setLast(12)
               start('')
               end('')
               search('')
@@ -463,7 +487,18 @@ function List({
       <article className="ui-list">
         <h3 className="ui-head ui-list-title" data-section={tab}>
           {tabs[tab]}
-          <small>{rows.length} líneas</small>
+          <small>
+            {rows.length} {moves ? 'líneas' : 'lotes'}
+            {!moves && <> · {fmt(rows.reduce((n, x) => n + x.kg, 0))} kg</>}
+            {tab === 0 && <> · {rows.filter((x) => x.status !== states[3]).length} en riesgo</>}
+            {expiry && (
+              <>
+                {' '}
+                · {rows.filter((x) => x.days !== null && x.days < 0).length} caducados ·{' '}
+                {rows.filter((x) => x.days !== null && x.days >= 0 && x.days <= days).length} próximos
+              </>
+            )}
+          </small>
         </h3>
         <div className="wh-scroll" onScroll={() => position(undefined)}>
           <table>
@@ -504,7 +539,7 @@ function List({
                       {k === 'name' ? (
                         <button onClick={() => pick(x.id)}>{x.name}</button>
                       ) : k === 'units' || k === 'kg' ? (
-                        fmt(x[k])
+                        fmt(tab === 2 ? -x[k] : x[k])
                       ) : k === 'day' || k === 'expiry' ? (
                         date(x[k])
                       ) : k === 'doc' && x.doc.startsWith('MANUAL-') ? (
