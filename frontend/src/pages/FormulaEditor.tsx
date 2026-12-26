@@ -197,6 +197,20 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     P('ingredient')
   }
   const cost = tab === 1
+  const [point, at] = useState({ x: 0, y: 0 })
+  function context(e: React.MouseEvent, i: number) {
+    if (!edit || busy) return
+    e.preventDefault()
+    e.stopPropagation()
+    I(i)
+    at({ x: e.clientX, y: e.clientY })
+    P('context')
+  }
+  function sourceIndex(i: number) {
+    return cost && d.sheets?.[p] && !dirty
+      ? (lines.map((line, index) => ({ line, index })).filter((x) => x.line.proceso_nombre === p)[i]?.index ?? -1)
+      : i
+  }
   useEffect(() => {
     if (!dirty && !busy) return
     function guard(e: BeforeUnloadEvent) {
@@ -525,7 +539,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   Recalcular
                 </B>
               </div>
-              <div className="fe-list">
+              <div className="fe-list" onContextMenu={cost ? undefined : (e) => context(e, -1)}>
                 <table>
                   <thead>
                     <tr>
@@ -547,7 +561,13 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   <tbody>
                     {displayed.map((a, i) =>
                       a.proceso_nombre !== p ? null : (
-                        <tr key={i} aria-selected={idx === i} onClick={() => I(i)} onFocus={() => I(i)}>
+                        <tr
+                          onContextMenu={cost ? undefined : (e) => context(e, i)}
+                          key={i}
+                          aria-selected={idx === i}
+                          onClick={() => I(i)}
+                          onFocus={() => I(i)}
+                        >
                           <td>{a.codigo_ingrediente}</td>
                           <td>{a.nombre_mostrado}</td>
                           {!cost && (
@@ -585,25 +605,16 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                           <td>{fmt(a.porcentaje_panadero)} %</td>
                           {cost ? (
                             <>
-                              <td>
+                              <td
+                                onContextMenu={a.tipo_origen === 'std' ? (e) => context(e, i) : undefined}
+                                title={a.tipo_origen === 'std' ? 'Clic derecho para consultar precios' : undefined}
+                              >
                                 <Decimal
                                   pad={pad}
                                   aria-label={'Precio ' + a.nombre_mostrado}
-
-                                  disabled={
-                                    !edit || !lines.some((x) => x.codigo_ingrediente === a.codigo_ingrediente)
-                                  }
+                                  disabled={!edit || a.tipo_linea === 'proceso' || sourceIndex(i) < 0}
                                   value={a.precio_kg_snapshot}
-                                  onChange={(e) =>
-                                    change({
-                                      lineas: lines.map((x) =>
-                                        x.codigo_ingrediente === a.codigo_ingrediente &&
-                                        x.nombre_mostrado === a.nombre_mostrado
-                                          ? { ...x, precio_kg_snapshot: +e.target.value }
-                                          : x,
-                                      ),
-                                    })
-                                  }
+                                  onChange={(e) => patch(sourceIndex(i), { precio_kg_snapshot: +e.target.value })}
                                 />
                               </td>
                               <td>
@@ -753,7 +764,31 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
           {tab === 6 && <div className="fe-list">{ref.error || (ref.data && <Compare a={ref.data} b={d} />)}</div>}
         </>
       )}
-      {panel && (
+      {panel === 'context' && (
+        <FormulaMenu
+          point={point}
+          line={displayed[idx]}
+          cost={cost}
+          close={() => P('')}
+          add={() => find(false)}
+          remove={() => {
+            change({ lineas: lines.filter((_, i) => i !== idx) })
+            I(-1)
+            P('')
+          }}
+          move={(name) => {
+            patch(idx, { proceso_nombre: name })
+            I(-1)
+            P('')
+          }}
+          processes={processes.filter((name) => name !== p)}
+          price={(n) => {
+            patch(sourceIndex(idx), { precio_kg_snapshot: n })
+            P('')
+          }}
+        />
+      )}
+      {panel && panel !== 'context' && (
         <div className="fe-shade">
           <div className="fe-box" role="dialog">
             <div className="fe-tools">
@@ -1010,6 +1045,9 @@ function Decimal({
       <input
         {...props}
         ref={input}
+        onMouseDown={(e) => {
+          if (e.button === 2) e.preventDefault()
+        }}
         className="fe-num"
         inputMode={pad ? 'none' : 'decimal'}
         value={text ?? fmt(value)}
@@ -1083,5 +1121,133 @@ function Decimal({
         </div>
       )}
     </>
+  )
+}
+
+type Price = {
+  price_per_kg: number | null
+  format_price: number
+  format_description?: string
+  customer_name?: string
+  recipe_name?: string
+  price_date?: string
+}
+function FormulaMenu({
+  point,
+  line,
+  cost,
+  close,
+  add,
+  remove,
+  move,
+  processes,
+  price,
+}: {
+  point: { x: number; y: number }
+  line?: Line
+  cost: boolean
+  close: () => void
+  add: () => void
+  remove: () => void
+  move: (name: string) => void
+  processes: string[]
+  price: (n: number) => void
+}) {
+  const data = useAsyncResource(
+    async () => {
+      if (!cost || !line) return []
+      const result = await apiGet<{ catalog: Price[]; clients: Price[] }>(url + 'prices', {
+        origin: line.tipo_origen,
+        ingredient: line.ingrediente_id,
+        code: line.codigo_ingrediente,
+        name: line.nombre_mostrado,
+      })
+      return [...result.catalog, ...result.clients]
+    },
+    [],
+    [cost, line],
+  )
+  function choose(x: Price) {
+    let n = x.price_per_kg
+    if (n == null) {
+      const kg = Number(prompt('Peso neto del formato en kg ' + (x.format_description || ''))?.replace(',', '.'))
+      if (!(kg > 0 && kg <= 1000000)) return
+      n = x.format_price / kg
+    }
+    if (Number.isFinite(n)) price(n)
+  }
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    box.current?.focus()
+  }, [])
+  return (
+    <div
+      className="formula-dismiss"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close()
+      }}
+    >
+      <div
+        tabIndex={-1}
+        ref={box}
+        className="formula-menu"
+        role="dialog"
+        aria-label={cost ? 'Precios anteriores' : 'Acciones de receta'}
+        style={{
+          left: Math.max(6, Math.min(point.x, window.innerWidth - 364)),
+          top: Math.max(6, Math.min(point.y, window.innerHeight - 330)),
+        }}
+      >
+        <strong>{line?.nombre_mostrado || 'Receta'}</strong>
+        {cost ? (
+          <>
+            {data.loading
+              ? 'Consultando precios…'
+              : data.error || (!data.data.length ? 'Sin precios anteriores' : null)}
+            {data.data.map((x, i) => (
+              <button key={i} onClick={() => choose(x)}>
+                <b>
+                  {(x.price_per_kg ?? x.format_price).toLocaleString('es-ES', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 8,
+                  })}{' '}
+                  {x.price_per_kg == null ? '€ por formato · indicar peso' : '€/kg'}
+                </b>{' '}
+                ·{' '}
+                {x.customer_name
+                  ? x.customer_name + ' · ' + x.recipe_name
+                  : 'Ficha de materia prima ' + (x.price_date?.split('-').reverse().join('/') || '')}
+              </button>
+            ))}
+          </>
+        ) : (
+          <>
+            <button onClick={add}>＋ Añadir fila</button>
+            <button disabled={!line} style={{ color: '#a32f43' }} onClick={remove}>
+              − Eliminar fila
+            </button>
+            {line && line.tipo_linea !== 'proceso' && (
+              <details>
+                <summary>Traspasar ingrediente a proceso</summary>
+                {processes.length
+                  ? processes.map((name) => (
+                      <button key={name} onClick={() => move(name)}>
+                        {name}
+                      </button>
+                    ))
+                  : 'Sin otros procesos'}
+              </details>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   )
 }

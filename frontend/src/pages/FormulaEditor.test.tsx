@@ -4,8 +4,20 @@ import { FormulaEditor } from './FormulaEditor'
 import { apiGet, apiPost, apiPut } from '../api/http'
 import { blank } from './formulaDraft'
 vi.mock('../api/http', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn() }))
-async function open() {
+async function open(menu = false) {
   const draft = blank()
+  if (menu) {
+    const item = {
+      nombre_mostrado: 'Harina',
+      tipo_origen: 'std',
+      codigo_ingrediente: 'H',
+      cantidad_base_g: 100,
+      precio_kg_snapshot: 1,
+      proceso_nombre: 'Masa final',
+    }
+    draft.lineas = [{ ...item, proceso_nombre: 'Crema' }, item, { ...item }]
+    draft.sheets = { 'Masa final': [item, item] }
+  }
   Object.assign(draft.receta, { id: 5, nombre: 'Brioche', codigo_receta: 'B' })
   vi.mocked(apiGet).mockResolvedValue(draft)
   vi.mocked(apiPut).mockResolvedValue(draft)
@@ -59,4 +71,25 @@ it('permite introducir peso con el teclado de la ficha', async () => {
   fireEvent.click(screen.getByText('5'))
   fireEvent.click(screen.getByText('Aceptar'))
   expect(peso).toHaveValue('5,00')
+})
+
+it('traspasa desde la fila pulsada', async () => {
+  await open(true)
+  fireEvent.contextMenu(screen.getAllByRole('cell', { name: 'Harina' })[0])
+  fireEvent.click(screen.getByText('Traspasar ingrediente a proceso'))
+  fireEvent.click(screen.getByText('Crema', { selector: 'button' }))
+  expect(screen.getAllByRole('cell', { name: 'Harina' })).toHaveLength(1)
+})
+it('aplica el histórico solo a la segunda aparición', async () => {
+  await open(true)
+  fireEvent.click(screen.getByText('Escandallo'))
+  vi.mocked(apiGet).mockResolvedValueOnce({
+    catalog: [],
+    clients: [{ price_per_kg: 2.5, customer_name: 'Demo', recipe_name: 'Pan' }],
+  })
+  fireEvent.contextMenu(screen.getAllByLabelText('Precio Harina')[1])
+  fireEvent.click(await screen.findByText(/Demo · Pan/))
+  const cells = screen.getAllByLabelText('Precio Harina')
+  expect(cells[0]).toHaveValue('1,00')
+  expect(cells[1]).toHaveValue('2,50')
 })

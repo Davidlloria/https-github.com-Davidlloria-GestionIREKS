@@ -318,3 +318,43 @@
   background: #405eab;
   color: white;
 }
+
+.formula-dismiss {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: transparent;
+}
+.formula-menu {
+  position: absolute;
+  max-height: min(320px, 95vh);
+  width: min(355px, 95vw);
+  overflow: auto;
+  outline: none;
+  background: white;
+  border: 1px solid #ced9eb;
+  border-radius: 10px;
+  box-shadow: 0 8px 25px #14234a29;
+  padding: 8px;
+}
+.formula-menu strong {
+  display: block;
+  color: #385995;
+  background: #edf3ff;
+  padding: 8px;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+.formula-edit .formula-menu button,
+.formula-menu summary {
+  padding: 9px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  border: none;
+  color: #304d80;
+}
+.formula-edit .formula-menu button:hover,
+.formula-menu summary:hover {
+  background: #eef4ff;
+}
