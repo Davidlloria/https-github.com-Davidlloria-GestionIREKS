@@ -49,7 +49,7 @@ export function Files({
     [],
     [id, pictures],
   )
-  const [layout, L] = useState(pdfOnly ? 'simple' : 'minimal'),
+  const [layout, L] = useState('minimal'),
     [ids, D] = useState<string[]>([]),
     [mail, M] = useState(''),
     [message, F] = useState('')
@@ -207,7 +207,7 @@ export function Files({
               request={request}
               filename={filename || 'Formula-' + id}
               reset={() => {
-                L(pdfOnly ? 'simple' : 'minimal')
+                L('minimal')
                 choose(-1)
                 D([])
                 O({ dreidoppel: false, cost: false, nutrition: false, percent: true, images: true })

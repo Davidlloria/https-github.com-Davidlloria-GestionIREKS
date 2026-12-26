@@ -71,29 +71,53 @@
   justify-content: space-between;
   flex-direction: row-reverse;
 }
-.fp-options input[role='switch'] {
+.fp-options label:has([role='switch']) {
+  cursor: pointer;
+  font-weight: 600;
+}
+.fp-options label:has([role='switch']:checked) {
+  color: #166045;
+}
+.formula-edit .fp-options input[role='switch'] {
   appearance: none;
-  width: 36px;
-  height: 20px;
-  background: #66748b;
-  border-radius: 20px;
+  box-sizing: border-box;
+  position: relative;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 24px;
+  background: #56647b;
+  border: 0;
+  border-radius: 14px;
   margin: 0;
   padding: 3px;
   cursor: pointer;
 }
-.fp-options input:checked {
-  background: #387563;
+.formula-edit .fp-options input[role='switch']:checked {
+  background: #14734f;
 }
-.fp-options input:before {
+.fp-options input[role='switch']::before {
   content: '';
   display: block;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: white;
 }
-.fp-options input:checked:before {
-  margin-left: 16px;
+.fp-options input[role='switch']:checked::before {
+  transform: translateX(30px);
+}
+.fp-options input[role='switch']::after {
+  content: 'No';
+  position: absolute;
+  top: 0;
+  right: 8px;
+  font: 700 12px/24px 'Segoe UI', sans-serif;
+  color: white;
+}
+.fp-options input[role='switch']:checked::after {
+  content: 'Sí';
+  right: auto;
+  left: 10px;
 }
 .fp-grid .fe-list {
   padding: 8px;

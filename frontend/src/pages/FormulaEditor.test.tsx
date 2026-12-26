@@ -247,7 +247,7 @@ it('abre la configuración del PDF y genera una vista previa sin enviar correo',
     await screen.findByTitle('Vista previa PDF')
     expect(apiPut).toHaveBeenCalledWith(
       '/recipes/workspace/pdf/5',
-      expect.objectContaining({ layout: 'simple', mail: '' }),
+      expect.objectContaining({ layout: 'minimal', mail: '' }),
     )
     fireEvent.change(screen.getByLabelText('Diseño del PDF'), { target: { value: 'extended' } })
     fireEvent.click(screen.getByRole('switch', { name: 'Escandallo' }))
@@ -261,8 +261,11 @@ it('abre la configuración del PDF y genera una vista previa sin enviar correo',
     )
     fireEvent.click(screen.getByRole('dialog').querySelector('header button')!)
     fireEvent.click(screen.getByText('Ver opciones'))
+    expect((screen.getByRole('switch', { name: 'Escandallo' }) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(screen.getByText('Restablecer'))
-    expect((screen.getByLabelText('Diseño del PDF') as HTMLSelectElement).value).toBe('simple')
+    expect((screen.getByRole('switch', { name: 'Escandallo' }) as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByRole('switch', { name: 'Imágenes' }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Diseño del PDF') as HTMLSelectElement).value).toBe('minimal')
     fireEvent.click(screen.getByText('Cerrar'))
   } finally {
     vi.unstubAllGlobals()
