@@ -1,4 +1,6 @@
 import base64
+import hmac
+import secrets
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +19,7 @@ from app.services.recipe_documents_service import (
 from app.services.recipe_document_import_service import RecipeDocumentImportService
 
 lock = RLock()
+_preview_secret = secrets.token_bytes(32)
 
 
 def existing(s, key):
@@ -399,8 +402,20 @@ def gallery(s, key, body=None):
         if body:
             if body["stamp"] != a.receta.model_dump(mode="json")["updated_at"]:
                 raise ValueError("Actualice la ficha")
-            i = int(body["index"])
-            if body.get("content"):
+            i = int(body.get("index", -1))
+            if "removeIndices" in body:
+                indices = body["removeIndices"]
+                if (
+                    not isinstance(indices, list)
+                    or not indices
+                    or any(
+                        type(j) is not int or not 0 <= j < len(images) for j in indices
+                    )
+                    or len(set(indices)) != len(indices)
+                ):
+                    raise ValueError("Selección de imágenes no válida")
+                images = [row for j, row in enumerate(images) if j not in indices]
+            elif body.get("content"):
                 from PIL import Image
 
                 with TemporaryDirectory() as folder:
@@ -436,6 +451,8 @@ def gallery(s, key, body=None):
 
             with Session(recipe_service.engine) as db:
                 r = db.get(Receta, key)
+                if not r or r.model_dump(mode="json")["updated_at"] != body["stamp"]:
+                    raise ValueError("Actualice la ficha")
                 r.parametros_elaboracion_json = a.receta.parametros_elaboracion_json
                 r.updated_at = datetime.now(UTC)
                 db.commit()
@@ -476,28 +493,78 @@ def documents(s, key, body=None):
     from app.services import PdfService
     from app.services.recipe_mail_service import RecipeMailService
 
-    with TemporaryDirectory() as folder:
-        f = Path(folder) / "formula.pdf"
-        PdfService().export_recipe_to_pdf(
-            key,
-            f,
-            layout_mode=body["layout"],
-            include_escandallo=body["cost"],
-            include_nutrition=body["nutrition"],
-            include_baker_percentage=body["percent"],
-            include_images=body["images"],
-            selected_image_path=next(
-                (
-                    row["path"]
-                    for i, row in enumerate(params(a.receta).get("images_gallery", []))
-                    if i == body.get("photo")
-                ),
-                "",
-            ),
-            include_dreidoppel=body.get("dreidoppel", False),
+    selected = body["ids"]
+    if not isinstance(selected, list) or any(
+        not isinstance(item, str) for item in selected
+    ):
+        raise ValueError("Selección de fichas incorrecta")
+    if selected and (
+        any(not d.path for d in docs)
+        or not set(selected).issubset({d.document_id for d in docs if d.path})
+    ):
+        raise ValueError(
+            "Revisa las fichas no disponibles o genera la receta sin fichas."
         )
-        paths = [d.path for d in docs if d.path and d.document_id in body["ids"]]
-        pdf = combine_recipe_pdf(f, paths) if paths else f.read_bytes()
+    settings = {
+        k: body.get(k)
+        for k in (
+            "layout",
+            "photo",
+            "ids",
+            "cost",
+            "percent",
+            "images",
+            "nutrition",
+            "dreidoppel",
+        )
+    }
+    context = json.dumps(
+        [key, a.receta.model_dump(mode="json")["updated_at"], settings], sort_keys=True
+    ).encode()
+
+    def signature(content):
+        return hmac.new(
+            _preview_secret, context + b"\0" + content, "sha256"
+        ).hexdigest()
+
+    if "reviewed" in body:
+        reviewed = body["reviewed"]
+        if not body.get("mail") or not isinstance(reviewed, dict):
+            raise ValueError("Falta el PDF revisado")
+        pdf = base64.b64decode(reviewed["data"], validate=True)
+        if not hmac.compare_digest(signature(pdf), str(reviewed["signature"])):
+            raise ValueError(
+                "Ha cambiado la fórmula o el PDF. Actualiza la vista previa."
+            )
+    else:
+        meta = params(a.receta)
+        gallery_rows = meta.get("images_gallery", meta.get("__images_gallery_json", []))
+        if isinstance(gallery_rows, str):
+            gallery_rows = json.loads(gallery_rows or "[]")
+        with TemporaryDirectory() as folder:
+            f = Path(folder) / "formula.pdf"
+            PdfService().export_recipe_to_pdf(
+                key,
+                f,
+                layout_mode=body["layout"],
+                include_escandallo=body["cost"],
+                include_nutrition=body["nutrition"],
+                include_baker_percentage=body["percent"],
+                include_images=body["images"],
+                selected_image_path=next(
+                    (
+                        row["path"]
+                        for i, row in enumerate(gallery_rows)
+                        if i == body.get("photo")
+                    ),
+                    "",
+                ),
+                include_dreidoppel=body.get("dreidoppel", False),
+            )
+            paths = [d.path for d in docs if d.path and d.document_id in body["ids"]]
+            pdf = combine_recipe_pdf(f, paths) if paths else f.read_bytes()
+    if body.get("preview") and not body.get("mail"):
+        return dict(data=base64.b64encode(pdf).decode(), signature=signature(pdf))
     if body.get("mail"):
         RecipeMailService().open_draft(
             pdf_content=pdf,

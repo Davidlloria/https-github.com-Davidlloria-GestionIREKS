@@ -111,7 +111,9 @@
   position: absolute;
   top: 0;
   right: 8px;
-  font: 700 12px/24px 'Segoe UI', sans-serif;
+  font:
+    700 12px/24px 'Segoe UI',
+    sans-serif;
   color: white;
 }
 .fp-options input[role='switch']:checked::after {
@@ -167,4 +169,69 @@
   .fp-grid aside:not([hidden]) {
     gap: 5px;
   }
+}
+
+.fp-grid .fe-list > div,
+.fp-mail .fe-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.fp-mail .fe-list label {
+  padding: 7px;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.fp-mail .fe-list label:nth-child(odd) {
+  background: #edf3fb;
+}
+.fp-mail .fe-tools strong {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.fp-grid footer {
+  flex-wrap: wrap;
+}
+.fp-grid footer span {
+  min-width: 0;
+}
+.fp-grid .fe-tools {
+  padding: 4px 8px;
+}
+.fp-grid [role='alert'] {
+  font-size: 12px;
+  padding: 4px;
+  color: #903842;
+}
+.formula-edit .fe-list table:has(.app-totals) thead th {
+  background: #40567f;
+  color: white;
+}
+
+.fp-photo {
+  padding: 6px;
+}
+.fp-photo:nth-child(even) {
+  background: #f3f6fa;
+}
+.fp-photo:has(input:checked) {
+  background: #e4eeff;
+  box-shadow: inset 3px 0 #405eab;
+}
+.fp-photo img {
+  object-fit: contain;
+  max-height: 120px;
+  cursor: zoom-in;
+}
+.fe-shade.fp-back {
+  background: transparent;
+}
+.formula-menu.fp-menu {
+  width: 210px;
+  display: grid;
+  gap: 4px;
+}
+.fp-menu .formula-origin {
+  max-width: 100%;
 }

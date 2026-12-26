@@ -1,3 +1,4 @@
+import { AppTableTotals } from '../components/AppTableTotals'
 import { Yeast } from './Yeast'
 import { yeastType } from './formulaDraft'
 import { useState, useEffect, useCallback } from 'react'
@@ -42,6 +43,8 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
   const [prices, H] = useState<
     { price_per_kg: number; customer_name?: string; price_date?: string; recipe_name?: string }[]
   >([])
+  const [selection, selectSheets] = useState<{ key: number; ids: string[] }>()
+  const [processQty, setProcessQty] = useState(0)
   const [scaled, preview] = useState<Draft | null>(null)
   const [mode, M] = useState('dough'),
     [target, V] = useState(1000)
@@ -50,6 +53,13 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
   const key = r.id,
     base = r.receta_base_id,
     edit = can('recipes', key ? 4 : 2)
+  const sheets = {
+    customer: r.cliente_id,
+    selectedIds: selection?.key === key ? selection?.ids : undefined,
+    selectIds: (ids: string[]) => {
+      if (key) selectSheets({ key, ids })
+    },
+  }
   const processes = Array.from(new Set([...d.order, ...lines.map((l) => l.proceso_nombre)]))
   const p = processes.includes(proc) ? proc : processes[0] || 'Masa final'
   const factor = unit === 'kg' || unit === 'l' ? 1000 : 1
@@ -258,7 +268,8 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     P('')
     I(-1)
   }
-  function find(replace: boolean) {
+  function find(replace: boolean, selected = l) {
+    setProcessQty(replace ? selected?.cantidad_base_g || 0 : 0)
     if (!replace) I(-1)
     Q('')
     P('ingredient')
@@ -304,6 +315,20 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     }
   }, [dirty, busy, key, panel, error, save])
   const displayed = cost && d.sheets?.[p] && (!dirty || current?.result) ? d.sheets[p] : lines
+  const subtotal = displayed.filter((x) => x.proceso_nombre === p)
+  const quantity = { value: subtotal.reduce((n, x) => n + x.cantidad_base_g, 0) / factor, unit }
+  const percent = { value: subtotal.reduce((n, x) => n + (x.porcentaje_panadero || 0), 0), unit: '%' }
+  const amount = { value: subtotal.reduce((n, x) => n + (x.coste_linea || 0), 0), unit: '€' }
+  const now = new Date()
+  const filename =
+    [r.nombre, r.cliente_id ? names.get(r.cliente_id) || 'sin cliente' : 'sin cliente'].join('-') +
+    '[' +
+    now.getFullYear() +
+    '-' +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(now.getDate()).padStart(2, '0') +
+    ']'
   const [pad, toggle] = useState(false)
   const sheet = d.sheets?.[p] || []
   const mass = (items: Line[]) => items.reduce((sum, x) => sum + x.cantidad_base_g, 0)
@@ -676,7 +701,14 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                           onFocus={() => I(i)}
                         >
                           <td>{a.codigo_ingrediente}</td>
-                          <td>
+                          <td
+                            onDoubleClick={() => {
+                              if (edit && !cost) {
+                                I(i)
+                                find(true, a)
+                              }
+                            }}
+                          >
                             {a.nombre_mostrado}{' '}
                             {a.notas?.includes(reviewNote) && <strong className="fi-review">Revisar</strong>}
                           </td>
@@ -740,6 +772,12 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                       ),
                     )}
                   </tbody>
+                  <AppTableTotals
+                    label={processes.length > 1 ? 'SUBTOTAL' : 'TOTAL'}
+                    tone={cost ? 'green' : 'blue'}
+                    span={cost ? 2 : 3}
+                    cells={cost ? [quantity, percent, null, null, null, amount] : [quantity, percent]}
+                  />
                 </table>
               </div>
               <div className="fe-tools">
@@ -850,7 +888,16 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
             </>
           )}
           {(tab === 4 || tab === 5) && key && (
-            <Files key={tab} pictures={tab === 4} id={key} stamp={r.updated_at} run={run} reload={load} />
+            <Files
+              {...sheets}
+              filename={filename}
+              key={tab}
+              pictures={tab === 4}
+              id={key}
+              stamp={r.updated_at}
+              run={run}
+              reload={load}
+            />
           )}
           {tab === 7 && (
             <div className="fe-list">
@@ -958,10 +1005,20 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   onChange={(e) => Q(e.target.value)}
                 />
                 <div className="fe-list">
+                  {processes.length > 1 && (
+                    <label>
+                      Cantidad de proceso · g{' '}
+                      <Decimal pad={pad} value={processQty} onChange={(e) => setProcessQty(+e.target.value)} />
+                    </label>
+                  )}
                   {processes
                     .filter((x) => x !== p)
                     .map((x) => (
-                      <button key={x} onClick={() => pick(processLine(x, p, l?.cantidad_base_g || 0))}>
+                      <button
+                        key={x}
+                        disabled={!(processQty > 0)}
+                        onClick={() => pick(processLine(x, p, processQty))}
+                      >
                         Proceso · {x}
                       </button>
                     ))}
@@ -995,6 +1052,10 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
             )}
             {panel === 'scale' && (
               <>
+                <div className="fe-total">
+                  Masa actual · {fmt(mass(lines))} g · Harina · {fmt(mass(lines.filter((x) => x.es_harina)))} g ·
+                  Piezas · {fmt(weight ? mass(lines) / weight : r.numero_piezas)}
+                </div>
                 <div className="fe-tools">
                   <select
                     value={mode}
@@ -1045,7 +1106,8 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
             )}
             {panel === 'pdf' && key && (
               <Files
-                filename={[r.codigo_receta, r.nombre].filter(Boolean).join(' · ')}
+                {...sheets}
+                filename={filename}
                 pdfOnly
                 pictures={false}
                 id={key}

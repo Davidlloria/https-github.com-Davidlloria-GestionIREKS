@@ -368,3 +368,9 @@
   color: white;
   background: #a52b40;
 }
+
+@media (max-height: 800px), (max-width: 1300px) {
+  #root .ui-catalog .formula-edit > .ui-head {
+    margin-inline: -6px;
+  }
+}

@@ -232,6 +232,42 @@ def test_formula_workspace(api_client, monkeypatch, tmp_path):
     result = api_client.put(root + "pdf/2", json=options)
     assert result.is_success, result.text
     assert drafts[0]["pdf_content"].startswith(b"%PDF")
+    path = root + "pdf/2"
+    assert api_client.put(path, json={**options, "ids": ["ajena"]}).status_code == 422
+    preview = api_client.put(path, json={**options, "mail": "", "preview": True}).json()
+    assert len(drafts) == 1
+    assert (
+        api_client.put(
+            path, json={**options, "reviewed": {**preview, "data": "AAAA"}}
+        ).status_code
+        == 422
+    )
+    assert api_client.put(path, json={**options, "reviewed": preview}).is_success
+    assert drafts[1]["pdf_content"] == base64.b64decode(preview["data"])
+    gallery = root + "gallery/2"
+    stamp = api_client.get(url + "/2").json()["receta"]["updated_at"]
+    assert api_client.put(gallery, json={**image, "stamp": stamp}).is_success
+    assert (
+        api_client.put(path, json={**options, "reviewed": preview}).status_code == 422
+    )
+    assert (
+        api_client.put(
+            gallery, json={"stamp": stamp, "removeIndices": [0, 1]}
+        ).status_code
+        == 422
+    )
+    stamp = api_client.get(url + "/2").json()["receta"]["updated_at"]
+    assert (
+        api_client.put(
+            gallery, json={"stamp": stamp, "removeIndices": [0, 2]}
+        ).status_code
+        == 422
+    )
+    assert len(api_client.get(gallery).json()) == 2
+    assert api_client.put(
+        gallery, json={"stamp": stamp, "removeIndices": [0, 1]}
+    ).is_success
+    assert api_client.get(gallery).json() == []
     assert api_client.delete(url + "/2").is_success
     assert api_client.delete(url + "/1").is_success
 

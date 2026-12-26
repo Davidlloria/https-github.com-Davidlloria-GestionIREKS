@@ -12,6 +12,7 @@ export type Ingredient = {
   es_liquido: boolean
 }
 export type Line = {
+  es_harina?: boolean
   nombre_mostrado: string
   codigo_ingrediente: string
   ingrediente_id?: number
