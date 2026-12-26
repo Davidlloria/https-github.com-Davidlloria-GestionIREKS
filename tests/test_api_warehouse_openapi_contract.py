@@ -4,6 +4,8 @@ from app.api.main import create_app
 
 
 EXPECTED_PATHS = {
+    "/warehouse/workspace/locations", "/warehouse/workspace/ledger",
+    "/warehouse/workspace/monthly", "/warehouse/workspace/history",
     "/warehouse/stock",
     "/warehouse/movements",
     "/warehouse/inventory/history",

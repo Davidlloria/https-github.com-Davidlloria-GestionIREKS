@@ -1,675 +1,569 @@
-import { useMemo, useState } from 'react'
-import { getInventoryDetail, listInventoryHistory, listMovements, listStock } from '../api/warehouse'
-import { EmptyState, ErrorState, LoadingState, QueryState } from '../components/QueryState'
+import { useState, useMemo, useEffect } from 'react'
+import {
+  Warehouse,
+  Boxes,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ClipboardCheck,
+  CalendarClock,
+  ChartColumn,
+  PackageOpen,
+  RefreshCw,
+  SlidersHorizontal,
+  Plus,
+  Pencil,
+  Undo2,
+} from 'lucide-react'
+import { apiGet, apiPut, apiDelete } from '../api/http'
+import { useCan } from '../session'
 import { useAsyncResource } from '../features/useAsyncResource'
-import type { InventoryDetailRead, InventoryHeaderRead, PaginatedList, WarehouseMovementRead, WarehouseStockRead } from '../types/api'
+import { AppTableTotals } from '../components/AppTableTotals'
+import { errorText } from './productData'
+import {
+  root,
+  states,
+  describe,
+  date,
+  fmt,
+  match,
+  type Origin,
+  type Location,
+  type Ledger,
+  type Row,
+} from './warehouseData'
+import { Manual, Inventory, Monthly } from './WarehouseTools'
+import './WarehousePage.css'
 
-const PAGE_SIZE = 12
-
-const MAIN_TABS = [
-  'Artículos',
-  'Entradas',
-  'Salidas',
-  'Stock',
-  'Pedidos mensual',
-  'Inventarios',
-  'Caducidad',
-  'Fabricantes',
-  'Otras ref.',
-  'Familias',
-  'Subfamilias',
-  'Envases',
-] as const
-
-const DETAIL_TABS = ['Datos', 'Tarifa', 'Entradas', 'Salidas', 'Stock', 'Mensual', 'Pedidos', 'Nutrición', 'Clientes'] as const
-
-type WarehouseMainTab = (typeof MAIN_TABS)[number]
-type WarehouseDetailTab = (typeof DETAIL_TABS)[number]
-
-interface WarehousePayload {
-  stock: PaginatedList<WarehouseStockRead>
-  movements: PaginatedList<WarehouseMovementRead>
-  history: PaginatedList<InventoryHeaderRead>
+const tabs = ['Stock', 'Entradas', 'Salidas', 'Inventarios', 'Caducidades']
+const icons = [Boxes, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, CalendarClock]
+const labels = {
+  ref: 'Ref.',
+  name: 'Producto',
+  lot: 'Lote',
+  expiry: 'Caduca',
+  days: 'Días',
+  units: 'Uds.',
+  kg: 'Kg',
+  day: 'Fecha',
+  status: 'Estado',
+  doc: 'Albarán',
+  order: 'Pedido',
+  concept: 'Concepto',
 }
-
-const EMPTY_PAYLOAD: WarehousePayload = {
-  stock: { items: [], total: 0, limit: PAGE_SIZE, offset: 0 },
-  movements: { items: [], total: 0, limit: PAGE_SIZE, offset: 0 },
-  history: { items: [], total: 0, limit: PAGE_SIZE, offset: 0 },
-}
-
-const EMPTY_DETAIL: InventoryDetailRead[] = []
-
-function safeNumber(value: unknown) {
-  const numeric = Number(value)
-  return Number.isFinite(numeric) ? numeric : 0
-}
-
-function formatNumber(value: unknown) {
-  return new Intl.NumberFormat('es-ES', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(safeNumber(value))
-}
-
-function formatMaybeText(value: string | number | boolean | null | undefined) {
-  if (value === null || value === undefined) {
-    return '-'
-  }
-  if (typeof value === 'boolean') {
-    return value ? 'Si' : 'No'
-  }
-  const text = String(value).trim()
-  return text || '-'
-}
-
-function compactText(value: string | number | null | undefined, maxLength = 18) {
-  const text = formatMaybeText(value)
-  if (text === '-' || text.length <= maxLength) {
-    return text
-  }
-  return `${text.slice(0, Math.max(6, maxLength - 5))}…${text.slice(-4)}`
-}
-
-function limitLabel(total: number, visible: number) {
-  if (total <= visible) {
-    return 'Registros cargados'
-  }
-  return `Primeros ${visible} registros`
-}
-
-function stockRowKey(row: WarehouseStockRead) {
-  return `${row.almacen_id}::${row.articulo_id}`
-}
-
-function SectionHead({
+type Col = keyof typeof labels
+const columns: Col[][] = [
+  ['ref', 'name', 'lot', 'expiry', 'days', 'units', 'kg', 'day', 'status'],
+  ['day', 'ref', 'name', 'units', 'kg', 'lot', 'expiry', 'doc'],
+  ['day', 'ref', 'name', 'units', 'kg', 'lot', 'concept'],
+  [],
+  ['order', 'doc', 'day', 'ref', 'name', 'units', 'kg', 'lot', 'expiry'],
+]
+type Props = { openProduct?: (item: Origin) => void }
+function Select({
   title,
-  description,
-  countLabel,
+  items,
+  value,
+  set,
 }: {
   title: string
-  description: string
-  countLabel?: string
+  items: string[]
+  value: string
+  set: (x: string) => void
 }) {
   return (
-    <div className="section-heading warehouse-section-head">
-      <div>
-        <h3>{title}</h3>
-        <p>{description}</p>
+    <select aria-label={title} value={value} onChange={(e) => set(e.target.value)}>
+      <option value="">{title}</option>
+      {items.map((v) => (
+        <option key={v}>{v}</option>
+      ))}
+    </select>
+  )
+}
+export function WarehousePage({ openProduct }: Props) {
+  const [version, refresh] = useState(0)
+  const locations = useAsyncResource(() => apiGet<Location[]>(root + 'locations'), [], [version])
+  const [chosen, pick] = useState<string>()
+  const scope = chosen ?? locations.data.find((w) => w.name.trim().toUpperCase() === 'IGSA')?.id ?? ''
+  const [tab, change] = useState(0),
+    [dirty, mark] = useState(false)
+  const [report, setReport] = useState(false)
+  const [tick, reload] = useState(0)
+  const request = useAsyncResource(
+    async () =>
+      locations.data.length ? { scope, data: await apiGet<Ledger>(root + 'ledger', { scope }) } : null,
+    null,
+    [locations.data, scope, tick],
+  )
+  const d = request.data?.scope === scope ? request.data.data : null
+  const ok = () => !dirty || confirm('Se perderán los conteos sin aplicar. ¿Continuar?')
+  return (
+    <section className="wh ui-grid">
+      <div className="ui-toolbar">
+        <h2>
+          <Warehouse />
+          Almacén
+        </h2>
+        <select
+          aria-label="Almacén"
+          value={scope}
+          onChange={(e) => {
+            if (ok()) {
+              mark(false)
+              pick(e.target.value)
+            }
+          }}
+        >
+          <option value="">Todos</option>
+          {locations.data.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => setReport(true)} disabled={!d}>
+          <ChartColumn />
+          Informes
+        </button>
+        <button
+          data-action="refresh"
+          onClick={() => {
+            if (ok()) {
+              mark(false)
+              refresh(version + 1)
+              reload(tick + 1)
+            }
+          }}
+        >
+          <RefreshCw />
+          Refrescar
+        </button>
+        {(request.loading || locations.loading) && <span>Actualizando…</span>}
       </div>
-      {!!countLabel && <span className="surface-chip">{countLabel}</span>}
-    </div>
-  )
-}
-
-function TabButton({
-  label,
-  active,
-  onClick,
-  className = '',
-}: {
-  label: string
-  active: boolean
-  onClick: () => void
-  className?: string
-}) {
-  return (
-    <button
-      type="button"
-      className={`${className} ${active ? `${className}-active` : ''}`.trim()}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  )
-}
-
-function ReadonlyField({
-  label,
-  value,
-  className = '',
-  kind = 'text',
-}: {
-  label: string
-  value: string | number | boolean | null | undefined
-  className?: string
-  kind?: 'text' | 'number'
-}) {
-  const displayValue =
-    kind === 'number' ? formatNumber(typeof value === 'number' ? value : Number(value)) : formatMaybeText(value)
-
-  return (
-    <label className={`warehouse-field ${className}`.trim()}>
-      <span>{label}</span>
-      <input className="input warehouse-field-input" value={displayValue} readOnly />
-    </label>
-  )
-}
-
-function PlaceholderPanel({ title, description, note }: { title: string; description: string; note: string }) {
-  return (
-    <section className="panel-section warehouse-panel warehouse-placeholder-panel">
-      <SectionHead title={title} description={description} />
-      <div className="state state-empty warehouse-placeholder-state">
-        <strong>{note}</strong>
-        <span>Vista read-only pendiente de migración visual.</span>
-      </div>
-    </section>
-  )
-}
-
-function DetailPlaceholder({ tab }: { tab: WarehouseDetailTab }) {
-  const message = detailTabPlaceholder(tab)
-  return <div className="warehouse-tab-empty">{message}</div>
-}
-
-function detailTabPlaceholder(tab: WarehouseDetailTab) {
-  switch (tab) {
-    case 'Tarifa':
-      return 'Tarifa pendiente de migración read-only'
-    case 'Entradas':
-      return 'Entradas pendientes de migración read-only'
-    case 'Salidas':
-      return 'Salidas pendientes de migración read-only'
-    case 'Stock':
-      return 'Stock pendiente de migración read-only'
-    case 'Mensual':
-      return 'Mensual pendiente de migración read-only'
-    case 'Pedidos':
-      return 'Pedidos pendientes de migración read-only'
-    case 'Nutrición':
-      return 'Nutrición pendiente de migración read-only'
-    case 'Clientes':
-      return 'Clientes pendientes de migración read-only'
-    case 'Datos':
-    default:
-      return 'Datos del producto read-only'
-  }
-}
-
-function mainTabPlaceholder(tab: WarehouseMainTab) {
-  switch (tab) {
-    case 'Entradas':
-      return 'Entradas read-only pendientes de migración'
-    case 'Salidas':
-      return 'Salidas read-only pendientes de migración'
-    case 'Pedidos mensual':
-      return 'Pedidos mensual read-only pendiente de migración'
-    case 'Caducidad':
-      return 'Caducidad read-only pendiente de migración'
-    case 'Fabricantes':
-      return 'Fabricantes read-only pendientes de migración'
-    case 'Otras ref.':
-      return 'Otras referencias read-only pendientes de migración'
-    case 'Familias':
-      return 'Familias read-only pendientes de migración'
-    case 'Subfamilias':
-      return 'Subfamilias read-only pendientes de migración'
-    case 'Envases':
-      return 'Envases read-only pendientes de migración'
-    case 'Artículos':
-    case 'Stock':
-    case 'Inventarios':
-    default:
-      return 'Vista read-only'
-  }
-}
-
-export function WarehousePage() {
-  const almacenId = ''
-  const [search, setSearch] = useState('')
-  const [selectedStockCandidateKey, setSelectedStockCandidateKey] = useState('')
-  const [selectedHistoryCandidateId, setSelectedHistoryCandidateId] = useState('')
-  const [refreshTick, setRefreshTick] = useState(0)
-  const [activeMainTab, setActiveMainTab] = useState<WarehouseMainTab>('Artículos')
-  const [activeDetailTab, setActiveDetailTab] = useState<WarehouseDetailTab>('Datos')
-
-  const fetchPayload = async () => {
-    const [stock, movements, history] = await Promise.all([
-      listStock(almacenId, PAGE_SIZE, 0),
-      listMovements(almacenId, PAGE_SIZE, 0),
-      listInventoryHistory(almacenId, PAGE_SIZE, 0),
-    ])
-    return { stock, movements, history }
-  }
-
-  const query = useAsyncResource(fetchPayload, EMPTY_PAYLOAD, [almacenId, refreshTick])
-  const historyRows = query.data.history.items
-
-  const filteredStockRows = useMemo(() => {
-    const normalized = search.trim().toLowerCase()
-    if (!normalized) {
-      return query.data.stock.items
-    }
-    return query.data.stock.items.filter((row) => {
-      const haystack = `${row.almacen_id} ${row.articulo_id}`.toLowerCase()
-      return haystack.includes(normalized)
-    })
-  }, [query.data.stock.items, search])
-
-  const selectedStockRow = useMemo(() => {
-    if (!filteredStockRows.length) {
-      return null
-    }
-    if (selectedStockCandidateKey && filteredStockRows.some((row) => stockRowKey(row) === selectedStockCandidateKey)) {
-      return filteredStockRows.find((row) => stockRowKey(row) === selectedStockCandidateKey) ?? null
-    }
-    return filteredStockRows[0] ?? null
-  }, [filteredStockRows, selectedStockCandidateKey])
-
-  const selectedHistory = useMemo(() => {
-    if (!historyRows.length) {
-      return null
-    }
-    if (selectedHistoryCandidateId && historyRows.some((row) => row.inventario_id === selectedHistoryCandidateId)) {
-      return historyRows.find((row) => row.inventario_id === selectedHistoryCandidateId) ?? null
-    }
-    return historyRows[0] ?? null
-  }, [historyRows, selectedHistoryCandidateId])
-
-  const detailQuery = useAsyncResource(
-    () => (selectedHistory ? getInventoryDetail(selectedHistory.inventario_id) : Promise.resolve(EMPTY_DETAIL)),
-    EMPTY_DETAIL,
-    [selectedHistory?.inventario_id],
-  )
-
-  const stockVisibleLabel = useMemo(
-    () => (query.data.stock.total > query.data.stock.items.length ? limitLabel(query.data.stock.total, query.data.stock.items.length) : 'Registros cargados'),
-    [query.data.stock.items.length, query.data.stock.total],
-  )
-
-  const historyVisibleLabel = useMemo(
-    () =>
-      query.data.history.total > query.data.history.items.length
-        ? limitLabel(query.data.history.total, query.data.history.items.length)
-        : 'Registros cargados',
-    [query.data.history.items.length, query.data.history.total],
-  )
-
-  const selectedArticleName = selectedStockRow ? 'Artículo sin nombre disponible' : '-'
-  const selectedArticleRef = selectedStockRow ? compactText(selectedStockRow.articulo_id, 20) : '-'
-
-  const articleDataTab = selectedStockRow ? (
-    <div className="warehouse-detail-grid">
-      <ReadonlyField label="Ref." value={selectedArticleRef} />
-      <ReadonlyField label="Almacén" value={selectedStockRow.almacen_id} />
-      <ReadonlyField label="Nombre" value={selectedArticleName} />
-      <ReadonlyField label="Cantidad total" value={selectedStockRow.cantidad_total} kind="number" />
-      <ReadonlyField label="Estado" value="Read-only" />
-      <ReadonlyField label="Notas" value="Contrato actual limitado a stock agregado." />
-    </div>
-  ) : (
-    <div className="warehouse-tab-empty">Selecciona un artículo para ver el detalle read-only.</div>
-  )
-
-  const renderArticleTab = () => (
-    <div className="warehouse-articles-workspace">
-      <section className="panel-section warehouse-panel warehouse-list-panel">
-        <SectionHead
-          title="Artículos"
-          description="Listado read-only de referencias cargadas en stock."
-          countLabel={`${filteredStockRows.length} visibles`}
-        />
-
-        <div className="warehouse-list-filters">
-          <label className="warehouse-filter">
-            <span>Fabricante</span>
-            <select className="select" disabled defaultValue="">
-              <option value="">Todos</option>
-            </select>
-          </label>
-          <label className="warehouse-filter">
-            <span>Familia</span>
-            <select className="select" disabled defaultValue="">
-              <option value="">Todas</option>
-            </select>
-          </label>
-          <label className="warehouse-filter">
-            <span>Subfamilia</span>
-            <select className="select" disabled defaultValue="">
-              <option value="">Todas</option>
-            </select>
-          </label>
+      <div className="wh-body">
+        <div className="ui-tabs">
+          {tabs.map((t, i) => {
+            const Icon = icons[i]
+            return (
+              <button
+                key={t}
+                aria-pressed={tab === i}
+                onClick={() => {
+                  if (i !== tab && ok()) {
+                    mark(false)
+                    change(i)
+                  }
+                }}
+              >
+                <Icon />
+                {t}
+              </button>
+            )
+          })}
         </div>
-
-        <div className="toolbar warehouse-search-toolbar">
-          <input
-            className="input warehouse-search-input"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setSelectedStockCandidateKey('')
-            }}
-            placeholder="Buscar por referencia o identificador"
-          />
-          <span className="surface-chip">{stockVisibleLabel}</span>
-        </div>
-
-        {query.loading ? (
-          <LoadingState className="state state-loading warehouse-inline-state" />
-        ) : query.error ? (
-          <ErrorState className="state state-error warehouse-inline-state">{query.error}</ErrorState>
-        ) : filteredStockRows.length ? (
-          <div className="warehouse-list-scroll">
-            <div className="table-wrap warehouse-table-wrap warehouse-list-table-wrap">
-              <table className="warehouse-table warehouse-list-table">
-                <thead>
-                  <tr>
-                    <th>Ref</th>
-                    <th>Nombre</th>
-                    <th>Sel.</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredStockRows.map((row) => {
-                    const isSelected = stockRowKey(row) === stockRowKey(selectedStockRow ?? row)
-                    return (
-                      <tr
-                        key={stockRowKey(row)}
-                        className={isSelected ? 'row-selected' : ''}
-                        onClick={() => setSelectedStockCandidateKey(stockRowKey(row))}
-                      >
-                        <td>{compactText(row.articulo_id, 18)}</td>
-                        <td>Artículo sin nombre disponible</td>
-                        <td>{isSelected ? 'Si' : 'No'}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : (
-          <EmptyState className="state state-empty warehouse-inline-state">
-            Sin artículos cargados para el filtro actual.
-          </EmptyState>
+        {(request.error || locations.error) && <p role="alert">{request.error || locations.error}</p>}
+        {!locations.loading && !locations.error && !locations.data.length && (
+          <p>Sin almacenes disponibles.</p>
         )}
-      </section>
-
-      <div className="warehouse-detail-stack">
-        <section className="panel-section warehouse-panel warehouse-article-detail-panel">
-          <SectionHead
-            title="Detalle del producto"
-            description="Ficha compacta read-only de la referencia seleccionada."
-            countLabel={selectedStockRow ? compactText(selectedStockRow.articulo_id, 20) : 'Sin selección'}
-          />
-
-          {selectedStockRow ? (
-            <div className="warehouse-article-detail-grid">
-              <ReadonlyField label="Ref." value={selectedStockRow.articulo_id} />
-              <ReadonlyField label="Almacén" value={selectedStockRow.almacen_id} />
-              <ReadonlyField label="Nombre" value={selectedArticleName} />
-              <ReadonlyField label="Cantidad total" value={selectedStockRow.cantidad_total} kind="number" />
-              <ReadonlyField label="Observaciones" value="Consulta read-only sin mutaciones." className="warehouse-field-wide" />
-            </div>
-          ) : (
-            <div className="warehouse-tab-empty">Selecciona una fila para ver el detalle del producto.</div>
-          )}
-        </section>
-
-        <section className="panel-section warehouse-panel warehouse-detail-tabs-panel">
-          <SectionHead
-            title="Información del producto"
-            description="Tabs read-only de la referencia seleccionada."
-            countLabel={activeDetailTab}
-          />
-
-          <div className="warehouse-detail-tabs">
-            {DETAIL_TABS.map((tab) => (
-              <TabButton
-                key={tab}
-                label={tab}
-                active={activeDetailTab === tab}
-                onClick={() => setActiveDetailTab(tab)}
-                className="warehouse-detail-tab"
-              />
-            ))}
-          </div>
-
-          <div className="warehouse-detail-tab-body">
-            {activeDetailTab === 'Datos' ? (
-              articleDataTab
-            ) : (
-              <DetailPlaceholder tab={activeDetailTab} />
-            )}
-          </div>
-        </section>
-      </div>
-    </div>
-  )
-
-  const renderStockTab = () => (
-    <section className="panel-section warehouse-panel warehouse-main-panel">
-      <SectionHead
-        title="Stock"
-        description="Consulta read-only del stock agregado disponible."
-        countLabel={stockVisibleLabel}
-      />
-      {query.loading ? (
-        <LoadingState className="state state-loading warehouse-inline-state" />
-      ) : query.error ? (
-        <ErrorState className="state state-error warehouse-inline-state">{query.error}</ErrorState>
-      ) : query.data.stock.items.length ? (
-        <div className="warehouse-list-scroll">
-          <div className="table-wrap warehouse-table-wrap">
-            <table className="warehouse-table">
-              <thead>
-                <tr>
-                  <th>Almacén</th>
-                  <th>Artículo</th>
-                  <th>Cantidad total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {query.data.stock.items.map((row) => (
-                  <tr key={stockRowKey(row)}>
-                    <td>{row.almacen_id}</td>
-                    <td>{compactText(row.articulo_id, 24)}</td>
-                    <td>{formatNumber(row.cantidad_total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : (
-        <EmptyState className="state state-empty warehouse-inline-state">Sin filas de stock para el filtro actual.</EmptyState>
-      )}
-    </section>
-  )
-
-  const renderInventoryTab = () => (
-    <div className="warehouse-inventory-workspace">
-      <section className="panel-section warehouse-panel warehouse-history-panel">
-        <SectionHead
-          title="Inventarios"
-          description="Histórico read-only de inventarios y ajustes."
-          countLabel={historyVisibleLabel}
-        />
-
-        {query.loading ? (
-          <LoadingState className="state state-loading warehouse-inline-state" />
-        ) : query.error ? (
-          <ErrorState className="state state-error warehouse-inline-state">{query.error}</ErrorState>
-        ) : historyRows.length ? (
-          <div className="warehouse-list-scroll">
-            <div className="table-wrap warehouse-table-wrap">
-              <table className="warehouse-table warehouse-history-table">
-                <thead>
-                  <tr>
-                    <th>Inventario ID</th>
-                    <th>Almacén</th>
-                    <th>Fecha</th>
-                    <th>Estado</th>
-                    <th>Líneas</th>
-                    <th>Ajustes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {historyRows.map((row) => (
-                    <tr
-                      key={row.inventario_id}
-                      className={row.inventario_id === selectedHistory?.inventario_id ? 'row-selected' : ''}
-                      onClick={() => setSelectedHistoryCandidateId(row.inventario_id)}
-                    >
-                      <td>{compactText(row.inventario_id, 20)}</td>
-                      <td>{formatMaybeText(row.almacen_id)}</td>
-                      <td>{formatMaybeText(row.fecha)}</td>
-                      <td>{formatMaybeText(row.estado)}</td>
-                      <td>{row.lineas}</td>
-                      <td>{row.ajustes}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : (
-          <EmptyState className="state state-empty warehouse-inline-state">Sin inventarios para el filtro actual.</EmptyState>
-        )}
-      </section>
-
-      <section className="panel-section warehouse-panel warehouse-inventory-detail-panel">
-        <SectionHead
-          title="Detalle de inventario"
-          description="Cabecera e líneas de ajuste del inventario seleccionado."
-          countLabel={selectedHistory ? compactText(selectedHistory.inventario_id, 20) : 'Sin selección'}
-        />
-
-        {selectedHistory ? (
-          <div className="warehouse-detail-scroll">
-            <dl className="detail-list warehouse-detail-summary">
-              <div>
-                <dt>Inventario ID</dt>
-                <dd>{compactText(selectedHistory.inventario_id, 20)}</dd>
-              </div>
-              <div>
-                <dt>Almacén</dt>
-                <dd>{formatMaybeText(selectedHistory.almacen_id)}</dd>
-              </div>
-              <div>
-                <dt>Fecha</dt>
-                <dd>{formatMaybeText(selectedHistory.fecha)}</dd>
-              </div>
-              <div>
-                <dt>Estado</dt>
-                <dd>{formatMaybeText(selectedHistory.estado)}</dd>
-              </div>
-              <div>
-                <dt>Líneas</dt>
-                <dd>{selectedHistory.lineas}</dd>
-              </div>
-              <div>
-                <dt>Ajustes</dt>
-                <dd>{selectedHistory.ajustes}</dd>
-              </div>
-            </dl>
-
-            <QueryState
-              loading={detailQuery.loading}
-              error={detailQuery.error}
-              empty={!detailQuery.loading && !detailQuery.error && !detailQuery.data.length}
-              emptyMessage="No hay líneas para el inventario seleccionado."
+        {d &&
+          (tab === 3 ? (
+            <Inventory
+              key={scope + ':' + tick}
+              d={d}
+              scope={scope}
+              mark={mark}
+              refresh={() => {
+                mark(false)
+                reload(tick + 1)
+              }}
             />
-
-            {!detailQuery.loading && !detailQuery.error && !!detailQuery.data.length && (
-              <div className="table-wrap warehouse-table-wrap">
-                <table className="warehouse-table warehouse-detail-table">
-                  <thead>
-                    <tr>
-                      <th>Artículo</th>
-                      <th>Lote</th>
-                      <th>Caducidad</th>
-                      <th>Teórico</th>
-                      <th>Conteo</th>
-                      <th>Diferencia</th>
-                      <th>KG ajuste</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailQuery.data.map((row) => (
-                      <tr key={`${row.id ?? row.articulo_id}-${row.articulo_lote}`}>
-                        <td>{formatMaybeText(row.articulo_id)}</td>
-                        <td>{formatMaybeText(row.articulo_lote)}</td>
-                        <td>{formatMaybeText(row.articulo_caducidad)}</td>
-                        <td>{formatNumber(row.teorico_uds)}</td>
-                        <td>{formatNumber(row.conteo_uds)}</td>
-                        <td>{formatNumber(row.diferencia_uds)}</td>
-                        <td>{formatNumber(row.kg_ajuste)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="warehouse-tab-empty">Selecciona un inventario histórico para ver el detalle.</div>
-        )}
-      </section>
-    </div>
-  )
-
-  const activeMainPanel = (() => {
-    switch (activeMainTab) {
-      case 'Artículos':
-        return renderArticleTab()
-      case 'Stock':
-        return renderStockTab()
-      case 'Inventarios':
-        return renderInventoryTab()
-      default:
-        return (
-          <PlaceholderPanel
-            title={activeMainTab}
-            description={`Sección read-only de ${activeMainTab.toLowerCase()}.`}
-            note={mainTabPlaceholder(activeMainTab)}
-          />
-        )
-    }
-  })()
-
-  return (
-    <section className="page-grid warehouse-page ui-catalog ui-grid">
-      <header className="warehouse-header">
-        <div className="warehouse-header-copy">
-          <p className="warehouse-kicker">Almacén</p>
-          <h2>Almacén</h2>
-          <p className="warehouse-subtitle">Ventana operativa read-only alineada con la estructura real de la desktop app.</p>
-        </div>
-
-        <div className="warehouse-header-meta">
-          <div className="warehouse-header-filter">
-            <span>Cliente/Distribuidor</span>
-            <select className="select" disabled defaultValue="">
-              <option value="">Todos</option>
-            </select>
-          </div>
-          <button
-            type="button"
-            className="action-btn warehouse-refresh-btn"
-            onClick={() => setRefreshTick((prev) => prev + 1)}
-          >
-            Refrescar
-          </button>
-          <span className="surface-chip">Vista read-only</span>
-        </div>
-      </header>
-
-      <div className="warehouse-main-tabs">
-        {MAIN_TABS.map((tab) => (
-          <TabButton
-            key={tab}
-            label={tab}
-            active={activeMainTab === tab}
-            onClick={() => setActiveMainTab(tab)}
-            className="warehouse-main-tab"
-          />
-        ))}
+          ) : (
+            <List
+              key={scope + ':' + tab}
+              d={d}
+              scope={scope}
+              tab={tab}
+              refresh={() => reload(tick + 1)}
+              openProduct={openProduct}
+            />
+          ))}
+        {report && d && <Monthly scope={scope} d={d} close={() => setReport(false)} />}
       </div>
-
-      <div className="warehouse-main-content">{activeMainPanel}</div>
     </section>
+  )
+}
+function List({
+  d,
+  scope,
+  tab,
+  refresh,
+  openProduct,
+}: Props & { d: Ledger; scope: string; tab: number; refresh: () => void }) {
+  const can = useCan(),
+    moves = tab === 1 || tab === 2,
+    expiry = tab === 4
+  const [q, search] = useState(''),
+    [risk, status] = useState(''),
+    [minimum, min] = useState(String(d.minimum)),
+    [days, near] = useState(30)
+  const [year, setYear] = useState(''),
+    [month, setMonth] = useState('')
+  const [saved, setSaved] = useState(d.minimum)
+  const [from, start] = useState(''),
+    [to, end] = useState(''),
+    [more, expand] = useState(false)
+  const [maker, M] = useState(''),
+    [family, F] = useState(''),
+    [sub, S] = useState('')
+  const [id, pick] = useState<number>(),
+    [sort, order] = useState<{ col: Col; sign: number }>()
+  const [modal, show] = useState<'new' | Row>(),
+    [error, warn] = useState(''),
+    [busy, lock] = useState(false)
+  const [menu, position] = useState<{ x: number; y: number }>()
+  useEffect(() => {
+    if (!menu) return
+    const close = () => position(undefined)
+    window.addEventListener('click', close)
+    window.addEventListener('keydown', close)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', close)
+    }
+  }, [menu])
+  const options = (k: 'maker' | 'family' | 'sub') =>
+    [
+      ...new Set(
+        Object.values(d.products)
+          .map((p) => p[k])
+          .filter(Boolean),
+      ),
+    ].sort()
+  const rows = useMemo(() => {
+    const list = (moves ? d.moves : d.stock)
+      .filter((m) => !moves || (tab === 1 ? m.units > 0 : m.units < 0))
+      .map((m) => describe(m, d, +minimum))
+      .filter((r) => {
+        const day = expiry ? r.expiry : r.day
+        return (
+          match([r.ref, r.name, r.lot, r.article, r.doc, r.order].join(' '), q) &&
+          (!maker || r.maker === maker) &&
+          (!family || r.family === family) &&
+          (!sub || r.sub === sub) &&
+          (!year || day?.slice(0, 4) === year) &&
+          (!month || day?.slice(5, 7) === month) &&
+          (!from || (day && day >= from)) &&
+          (!to || (day && day <= to)) &&
+          (expiry
+            ? r.days !== null &&
+              (risk === 'Todas' ||
+                (r.days <= days &&
+                  (!risk || (risk === 'Caducados' && r.days < 0) || (risk === 'Próximos' && r.days >= 0))))
+            : !risk || risk === r.status)
+        )
+      })
+    if (sort) {
+      const { col, sign } = sort
+      list.sort((a, b) => {
+        const x = a[col],
+          y = b[col]
+        return (
+          sign *
+          (typeof x === 'number' && typeof y === 'number'
+            ? x - y
+            : String(x ?? '').localeCompare(String(y ?? ''), 'es', { numeric: true }))
+        )
+      })
+    } else if (!moves)
+      list.sort(
+        (a, b) =>
+          (expiry ? 0 : states.indexOf(a.status) - states.indexOf(b.status)) ||
+          (a.days ?? Infinity) - (b.days ?? Infinity) ||
+          a.name.localeCompare(b.name),
+      )
+    return list
+  }, [d, moves, tab, minimum, expiry, q, maker, family, sub, year, month, from, to, days, risk, sort])
+  const r = rows.find((x) => x.id === id) ?? rows[0]
+  const open = (x: Row) =>
+    openProduct?.({ article: x.article, code: x.ref, year: Number(d.today.slice(0, 4)) })
+  async function run(fn: () => Promise<void>) {
+    lock(true)
+    warn('')
+    try {
+      await fn()
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      lock(false)
+    }
+  }
+  function reverse() {
+    if (
+      r?.manual &&
+      confirm(
+        '¿Anular el movimiento manual de ' +
+          r.name +
+          ' · ' +
+          fmt(r.units) +
+          ' uds.? Se registrará el movimiento inverso.',
+      )
+    )
+      void run(async () => {
+        await apiDelete(root + 'manual/' + r.id + '?scope=' + encodeURIComponent(scope))
+        refresh()
+      })
+  }
+  const actions = (
+    <>
+      <button disabled={!r || !openProduct} onClick={() => open(r)}>
+        <PackageOpen />
+        Abrir producto
+      </button>
+      {moves && (
+        <>
+          <button
+            className="positive"
+            disabled={!scope || !can('warehouse', 2) || busy}
+            onClick={() => show('new')}
+          >
+            <Plus />
+            Nueva manual
+          </button>
+          <button disabled={!scope || !r?.manual || !can('warehouse', 4) || busy} onClick={() => show(r)}>
+            <Pencil />
+            Editar manual
+          </button>
+          <button
+            className="negative"
+            disabled={!scope || !r?.manual || !can('warehouse', 8) || busy}
+            onClick={reverse}
+          >
+            <Undo2 />
+            Anular manual
+          </button>
+        </>
+      )}
+    </>
+  )
+  const cols = columns[tab]
+  return (
+    <>
+      <div className="wh-line">
+        <input
+          type="search"
+          placeholder="Referencia, producto o lote"
+          aria-label="Buscar producto"
+          value={q}
+          onChange={(e) => search(e.target.value)}
+        />
+        {moves && (
+          <>
+            <Select
+              title="Todos los años"
+              value={year}
+              set={setYear}
+              items={[...new Set(d.moves.map((x) => x.day?.slice(0, 4)).filter(Boolean))].sort().reverse()}
+            />
+            <select aria-label="Mes" value={month} onChange={(e) => setMonth(e.target.value)}>
+              <option value="">Todos los meses</option>
+              {'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'
+                .split(' ')
+                .map((v, i) => (
+                  <option key={v} value={String(i + 1).padStart(2, '0')}>
+                    {v}
+                  </option>
+                ))}
+            </select>
+          </>
+        )}
+        {!moves && (
+          <Select
+            title={expiry ? 'Caducados y próximos' : 'Todos los estados'}
+            items={expiry ? ['Caducados', 'Próximos', 'Todas'] : states}
+            value={risk}
+            set={status}
+          />
+        )}
+        {!tab && (
+          <label>
+            Mínimo uds.{' '}
+            <input
+              type="number"
+              min={0}
+              max={999999}
+              step={0.01}
+              value={minimum}
+              disabled={!can('warehouse', 4)}
+              onChange={(e) => min(e.target.value)}
+              onBlur={(e) => {
+                if (!minimum || !e.target.validity.valid) {
+                  min(String(saved))
+                  return
+                }
+                if (+minimum === saved) return
+                void run(async () => {
+                  try {
+                    await apiPut(root + 'minimum', { units: +minimum })
+                    setSaved(+minimum)
+                    refresh()
+                  } catch (e) {
+                    min(String(saved))
+                    throw e
+                  }
+                })
+              }}
+            />
+          </label>
+        )}
+        {expiry && (
+          <select aria-label="Aviso de caducidad" value={days} onChange={(e) => near(+e.target.value)}>
+            {[7, 15, 30, 45, 60, 90, 120].map((v) => (
+              <option key={v} value={v}>
+                {v} días
+              </option>
+            ))}
+          </select>
+        )}
+        <button onClick={() => expand(!more)} aria-pressed={more}>
+          <SlidersHorizontal />
+          Filtros
+        </button>
+        {!moves && actions}
+      </div>
+      {moves && <div className="wh-line">{actions}</div>}
+      {more && (
+        <div className="wh-line">
+          <Select title="Fabricante" items={options('maker')} value={maker} set={M} />
+          <Select title="Familia" items={options('family')} value={family} set={F} />
+          <Select title="Subfamilia" items={options('sub')} value={sub} set={S} />
+          {tab !== 0 && (
+            <>
+              <label>
+                Desde
+                <input type="date" value={from} onChange={(e) => start(e.target.value)} />
+              </label>
+              <label>
+                Hasta
+                <input type="date" value={to} onChange={(e) => end(e.target.value)} />
+              </label>
+            </>
+          )}
+          <button
+            onClick={() => {
+              M('')
+              F('')
+              S('')
+              setYear('')
+              setMonth('')
+              start('')
+              end('')
+              search('')
+              status('')
+              near(30)
+              order(undefined)
+            }}
+          >
+            Restablecer
+          </button>
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <article>
+        <h3 className="ui-head">
+          {tabs[tab]}
+          <small>{rows.length} líneas</small>
+        </h3>
+        <div className="wh-scroll" onScroll={() => position(undefined)}>
+          <table>
+            <thead>
+              <tr>
+                {cols.map((k) => (
+                  <th key={k}>
+                    <button onClick={() => order({ col: k, sign: sort?.col === k ? -sort.sign : 1 })}>
+                      {k === 'day' && !tab ? 'Últ. mov.' : labels[k]}
+                      {sort?.col === k ? (sort.sign === 1 ? ' ▲' : ' ▼') : ''}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((x) => (
+                <tr
+                  key={x.id}
+                  aria-selected={r === x}
+                  onClick={() => pick(x.id)}
+                  onDoubleClick={() => open(x)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    pick(x.id)
+                    position({
+                      x: Math.min(e.clientX, innerWidth - 205),
+                      y: Math.min(e.clientY, innerHeight - 190),
+                    })
+                  }}
+                >
+                  {cols.map((k) => (
+                    <td
+                      key={k}
+                      data-state={k === 'status' ? x.status : undefined}
+                      className={typeof x[k] === 'number' ? 'num' : ''}
+                    >
+                      {k === 'name' ? (
+                        <button onClick={() => pick(x.id)}>{x.name}</button>
+                      ) : k === 'units' || k === 'kg' ? (
+                        fmt(x[k])
+                      ) : k === 'day' || k === 'expiry' ? (
+                        date(x[k])
+                      ) : k === 'doc' && x.doc.startsWith('MANUAL-') ? (
+                        x.concept
+                      ) : (
+                        (x[k] ?? '—')
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+            <AppTableTotals
+              span={2}
+              cells={cols
+                .slice(2)
+                .map((k) => (k === 'units' || k === 'kg' ? rows.reduce((n, x) => n + x[k], 0) : null))}
+            />
+          </table>
+          {!rows.length && <p>Sin resultados para estos filtros.</p>}
+        </div>
+      </article>
+      {r && (
+        <footer className="wh-line">
+          <strong>{r.name}</strong>
+          <span>Lote {r.lot || '—'}</span>
+          <span>Caduca {date(r.expiry)}</span>
+          <b>{fmt(r.units)} uds.</b>
+          <b>{fmt(r.kg)} kg</b>
+          {!moves && <b data-state={r.status}>{r.status}</b>}
+          {moves && (
+            <span>
+              {r.reversed ? 'Anulado' : r.manual ? 'Manual' : 'Documento'} · {r.concept}
+            </span>
+          )}
+        </footer>
+      )}
+      {menu && (
+        <div className="ui-menu wh-menu" style={{ left: menu.x, top: menu.y }}>
+          {actions}
+        </div>
+      )}
+      {modal && (
+        <Manual
+          d={d}
+          scope={scope}
+          mode={tab === 1 ? 'in' : 'out'}
+          row={modal === 'new' ? undefined : modal}
+          close={() => show(undefined)}
+          refresh={refresh}
+        />
+      )}
+    </>
   )
 }

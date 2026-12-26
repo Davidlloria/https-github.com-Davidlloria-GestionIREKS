@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_warehouse_inventory_service, get_warehouse_movement_service
+from app.api.routers import warehouse_workspace
 from app.api.errors import bad_request, conflict
 from app.api.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, MAX_PAGE_OFFSET
 from app.schemas.warehouse import (
@@ -24,6 +25,7 @@ from app.services.warehouse_movement_service import WarehouseMovementService, Wa
 
 
 router = APIRouter(prefix="/warehouse", tags=["warehouse"])
+router.include_router(warehouse_workspace.router)
 
 
 @router.get("/stock", response_model=WarehouseStockListResponse)

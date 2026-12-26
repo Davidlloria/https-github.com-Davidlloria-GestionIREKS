@@ -5,6 +5,8 @@ import App from './App'
 vi.mock('./api/http', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api/http')>()
   return { ...original, apiGet: (path: string, params?: Record<string, string>) =>
+    path === '/warehouse/workspace/locations' ? Promise.resolve([{id:'ALM-1',name:'IGSA'}]) :
+    path === '/warehouse/workspace/ledger' ? Promise.resolve({stock:[],moves:[],products:{},options:[],today:'2026-12-25',minimum:1}) :
     path === '/ingredients/products/references' || path === '/ingredients/ireks/ART-1/tarifas' ? Promise.resolve([]) : path === '/orders/desk/data' ? Promise.resolve({
       pending:{}, products:{}, cancelled:{}, warehouses:[{label:'IGSA (Distribuidor)',value:'ALM-1'},{label:'Cadelsa (Distribuidor)',value:'ALM-2'}], lines:[],
       notes:['A','B'].map(id=>({pedido_id:'P-1',albaran_id:id,albaran_numero:'ALB-'+id,albaran_fecha:'2026-01-04'})),
@@ -826,20 +828,15 @@ describe('App shell smoke', () => {
     expect(await screen.findByRole('heading', { name: 'Almacén', level: 2 })).toBeInTheDocument()
     expect(screen.queryByText('Consulta de almacen')).not.toBeInTheDocument()
     expect(screen.queryByText('Vista read-only de stock, movimientos e inventarios historicos.')).not.toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Artículos' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Entradas' }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('button', { name: 'Stock' }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: 'Inventarios' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Refrescar' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Detalle del producto' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Información del producto' })).toBeInTheDocument()
-
+    expect(await screen.findByRole('heading', { name: /^Stock/ })).toBeInTheDocument()
+    expect(screen.getByRole('combobox',{name:'Almacén'})).toHaveValue('ALM-1')
+    for(const name of ['Entradas','Salidas','Refrescar','Caducidades','Informes']){
+      expect(screen.getByRole('button',{name})).toBeInTheDocument()
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Inventarios' }))
-    expect(await screen.findByRole('heading', { name: 'Inventarios' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Detalle de inventario' })).toBeInTheDocument()
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Stock' })[0])
-    expect(await screen.findByRole('heading', { name: 'Stock' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Historial' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Stock' }))
+    expect(await screen.findByRole('heading', { name: /^Stock/ })).toBeInTheDocument()
 
     fireEvent.click(getNav().getByRole('button', { name: 'Ventas' }))
     await waitFor(() => expect(document.querySelector('main .ui-toolbar')).toBeInTheDocument())

@@ -115,7 +115,7 @@ const VIEW_META: Record<ViewKey, ViewMeta> = {
 
 function App() {
   const [activeView, setActiveView] = useState<ViewKey>('dashboard')
-  const [target, setTarget] = useState<{article:string;code:string;year:number}>()
+  const [target, setTarget] = useState<{article:string;code:string;year:number;warehouse?:boolean}>()
   const can=useCan()
   function navigate(key:ViewKey){
     if(!can(key))return
@@ -135,7 +135,7 @@ function App() {
       <section className={activeView === 'sales' ? 'sales-workspace' : 'view-panel'}>
         <AppErrorBoundary>
           {activeView === 'dashboard' && <DashboardPage onChangeView={key=>{if(can(key))setActiveView(key)}} />}
-          {(activeView === 'sales' || target) && (
+          {(activeView === 'sales' || (target && !target.warehouse)) && (
             <div style={{display:target?'none':'flex',flex:1,minHeight:0}}>
               <SalesPage openProduct={can('ingredientsIreks') ? item=>{
                 setTarget(item)
@@ -151,9 +151,16 @@ function App() {
           {activeView === 'orders' && <OrdersPage />}
           {activeView === 'technicians' && <TechniciansPage />}
           {activeView === 'distributors' && <DistributorsPage />}
-          {(activeView === 'ingredients' || activeView === 'ingredientsIreks') && <IreksProductsPage key={target?.article || target?.code || 'catalog'} origin={target} back={target?()=>navigate('sales'):undefined} />}
+          {(activeView === 'ingredients' || activeView === 'ingredientsIreks') && <IreksProductsPage key={target?.article || target?.code || 'catalog'} origin={target} back={target?()=>navigate(target.warehouse?'warehouse':'sales'):undefined} />}
           {activeView === 'ingredientsStd' && <IngredientsStdPage />}
-          {activeView === 'warehouse' && <WarehousePage />}
+          {(activeView === 'warehouse' || target?.warehouse) && (
+            <div style={{display:target?'none':'flex',flex:1,minHeight:0,minWidth:0}}>
+              <WarehousePage openProduct={can('ingredientsIreks') ? item=>{
+                setTarget({...item,warehouse:true})
+                setActiveView('ingredientsIreks')
+              }:undefined} />
+            </div>
+          )}
         </AppErrorBoundary>
       </section>
     </AppShell>

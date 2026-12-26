@@ -342,7 +342,7 @@ function Form({
   )
 }
 
-type SalesOrigin={article:string;code:string;year:number}
+type SalesOrigin={article:string;code:string;year:number;warehouse?:boolean}
 export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>void}={}) {
   const [tick, reload] = useState(0)
   const result = useAsyncResource(loadProducts, null, [tick])
@@ -351,7 +351,7 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
   const match = exact || (byCode?.length===1 ? byCode[0] : undefined)
   return (
     <div className="pr ui-grid">
-      {back && (!result.data || !match) && <button onClick={back}>← Volver a Ventas</button>}
+      {back && (!result.data || !match) && <button onClick={back}>← Volver a {origin?.warehouse?'Almacén':'Ventas'}</button>}
       {result.error ? (
         <p role="alert">
           {errorText(Error(result.error))}
@@ -359,7 +359,7 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
         </p>
       ) : result.data ? (
         origin && !match ? <p role="alert">No hay una ficha única para {origin.code || origin.article}.</p> :
-        <Desk initial={result.data} start={match} back={back} salesYear={origin?.year} />
+        <Desk initial={result.data} start={match} back={back} warehouse={origin?.warehouse} salesYear={origin?.year} />
       ) : (
         <p>Cargando catálogo…</p>
       )}
@@ -367,7 +367,7 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
   )
 }
 
-function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;back?:()=>void;salesYear?:number }) {
+function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;initial: Data;start?:Product;back?:()=>void;salesYear?:number }) {
   const { add, edit, del } = useRights()
   const [data, set] = useState(initial),
     [id, pick] = useState<number | null>(start?.id??null),
@@ -377,7 +377,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
     [f, family] = useState(''),
     [s, sub] = useState(''),
     [checked, check] = useState<number[]>([]),
-    [tab, select] = useState(start?9:0),
+    [tab, select] = useState(start?(warehouse?4:9):0),
     [wide, expand] = useState(false),
     [modal, open] = useState(''),
     [draft, create] = useState(blank),
@@ -513,7 +513,7 @@ function Desk({ initial,start,back,salesYear }: { initial: Data;start?:Product;b
   return (
     <>
       <div className="pr-actions ui-toolbar">
-        {back && <button className="pr-edit" disabled={busy||!!saving} onClick={back}>← Volver a Ventas</button>}
+        {back && <button className="pr-edit" disabled={busy||!!saving} onClick={back}>← Volver a {warehouse?'Almacén':'Ventas'}</button>}
         {buttons.map(([label, Icon, allowed]) => (
           <button
             key={label}
