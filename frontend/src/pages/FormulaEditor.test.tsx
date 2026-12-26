@@ -141,6 +141,11 @@ it('convierte varios procesos con identificación manual y conserva notas y agua
   await screen.findByText(/Sin precio de destino/)
   expect(screen.getByText('Aplicar dosis')).toBeDisabled()
   fireEvent.change(screen.getByLabelText('Identificar Levadura seca'), { target: { value: 'fresh' } })
+  expect(screen.getByText('20,00 g')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Fresca' }))
+  expect(screen.getAllByText('Sin cambio')).toHaveLength(2)
+  expect(screen.getByText('Aplicar dosis')).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Seca instantánea' }))
   fireEvent.click(screen.getByText('Aplicar dosis'))
   expect(apply).toHaveBeenCalledWith([
     expect.objectContaining({ cantidad_base_g: 10, notas: 'fría' }),

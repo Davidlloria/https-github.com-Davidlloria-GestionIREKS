@@ -1,0 +1,137 @@
+#root .fe-box:has(.fy) {
+  width: min(920px, 96vw);
+  height: min(600px, 94vh);
+  padding: 14px;
+}
+.fy,
+.fy section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.fy {
+  gap: 10px;
+  color: #273953;
+  font-size: 14px;
+}
+.fy h3 {
+  margin: 0;
+  font-size: 13px;
+  text-transform: uppercase;
+  color: #39579a;
+}
+.fy-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#root .fy-options button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px;
+  background: white;
+  border: 1px solid #ccd8e9;
+  border-radius: 10px;
+  color: #223954;
+  height: auto;
+  white-space: normal;
+}
+#root .fy-options button[aria-pressed='true'] {
+  background: #eef4ff;
+  border-color: #4264ae;
+  box-shadow: inset 0 0 0 1px #4264ae;
+  color: #355598;
+}
+#root .fy-options button:hover {
+  border-color: #4264ae;
+}
+#root .fy-options button svg:first-child {
+  width: 56px;
+  height: 50px;
+  flex: none;
+}
+#root .fy-options button svg:last-child {
+  margin-left: auto;
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+.fy-options button[aria-pressed='false'] svg:last-child {
+  visibility: hidden;
+}
+.fy-options b {
+  font-size: 16px;
+}
+.fy small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #52637c;
+}
+.fy-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fy-choice :is(b, select) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fy-choice span:last-child {
+  color: #30684f;
+  font-weight: 600;
+  max-width: 42%;
+}
+.fy section {
+  border: 1px solid #d8e0eb;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.fy section h3 {
+  display: flex;
+  justify-content: space-between;
+  background: #e6f2ec;
+  color: #346950;
+  padding: 10px;
+}
+#root .fy .fe-list table {
+  table-layout: fixed;
+  min-width: 0;
+  width: 100%;
+}
+#root .fy thead th {
+  background: #435b83;
+  color: white;
+}
+#root .fy .fe-list :is(td, th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#root .fy .fe-list tbody td:last-child {
+  color: #286950;
+  font-weight: bold;
+}
+#root .fy .fe-list select {
+  width: 100%;
+  min-width: 0;
+}
+.fy .fe-tools span:first-child {
+  margin-right: auto;
+}
+@media (max-height: 700px) {
+  .fy {
+    gap: 6px;
+  }
+  #root .fy-options button {
+    padding: 6px;
+  }
+  .fy section h3 {
+    padding: 6px;
+  }
+}

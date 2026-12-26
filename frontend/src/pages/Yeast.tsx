@@ -1,3 +1,6 @@
+import { AppTableTotals } from '../components/AppTableTotals'
+import { CheckCircle2 } from 'lucide-react'
+import './Yeast.css'
 import { useState } from 'react'
 import { apiGet } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -5,7 +8,15 @@ import { ActionButton as B } from '../components/AppButton'
 import { ingredient, fmt, yeastType, url, type Ingredient, type Line } from './formulaDraft'
 const labels = { fresh: 'Fresca', instant: 'Seca instantánea' }
 type Kind = keyof typeof labels
-export function Yeast({ lines, apply }: { lines: Line[]; apply: (next: Line[]) => void }) {
+export function Yeast({
+  lines,
+  apply,
+  close,
+}: {
+  close?: () => void
+  lines: Line[]
+  apply: (next: Line[]) => void
+}) {
   const [target, setTarget] = useState<Kind>('instant')
   const [identified, identify] = useState<Record<number, Kind>>({})
   const [code, select] = useState('')
@@ -40,23 +51,68 @@ export function Yeast({ lines, apply }: { lines: Line[]; apply: (next: Line[]) =
     }
     apply(next)
   }
+
+  const pending = rows.some((r) => !r.current)
+  const processes = new Set(rows.map((r) => r.x.proceso_nombre)).size
+  const affected = new Set(changed.map((r) => r.x.proceso_nombre)).size
+  const total = rows.reduce((sum, r) => sum + r.x.cantidad_base_g, 0)
+  const nextTotal = rows.reduce((sum, r) => sum + (r.current === target ? r.x.cantidad_base_g : r.dose), 0)
   return (
-    <>
-      <div className="fe-tools">
-        <label>
-          Convertir a{' '}
-          <select
-            value={target}
-            onChange={(e) => {
-              setTarget(e.target.value as Kind)
-              select('')
+    <div className="fy">
+      <h3>¿Qué levadura vas a utilizar?</h3>
+      <div className="fy-options">
+        {(['fresh', 'instant'] as const).map((k) => (
+          <button
+            type="button"
+            key={k}
+            aria-label={labels[k]}
+            aria-pressed={target === k}
+            onClick={() => {
+              if (target !== k) {
+                setTarget(k)
+                select('')
+              }
             }}
           >
-            <option value="fresh">Fresca</option>
-            <option value="instant">Seca instantánea</option>
-          </select>
-        </label>
-        {list.length > 1 && (
+            {k === 'fresh' ? (
+              <svg viewBox="0 0 64 56" aria-hidden="true">
+                <path fill="#d3a571" d="M6 18 34 9 58 19 58 42 31 51 6 40Z" />
+                <path fill="#f4dbac" d="M6 18 34 9 58 19 31 29Z" />
+                <path fill="#e7be89" d="M6 18 31 29 31 51 6 40Z" />
+                <path
+                  d="m14 21 3 6 -2 5m29-7 2 6 -3 3m-20 7 2 1m26-6 2-1M30 15l3 1"
+                  fill="none"
+                  stroke="#b78556"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 64 56" aria-hidden="true">
+                <path fill="#b88547" d="M3 33Q6 51 32 51T61 33Z" />
+                <ellipse cx="32" cy="33" rx="29" ry="11" fill="#f5e1c1" />
+                <path fill="#d8ab67" d="M7 33Q14 27 22 19Q32 9 43 21L57 33Q32 46 7 33Z" />
+                <path
+                  d="m22 26 2-1m8 4 2 1m5-5 2 1m4 6 2 1m-30-1 2 1m7 2 2-1m2-14 2 1m4 14 2-1"
+                  stroke="#a46d33"
+                  strokeLinecap="round"
+                  strokeWidth="2"
+                />
+              </svg>
+            )}
+            <span>
+              <b>{labels[k]}</b>
+              <small>
+                {k === 'fresh' ? '1 g de seca equivale a 3 g de fresca' : '3 g de fresca equivalen a 1 g de seca'}
+              </small>
+            </span>
+            <CheckCircle2 size={21} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <div className="fy-choice">
+        <span>Ficha de destino</span>
+        {list.length > 1 ? (
           <select aria-label="Ficha de destino" value={code} onChange={(e) => select(e.target.value)}>
             <option value="">Seleccionar ficha</option>
             {list.map((x) => (
@@ -65,56 +121,99 @@ export function Yeast({ lines, apply }: { lines: Line[]; apply: (next: Line[]) =
               </option>
             ))}
           </select>
+        ) : (
+          <b title={name}>
+            {search.loading ? 'Buscando fichas…' : name}
+            {choice?.codigo ? ' · ' + choice.codigo : ''}
+          </b>
         )}
+        <span role="status">
+          {search.error ||
+            (!search.loading &&
+              (list.length > 1 && !choice
+                ? 'Selecciona una ficha'
+                : choice?.precio_kg
+                  ? fmt(choice.precio_kg) + ' €/kg'
+                  : 'Sin precio de destino. Revísalo en Escandallo.'))}
+        </span>
       </div>
-      <div className="fe-list">
-        <table>
-          <thead>
-            <tr>
-              <th>Proceso</th>
-              <th>Levadura actual</th>
-              <th>Tipo</th>
-              <th>Actual</th>
-              <th>{name}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ x, i, kind, current, dose }) => (
-              <tr key={i}>
-                <td>{x.proceso_nombre}</td>
-                <td>{x.nombre_mostrado}</td>
-                <td>
-                  {kind === 'unknown' ? (
-                    <select
-                      aria-label={'Identificar ' + x.nombre_mostrado}
-                      value={current || ''}
-                      onChange={(e) => identify({ ...identified, [i]: e.target.value as Kind })}
-                    >
-                      <option value="">Identificar</option>
-                      <option value="fresh">Fresca</option>
-                      <option value="instant">Instantánea</option>
-                    </select>
-                  ) : (
-                    labels[kind]
-                  )}
-                </td>
-                <td>{fmt(x.cantidad_base_g)} g</td>
-                <td>{!current ? '—' : current === target ? 'Sin cambio' : fmt(dose) + ' g'}</td>
+      <section>
+        <h3>
+          Vista previa por proceso{' '}
+          <span>
+            {affected} de {processes} procesos con cambios
+          </span>
+        </h3>
+        <div className="fe-list">
+          <table>
+            <thead>
+              <tr>
+                <th>Proceso</th>
+                <th>Levadura actual</th>
+                <th>Tipo actual</th>
+                <th>Actual</th>
+                <th>Nueva dosis</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map(({ x, i, kind, current, dose }) => (
+                <tr key={i}>
+                  <td>{x.proceso_nombre}</td>
+                  <td>{x.nombre_mostrado}</td>
+                  <td>
+                    {kind === 'unknown' ? (
+                      <select
+                        aria-label={'Identificar ' + x.nombre_mostrado}
+                        value={current || ''}
+                        onChange={(e) => identify({ ...identified, [i]: e.target.value as Kind })}
+                      >
+                        <option value="">Identificar</option>
+                        <option value="fresh">Fresca</option>
+                        <option value="instant">Instantánea</option>
+                      </select>
+                    ) : (
+                      labels[kind]
+                    )}
+                  </td>
+                  <td>{fmt(x.cantidad_base_g)} g</td>
+                  <td>
+                    {!current ? '—' : current === target ? fmt(x.cantidad_base_g) + ' g' : fmt(dose) + ' g'}
+                    {current === target && <small>Sin cambio</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {rows.length > 0 && (
+              <AppTableTotals
+                label="Total de levadura"
+                tone="green"
+                span={3}
+                cells={[{ value: total, unit: 'g' }, pending || invalid ? null : { value: nextTotal, unit: 'g' }]}
+              />
+            )}
+          </table>
+        </div>
+      </section>
+      <div role="status">
+        {!rows.length
+          ? 'No se ha detectado levadura de panadero.'
+          : pending
+            ? 'Identifica el tipo de levadura de las líneas pendientes.'
+            : invalid
+              ? 'Revise las dosis antes de convertir.'
+              : !changed.length
+                ? 'Todas las líneas tienen el tipo elegido.'
+                : target === 'instant'
+                  ? 'Fresca → Seca instantánea · Dividir entre 3'
+                  : 'Seca instantánea → Fresca · Multiplicar por 3'}
       </div>
-      {search.error ||
-        (search.loading
-          ? 'Buscando fichas…'
-          : invalid
-            ? 'Revise las dosis antes de convertir.'
-            : !choice?.precio_kg
-              ? 'Sin precio de destino. Revísalo en Escandallo.'
-              : fmt(choice.precio_kg) + ' €/kg')}
       <div className="fe-tools">
-        Se mantiene el agua y se conservan las notas.
+        <span>Se mantiene el agua y se conservan las notas.</span>
+        {close && (
+          <B action="close" onClick={close}>
+            Cancelar
+          </B>
+        )}
         <B
           action="save"
           disabled={
@@ -122,7 +221,7 @@ export function Yeast({ lines, apply }: { lines: Line[]; apply: (next: Line[]) =
             search.loading ||
             invalid ||
             !changed.length ||
-            rows.some((x) => !x.current) ||
+            pending ||
             (list.length > 1 && !choice)
           }
           onClick={convert}
@@ -130,6 +229,6 @@ export function Yeast({ lines, apply }: { lines: Line[]; apply: (next: Line[]) =
           Aplicar dosis
         </B>
       </div>
-    </>
+    </div>
   )
 }

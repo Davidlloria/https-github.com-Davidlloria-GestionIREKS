@@ -994,6 +994,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
             )}
             {panel === 'yeast' && (
               <Yeast
+                close={() => P('')}
                 lines={lines}
                 apply={(next) => {
                   change({ lineas: next })
