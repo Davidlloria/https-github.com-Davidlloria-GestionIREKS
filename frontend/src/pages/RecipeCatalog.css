@@ -1,0 +1,47 @@
+.formula-tree {
+  overflow: auto;
+  min-height: 0;
+  color: #243656;
+}
+.formula-tree summary {
+  background: #eaf0fb;
+  color: #355698;
+  padding: 9px;
+  font-weight: 650;
+  cursor: pointer;
+  border-bottom: 1px solid #dae2ed;
+}
+.formula-tree button {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  gap: 3px;
+  background: white;
+  color: inherit;
+  border: 0;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.formula-tree button:nth-child(odd) {
+  background: #f5f8fc;
+}
+.formula-tree button:hover,
+.formula-tree button[aria-pressed='true'] {
+  background: #e7f0ff;
+  box-shadow: inset 3px 0 #405eab;
+}
+.formula-tree small {
+  color: #624599;
+}
+.formula-origin {
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid #d0c6ed;
+  background: #efeafa;
+  color: #593998;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}

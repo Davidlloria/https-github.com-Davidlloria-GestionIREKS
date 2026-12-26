@@ -2,7 +2,9 @@ import { ActionButton } from '../components/AppButton'
 import { AppPanelHeader } from '../components/AppPanelHeader'
 import { FlaskConical as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
-import { getRecipeDetail, listRecipeItems, listRecipes } from '../api/recipes'
+import { catalog, groupRecipes } from './recipeCatalog'
+import './RecipeCatalog.css'
+import { getRecipeDetail, listRecipeItems } from '../api/recipes'
 import { QueryState } from '../components/QueryState'
 import { useAsyncResource } from '../features/useAsyncResource'
 import type { RecipeDetail, RecipeItem, RecipeListItem } from '../types/api'
@@ -17,13 +19,12 @@ const EMPTY_DETAIL: RecipeDetailPayload = {
   items: [],
 }
 
-const PAGE_SIZE = 25
 type LeftRecipeTab = 'ireks' | 'customers'
 type RecipeDetailTab = 'recipe' | 'process' | 'observations' | 'images'
 
 const LEFT_TABS: Array<{ key: LeftRecipeTab; label: string }> = [
-  { key: 'ireks', label: 'IREKS' },
-  { key: 'customers', label: 'Clientes' },
+  { key: 'ireks', label: 'Por fórmula' },
+  { key: 'customers', label: 'Por cliente' },
 ]
 
 const DETAIL_TABS: Array<{ key: RecipeDetailTab; label: string }> = [
@@ -90,19 +91,18 @@ function recipeLabel(recipe: RecipeListItem) {
 
 export function RecipesPage() {
   const [search, setSearch] = useState('')
-  const [pageIndex, setPageIndex] = useState(0)
+  const [filter, setFilter] = useState('')
   const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(null)
   const [leftTab, setLeftTab] = useState<LeftRecipeTab>('ireks')
   const [detailTab, setDetailTab] = useState<RecipeDetailTab>('recipe')
 
-  const offset = pageIndex * PAGE_SIZE
-  const recipesQuery = useAsyncResource(
-    () => listRecipes(search, PAGE_SIZE, offset),
-    { items: [], total: 0, limit: PAGE_SIZE, offset: 0 },
-    [search, offset],
+  const recipesQuery = useAsyncResource(catalog, { rows: [], names: new Map<string, string>() }, [])
+  const { rows, names } = recipesQuery.data
+  const groups = useMemo(
+    () => groupRecipes(rows, names, leftTab === 'customers', search, filter),
+    [rows, names, leftTab, search, filter],
   )
-  const recipeRows = recipesQuery.data.items
-
+  const recipeRows = useMemo(() => groups.flatMap((g) => g.items), [groups])
   const selectedRecipeId = useMemo(() => {
     if (!recipeRows.length) {
       return null
@@ -125,7 +125,7 @@ export function RecipesPage() {
 
   const detailQuery = useAsyncResource(loadSelectedRecipe, EMPTY_DETAIL, [loadSelectedRecipe, selectedRecipeId])
   const detailRecipe = detailQuery.data.detail
-  const visibleRecipeRows = leftTab === 'ireks' ? recipeRows : []
+  const origin = rows.find((r) => r.es_base && r.id === detailRecipe?.receta_base_id)
   const totalMass = detailRecipe ? formatGrams(detailRecipe.masa_final_deseada_g) : '-'
   const technicalRows = [
     { label: 'Masa total', value: totalMass },
@@ -134,16 +134,15 @@ export function RecipesPage() {
     { label: 'Hidratacion', value: '-' },
   ]
 
-  const hasPreviousPage = pageIndex > 0
-  const hasNextPage = offset + recipeRows.length < recipesQuery.data.total
-  const currentPage = pageIndex + 1
-  const totalPages = Math.max(1, Math.ceil(recipesQuery.data.total / PAGE_SIZE))
-
   return (
     <section className="recipes-saas-page ui-catalog">
       <div className="recipes-saas-workspace">
         <aside className="recipes-list-panel">
-          <AppPanelHeader title="Recetas" icon={CatalogIcon}><span className="surface-chip">{recipesQuery.loading ? 'Cargando...' : `${recipeRows.length} visibles`}</span></AppPanelHeader>
+          <AppPanelHeader title="Recetas" icon={CatalogIcon}>
+            <span className="surface-chip">
+              {recipesQuery.loading ? 'Cargando...' : `${recipeRows.length} visibles`}
+            </span>
+          </AppPanelHeader>
 
           <div className="recipes-left-tabs" role="tablist" aria-label="Tipos de listado de recetas">
             {LEFT_TABS.map((tab) => (
@@ -153,7 +152,10 @@ export function RecipesPage() {
                 role="tab"
                 aria-selected={leftTab === tab.key}
                 className={`recipes-left-tab ${leftTab === tab.key ? 'active' : ''}`}
-                onClick={() => setLeftTab(tab.key)}
+                onClick={() => {
+                  setLeftTab(tab.key)
+                  setFilter('')
+                }}
               >
                 {tab.label}
               </button>
@@ -166,93 +168,93 @@ export function RecipesPage() {
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value)
-                setPageIndex(0)
+
                 setSelectedCandidateId(null)
               }}
               placeholder="Buscar receta por nombre, codigo o proceso"
             />
           </div>
 
-          <div className="recipes-list-meta">
-            <span className="surface-chip">
-              Pagina {currentPage} de {totalPages}
-            </span>
-            <div className="recipes-pager-actions" aria-label="Paginacion de recetas">
-              <button
-                type="button"
-                className="recipes-pager-btn"
-                disabled={!hasPreviousPage}
-                onClick={() => setPageIndex((prev) => Math.max(0, prev - 1))}
-              >
-                Anterior
-              </button>
-              <button
-                type="button"
-                className="recipes-pager-btn"
-                disabled={!hasNextPage}
-                onClick={() => setPageIndex((prev) => prev + 1)}
-              >
-                Siguiente
-              </button>
-            </div>
-          </div>
-
-          <div className="recipes-list-scroll">
-            {leftTab === 'customers' && (
-              <div className="state recipes-tab-empty">Sin datos disponibles en esta versión read-only.</div>
-            )}
-
-            {leftTab === 'ireks' && (
-              <QueryState
-                loading={recipesQuery.loading}
-                error={recipesQuery.error}
-                empty={!recipeRows.length}
-                emptyMessage="No hay recetas para los filtros actuales."
-              />
-            )}
-
-            {leftTab === 'ireks' && !recipesQuery.loading && !recipesQuery.error && !!visibleRecipeRows.length && (
-              <div className="recipes-list-grid">
-                <div className="recipes-list-header">
-                  <div className="recipes-list-cell recipes-list-cell-code">Codigo</div>
-                  <div className="recipes-list-cell recipes-list-cell-name">Nombre</div>
-                  <div className="recipes-list-cell recipes-list-cell-process">Proceso</div>
-                </div>
-
-                <div className="recipes-list-body">
-                  {visibleRecipeRows.map((recipe) => {
-                    const isSelected = recipe.id === selectedRecipeId
-
-                    return (
-                      <button
-                        key={recipe.id ?? recipe.codigo_receta}
-                        type="button"
-                        className={`recipes-list-row ${isSelected ? 'is-selected' : ''}`}
-                        onClick={() => setSelectedCandidateId(recipe.id)}
-                      >
-                        <span className="recipes-list-cell recipes-list-cell-code">{recipe.codigo_receta || '-'}</span>
-                        <span className="recipes-list-cell recipes-list-cell-name">{recipeLabel(recipe)}</span>
-                        <span className="recipes-list-cell recipes-list-cell-process">{valueOrDash(recipe.proceso)}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
+          {leftTab === 'ireks' ? (
+            <select
+              aria-label="Vinculación"
+              className="input"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">Todas las fórmulas</option>
+              <option value="linked">Bases con adaptaciones</option>
+              <option value="single">Bases sin adaptaciones</option>
+              <option value="own">Propias de clientes</option>
+            </select>
+          ) : (
+            <strong>{groups.length} clientes</strong>
+          )}
+          <div className="formula-tree">
+            <QueryState
+              loading={recipesQuery.loading}
+              error={recipesQuery.error}
+              empty={!recipeRows.length}
+              emptyMessage="Sin fórmulas para esta selección"
+            />
+            {groups.map((g) => (
+              <details key={leftTab + g.key} open={g.items.some((r) => r.id === selectedRecipeId) || !!search}>
+                <summary>
+                  {g.title} · {g.items.length}
+                </summary>
+                {g.items.map((r) => (
+                  <button
+                    key={r.id}
+                    aria-pressed={r.id === selectedRecipeId}
+                    onClick={() => setSelectedCandidateId(r.id)}
+                  >
+                    <strong>
+                      {r.codigo_receta} {recipeLabel(r)}
+                    </strong>
+                    <small>
+                      {r.es_base ? 'Base IREKS' : r.receta_base_id ? '↳ Adaptación' : 'Propia'} ·{' '}
+                      {leftTab === 'customers'
+                        ? rows.find((b) => b.id === r.receta_base_id)?.nombre || r.version
+                        : names.get(r.cliente_id) || r.cliente_id || r.version}
+                    </small>
+                  </button>
+                ))}
+              </details>
+            ))}
           </div>
         </aside>
 
         <section className="recipes-detail-panel">
           <div className="recipes-actions-bar" aria-label="Acciones de receta">
             {ACTION_BUTTONS.map((button) => (
-              <ActionButton action={button.action} key={button.label} type="button" className={`recipes-action-btn ${button.className}`} disabled>
+              <ActionButton
+                action={button.action}
+                key={button.label}
+                type="button"
+                className={`recipes-action-btn ${button.className}`}
+                disabled
+              >
                 {button.label}
               </ActionButton>
             ))}
           </div>
 
           <section className="recipes-detail-card">
-            <AppPanelHeader title="Detalle de receta" icon={CatalogIcon} detail />
+            <AppPanelHeader title="Detalle de fórmula" icon={CatalogIcon} detail>
+              {origin && (
+                <button
+                  className="formula-origin"
+                  onClick={() => {
+                    setLeftTab('ireks')
+                    setFilter('')
+                    setSearch('')
+                    setSelectedCandidateId(origin.id)
+                  }}
+                >
+                  ↗ Base · {origin.nombre}
+                </button>
+              )}
+            </AppPanelHeader>
 
             {!selectedRecipeId && <div className="state">Selecciona una receta para ver el detalle.</div>}
 
@@ -274,12 +276,20 @@ export function RecipesPage() {
 
                 <label className="recipes-field">
                   <span>Codigo</span>
-                  <input className="input recipes-field-input" readOnly value={valueOrDash(detailRecipe.codigo_receta)} />
+                  <input
+                    className="input recipes-field-input"
+                    readOnly
+                    value={valueOrDash(detailRecipe.codigo_receta)}
+                  />
                 </label>
 
                 <label className="recipes-field">
-                  <span>Proceso</span>
-                  <input className="input recipes-field-input" readOnly value={valueOrDash(detailRecipe.proceso)} />
+                  <span>Cliente</span>
+                  <input
+                    className="input recipes-field-input"
+                    readOnly
+                    value={names.get(detailRecipe.cliente_id) || detailRecipe.cliente_id || 'IREKS'}
+                  />
                 </label>
 
                 <label className="recipes-field">
@@ -299,17 +309,29 @@ export function RecipesPage() {
 
                 <label className="recipes-field">
                   <span>Masa final (g)</span>
-                  <input className="input recipes-field-input" readOnly value={formatGrams(detailRecipe.masa_final_deseada_g)} />
+                  <input
+                    className="input recipes-field-input"
+                    readOnly
+                    value={formatGrams(detailRecipe.masa_final_deseada_g)}
+                  />
                 </label>
 
                 <label className="recipes-field">
                   <span>Peso pieza (g)</span>
-                  <input className="input recipes-field-input" readOnly value={formatGrams(detailRecipe.peso_pieza_g)} />
+                  <input
+                    className="input recipes-field-input"
+                    readOnly
+                    value={formatGrams(detailRecipe.peso_pieza_g)}
+                  />
                 </label>
 
                 <label className="recipes-field">
                   <span>No. piezas</span>
-                  <input className="input recipes-field-input" readOnly value={valueOrDash(detailRecipe.numero_piezas)} />
+                  <input
+                    className="input recipes-field-input"
+                    readOnly
+                    value={valueOrDash(detailRecipe.numero_piezas)}
+                  />
                 </label>
 
                 <label className="recipes-field recipes-field-wide">
@@ -342,7 +364,13 @@ export function RecipesPage() {
                   <div className="recipes-recipe-main">
                     <div className="recipes-lines-toolbar" aria-label="Acciones de lineas de receta">
                       {LINE_ACTIONS.map((button) => (
-                        <ActionButton action={button.action} key={button.label} type="button" className={`recipes-line-btn ${button.className}`} disabled>
+                        <ActionButton
+                          action={button.action}
+                          key={button.label}
+                          type="button"
+                          className={`recipes-line-btn ${button.className}`}
+                          disabled
+                        >
                           {button.label}
                         </ActionButton>
                       ))}
@@ -350,14 +378,28 @@ export function RecipesPage() {
                       <div className="recipes-process-group">
                         <label className="recipes-process-field">
                           <span>Proceso</span>
-                          <select className="recipes-process-select" value={valueOrDash(detailRecipe?.proceso)} disabled>
-                            <option value={valueOrDash(detailRecipe?.proceso)}>{valueOrDash(detailRecipe?.proceso)}</option>
+                          <select
+                            className="recipes-process-select"
+                            value={valueOrDash(detailRecipe?.proceso)}
+                            disabled
+                          >
+                            <option value={valueOrDash(detailRecipe?.proceso)}>
+                              {valueOrDash(detailRecipe?.proceso)}
+                            </option>
                           </select>
                         </label>
-                        <button type="button" className="recipes-process-modifier recipes-process-modifier-positive" disabled>
+                        <button
+                          type="button"
+                          className="recipes-process-modifier recipes-process-modifier-positive"
+                          disabled
+                        >
                           +
                         </button>
-                        <button type="button" className="recipes-process-modifier recipes-process-modifier-negative" disabled>
+                        <button
+                          type="button"
+                          className="recipes-process-modifier recipes-process-modifier-negative"
+                          disabled
+                        >
                           -
                         </button>
                       </div>
@@ -370,15 +412,18 @@ export function RecipesPage() {
                           <p>Composicion read-only de la formula seleccionada.</p>
                         </div>
                         <span className="surface-chip">
-                          {detailQuery.loading || detailQuery.error ? '0 lineas' : `${detailQuery.data.items.length} lineas`}
+                          {detailQuery.loading || detailQuery.error
+                            ? '0 lineas'
+                            : `${detailQuery.data.items.length} lineas`}
                         </span>
                       </div>
 
                       {!selectedRecipeId && <div className="state">Selecciona una receta para ver las lineas.</div>}
 
-                      {!!selectedRecipeId && !detailQuery.loading && !detailQuery.error && !detailQuery.data.items.length && (
-                        <div className="state">Sin lineas registradas.</div>
-                      )}
+                      {!!selectedRecipeId &&
+                        !detailQuery.loading &&
+                        !detailQuery.error &&
+                        !detailQuery.data.items.length && <div className="state">Sin lineas registradas.</div>}
 
                       {!detailQuery.loading && !detailQuery.error && !!detailQuery.data.items.length && (
                         <div className="recipes-items-scroll">
