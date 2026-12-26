@@ -951,3 +951,33 @@
   #root .ui-file-browse span, #root .ui-file-row > svg { display: none; }
   #root .ui-file .ui-file-row .ui-file-browse { padding-inline: 6px; }
 }
+
+/* Acciones semánticas de las barras y de AppButton. */
+#root :is(.ui-toolbar, .ui-tools, .app-button) button[data-action],
+#root .app-button[data-action] {
+  background: color-mix(in srgb, var(--action) 13%, white);
+  border-color: color-mix(in srgb, var(--action) 38%, white);
+}
+#root button[data-action]:is([data-action='create'],[data-action='save'],[data-action='excel']) { --action: var(--ui-green); }
+#root button:is([data-action='edit'],[data-action='review'],[data-action='help']) { --action: var(--ui-amber); }
+#root button:is([data-action='reverse'],[data-action='delete']) { --action: var(--ui-red); }
+#root button:is([data-action='filter'],[data-action='reset'],[data-action='refresh']) { --action: var(--ui-teal); }
+#root button:is([data-action='report'],[data-action='history'],[data-action='analysis']) { --action: var(--ui-purple); }
+#root button:is([data-action='close'],[data-action='hide']) { --action: var(--ui-muted); }
+#root .app-button__icon { display: inline-flex; }
+#root :is(.ui-toolbar,.ui-tools) button[data-action]:is(:enabled:hover,[aria-pressed=true],.primary),
+#root .app-button[data-action]:is(:enabled:hover,[aria-pressed=true],.app-button--primary) {
+  background: var(--action); color: white;
+}
+#root .ui-head.ui-list-title {
+  background: var(--heading);
+  color: white;
+}
+#root .ui-list-title small { color: inherit; }
+#root .ui-list thead th {
+  background: #d7e5f6;
+  border-color: #b9cee5;
+  color: var(--ui-ink);
+  font-weight: 700;
+}
+#root .ui-list thead button:enabled:hover { color: var(--ui-blue); }

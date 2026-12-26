@@ -1,3 +1,4 @@
+import { AppButton } from '../components/AppButton'
 import { useState, useMemo, useEffect } from 'react'
 import {
   Warehouse,
@@ -6,13 +7,6 @@ import {
   ArrowUpFromLine,
   ClipboardCheck,
   CalendarClock,
-  ChartColumn,
-  PackageOpen,
-  RefreshCw,
-  SlidersHorizontal,
-  Plus,
-  Pencil,
-  Undo2,
 } from 'lucide-react'
 import { apiGet, apiPut, apiDelete } from '../api/http'
 import { useCan } from '../session'
@@ -120,12 +114,12 @@ export function WarehousePage({ openProduct }: Props) {
             </option>
           ))}
         </select>
-        <button onClick={() => setReport(true)} disabled={!d}>
-          <ChartColumn />
+        <AppButton action="report" onClick={() => setReport(true)} disabled={!d}>
           Informes
-        </button>
-        <button
-          data-action="refresh"
+        </AppButton>
+        <AppButton
+          action="refresh"
+
           onClick={() => {
             if (ok()) {
               mark(false)
@@ -134,9 +128,8 @@ export function WarehousePage({ openProduct }: Props) {
             }
           }}
         >
-          <RefreshCw />
           Refrescar
-        </button>
+        </AppButton>
         {(request.loading || locations.loading) && <span>Actualizando…</span>}
       </div>
       <div className="wh-body">
@@ -314,32 +307,32 @@ function List({
   }
   const actions = (
     <>
-      <button disabled={!r || !openProduct} onClick={() => open(r)}>
-        <PackageOpen />
+      <AppButton action="product" disabled={!r || !openProduct} onClick={() => open(r)}>
         Abrir producto
-      </button>
+      </AppButton>
       {moves && (
         <>
-          <button
-            className="positive"
+          <AppButton
+            action="create"
             disabled={!scope || !can('warehouse', 2) || busy}
             onClick={() => show('new')}
           >
-            <Plus />
             Nueva manual
-          </button>
-          <button disabled={!scope || !r?.manual || !can('warehouse', 4) || busy} onClick={() => show(r)}>
-            <Pencil />
+          </AppButton>
+          <AppButton
+            action="edit"
+            disabled={!scope || !r?.manual || !can('warehouse', 4) || busy}
+            onClick={() => show(r)}
+          >
             Editar manual
-          </button>
-          <button
-            className="negative"
+          </AppButton>
+          <AppButton
+            action="reverse"
             disabled={!scope || !r?.manual || !can('warehouse', 8) || busy}
             onClick={reverse}
           >
-            <Undo2 />
             Anular manual
-          </button>
+          </AppButton>
         </>
       )}
     </>
@@ -347,7 +340,7 @@ function List({
   const cols = columns[tab]
   return (
     <>
-      <div className="wh-line">
+      <div className="wh-line wh-filters">
         <input
           type="search"
           placeholder="Referencia, producto o lote"
@@ -423,13 +416,12 @@ function List({
             ))}
           </select>
         )}
-        <button onClick={() => expand(!more)} aria-pressed={more}>
-          <SlidersHorizontal />
+        <AppButton action="filter" onClick={() => expand(!more)} aria-pressed={more}>
           Filtros
-        </button>
-        {!moves && actions}
+        </AppButton>
+        {actions}
       </div>
-      {moves && <div className="wh-line">{actions}</div>}
+
       {more && (
         <div className="wh-line">
           <Select title="Fabricante" items={options('maker')} value={maker} set={M} />
@@ -447,7 +439,8 @@ function List({
               </label>
             </>
           )}
-          <button
+          <AppButton
+            action="reset"
             onClick={() => {
               M('')
               F('')
@@ -463,12 +456,12 @@ function List({
             }}
           >
             Restablecer
-          </button>
+          </AppButton>
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <article>
-        <h3 className="ui-head">
+      <article className="ui-list">
+        <h3 className="ui-head ui-list-title" data-section={tab}>
           {tabs[tab]}
           <small>{rows.length} líneas</small>
         </h3>

@@ -1,3 +1,4 @@
+import { AppButton } from '../components/AppButton'
 import { useState, type ReactNode } from 'react'
 import { apiGet, apiPost, apiPostForm, apiPatch } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -22,7 +23,9 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
       >
         <h3 className="ui-head">
           {title}
-          <button onClick={close}>Cerrar</button>
+          <AppButton action="close" onClick={close}>
+            Cerrar
+          </AppButton>
         </h3>
         {children}
       </section>
@@ -167,24 +170,26 @@ export function Manual({
         </div>
         <footer className="wh-line">
           {error && <span role="alert">{error}</span>}
-          <button type="button" onClick={close} disabled={busy}>
+          <AppButton action="close" type="button" onClick={close} disabled={busy}>
             Cancelar
-          </button>
-          <button className="positive" disabled={busy}>
+          </AppButton>
+          <AppButton action="save" variant="primary" type="submit" disabled={busy}>
             Guardar
-          </button>
+          </AppButton>
         </footer>
       </form>
     </Dialog>
   )
 }
 function Table({
+  annual,
   headers,
   rows,
   select,
   index,
   totals,
 }: {
+  annual?: boolean
   headers: string[]
   rows: ReactNode[][]
   select?: (i: number) => void
@@ -192,7 +197,7 @@ function Table({
   totals?: ReactNode
 }) {
   return (
-    <article>
+    <article className={annual ? 'ui-list wh-annual' : 'ui-list'}>
       <div className="wh-scroll">
         <table>
           <thead>
@@ -206,7 +211,11 @@ function Table({
             {rows.map((line, i) => (
               <tr key={i} aria-selected={i === index} onClick={() => select?.(i)}>
                 {line.map((v, j) => (
-                  <td key={j} className={typeof v === 'number' ? 'num' : ''}>
+                  <td
+                    title={typeof v === 'string' ? v : undefined}
+                    key={j}
+                    className={typeof v === 'number' ? 'num' : ''}
+                  >
                     {typeof v === 'number' ? fmt(v) : (v ?? '—')}
                   </td>
                 ))}
@@ -250,9 +259,9 @@ function History({ scope, save }: { scope: string; save: (id: string) => void })
       />
       <div className="wh-line">
         <b>Detalle de inventario</b>
-        <button disabled={!selected || !can('warehouse', 2)} onClick={() => save(selected)}>
+        <AppButton action="excel" disabled={!selected || !can('warehouse', 2)} onClick={() => save(selected)}>
           Exportar a Excel
-        </button>
+        </AppButton>
       </div>
       <Table
         headers={['Ref.', 'Producto', 'Lote', 'Caduca', 'Teórico', 'Conteo', 'Δ uds.', 'Δ kg']}
@@ -372,9 +381,10 @@ export function Inventory({
   }
   return (
     <>
-      <div className="wh-line">
+      <div className="wh-line wh-inventory">
         {['Conteo', 'Historial', 'Revisión histórica'].map((title, i) => (
-          <button
+          <AppButton
+            action={(['count', 'history', 'review'] as const)[i]}
             key={title}
             disabled={busy}
             aria-pressed={i === page}
@@ -385,7 +395,7 @@ export function Inventory({
             }}
           >
             {title}
-          </button>
+          </AppButton>
         ))}
         {page !== 1 && (
           <input
@@ -397,9 +407,9 @@ export function Inventory({
           />
         )}
         {page === 0 && (
-          <button disabled={!edit || busy} onClick={() => save('')}>
+          <AppButton action="excel" disabled={!edit || busy} onClick={() => save('')}>
             Plantilla Excel
-          </button>
+          </AppButton>
         )}
         {page === 2 && (
           <label>
@@ -513,7 +523,8 @@ export function Inventory({
               <input value={approver} onChange={(e) => H(e.target.value)} />
             </label>
             {ready && (
-              <button
+              <AppButton
+                action="review"
                 disabled={busy}
                 onClick={() => {
                   A(false)
@@ -521,10 +532,12 @@ export function Inventory({
                 }}
               >
                 Revisar conteo
-              </button>
+              </AppButton>
             )}
-            <button
-              className="positive"
+            <AppButton
+              action="save"
+              variant="primary"
+
               disabled={
                 !edit ||
                 !entered.length ||
@@ -534,7 +547,7 @@ export function Inventory({
               onClick={submit}
             >
               {ready ? 'Aplicar ajustes' : 'Preparar ajustes'}
-            </button>
+            </AppButton>
           </footer>
         </>
       )}
@@ -602,13 +615,14 @@ export function Monthly({ scope, d, close }: Context & { close: () => void }) {
       </div>
       {(report.error || details.error) && <p role="alert">{report.error || details.error}</p>}
       <Table
+        annual
         headers={[
           'Ref.',
           'Producto',
           ...'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic'.split(' '),
           'Total',
           'Kg',
-          'Pedidos',
+          'Ped.',
           'Último',
         ]}
         rows={list.map((x, i) => [
@@ -635,7 +649,9 @@ export function Monthly({ scope, d, close }: Context & { close: () => void }) {
         <>
           <div className="wh-line">
             <b>Histórico completo · {list.find((x) => x.articulo_id === article)?.descripcion}</b>
-            <button onClick={() => S('')}>Ocultar detalle</button>
+            <AppButton action="hide" onClick={() => S('')}>
+              Ocultar detalle
+            </AppButton>
           </div>
           <Table
             headers={['Pedido', 'Albarán', 'Fecha', 'Uds.', 'Kg']}

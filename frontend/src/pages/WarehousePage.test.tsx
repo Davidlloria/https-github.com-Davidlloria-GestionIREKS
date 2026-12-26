@@ -46,8 +46,8 @@ it('incluye el cero explícito y exige confirmar los ajustes', async () => {
   fireEvent.click(screen.getByText('Inventarios'))
   vi.mocked(apiPost).mockResolvedValue([{}])
   fireEvent.change(screen.getByLabelText('Conteo Producto A L'), { target: { value: '0' } })
-  fireEvent.click(screen.getByText('Preparar ajustes'))
-  await waitFor(() => expect(screen.getByText('Aplicar ajustes')).toBeDisabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Preparar ajustes' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Aplicar ajustes' })).toBeDisabled())
   expect(apiPost).toHaveBeenCalledWith(
     root + 'prepare?scope=I',
     expect.objectContaining({
@@ -55,4 +55,17 @@ it('incluye el cero explícito y exige confirmar los ajustes', async () => {
     }),
   )
   expect(apiPost).toHaveBeenCalledTimes(1)
+})
+
+it('comparte la fila de filtros y mantiene iconos y nombres en modo compacto', async () => {
+  setup()
+  await screen.findByRole('button', { name: 'Producto A' })
+  fireEvent.click(screen.getByRole('button', { name: 'Entradas' }))
+  const line = screen.getByRole('searchbox').parentElement
+  for (const name of ['Filtros', 'Abrir producto', 'Nueva manual', 'Editar manual', 'Anular manual']) {
+    const button = screen.getByRole('button', { name })
+    expect(button.parentElement).toBe(line)
+    expect(button.querySelector('svg')).toBeInTheDocument()
+    expect(button).toHaveAttribute('title', name)
+  }
 })
