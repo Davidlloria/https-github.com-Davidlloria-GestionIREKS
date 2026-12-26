@@ -3,7 +3,7 @@ import { apiGet, apiPut, apiDelete } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
 import { useCan } from '../session'
 import { ActionButton as B } from '../components/AppButton'
-import { blank, ingredient, processLine, url, fmt, type Draft, type Ingredient, type Line } from './formulaDraft'
+import { url, type Ingredient, type Line } from './formulaDraft'
 type Run = { run: (f: () => Promise<void>) => Promise<void> }
 export function Files({
   pictures,
@@ -204,130 +204,6 @@ export function Files({
               Borrador Outlook
             </B>
           </div>
-        </>
-      )}
-    </>
-  )
-}
-type Hit = { id: string; name: string; page: number }
-type Doc = {
-  recipe_name: string
-  process_text: string
-  number_of_pieces: number
-  warnings: string[]
-  lines: {
-    source_name: string
-    quantity_g: number
-    process_name: string
-    source_process: string
-    matched_ingredient?: Ingredient
-  }[]
-}
-export function Import({ run, start }: Run & { start: (x: Draft) => void }) {
-  const [q, Q] = useState(''),
-    [hits, H] = useState<Hit[]>([]),
-    [doc, D] = useState<Doc>(),
-    [fix, F] = useState(-1),
-    [term, T] = useState('')
-  const choices = useAsyncResource(
-    () => (fix < 0 ? Promise.resolve([]) : apiGet<Ingredient[]>(url + 'ingredients', { q: term })),
-    [],
-    [fix, term],
-  )
-  return (
-    <>
-      <div className="fe-tools">
-        <input
-          placeholder="Buscar en documentos"
-          value={q}
-          onChange={(e) => {
-            Q(e.target.value)
-            H([])
-            D(undefined)
-            F(-1)
-          }}
-        />
-        <B
-          action="search"
-
-          onClick={() => run(async () => H(await apiGet(url + 'library', { q })))}
-        >
-          Buscar
-        </B>
-      </div>
-      {!doc ? (
-        <div className="fe-list">
-          {hits.map((h, i) => (
-            <button
-              key={i}
-              onClick={() => run(async () => D(await apiGet(url + 'library', { q, doc: h.id, page: h.page })))}
-            >
-              {h.name} · pág. {h.page}
-            </button>
-          ))}
-        </div>
-      ) : fix >= 0 ? (
-        <>
-          <input value={term} onChange={(e) => T(e.target.value)} />
-          <div className="fe-list">
-            {choices.error}
-            {choices.data.map((x) => (
-              <button
-                key={x.tipo_origen + x.ingrediente_id}
-                onClick={() => {
-                  D({ ...doc, lines: doc.lines.map((a, i) => (i === fix ? { ...a, matched_ingredient: x } : a)) })
-                  F(-1)
-                }}
-              >
-                {x.nombre}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <>
-          <strong>{doc.recipe_name}</strong>
-          <div className="fe-list">
-            {doc.warnings.join(' · ')}
-            {doc.lines.map((l, i) => (
-              <button
-                key={i}
-                disabled={!!l.source_process}
-                onClick={() => {
-                  F(i)
-                  T(l.source_name)
-                }}
-              >
-                {l.source_name} · {fmt(l.quantity_g)} g →{' '}
-                {l.source_process || l.matched_ingredient?.nombre || 'Asignar ingrediente'}
-              </button>
-            ))}
-            <p>{doc.process_text}</p>
-          </div>
-          <B
-            action="import"
-            disabled={!doc.lines.length || doc.lines.some((x) => !x.source_process && !x.matched_ingredient)}
-            onClick={() => {
-              const d = blank()
-              start({
-                ...d,
-                receta: {
-                  ...d.receta,
-                  nombre: doc.recipe_name,
-                  proceso: doc.process_text,
-                  numero_piezas: doc.number_of_pieces,
-                },
-                order: [...new Set(doc.lines.map((x) => x.process_name))],
-                lineas: doc.lines.map((x) =>
-                  x.source_process
-                    ? processLine(x.source_process, x.process_name, x.quantity_g)
-                    : ingredient(x.matched_ingredient!, x.process_name, x.quantity_g),
-                ),
-              })
-            }}
-          >
-            Preparar borrador
-          </B>
         </>
       )}
     </>

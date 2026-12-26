@@ -16,6 +16,8 @@ EXPECTED_PATHS = {
     "/recipes/workspace/docs/{key}",
     "/recipes/workspace/pdf/{key}",
     "/recipes/workspace/library",
+    "/recipes/workspace/library/page",
+    "/recipes/workspace/library/refresh",
     "/recipes/workspace/process/{key}",
     "/recipes",
     "/recipes/{recipe_id}",

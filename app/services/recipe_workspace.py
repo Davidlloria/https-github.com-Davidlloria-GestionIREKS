@@ -326,6 +326,17 @@ def calculate(s: RecipeService, body, key=None, save=False):
                 raise ValueError("La fórmula original ha cambiado. Vuelva a cargarla.")
             r.estado = "borrador"
             r.version = "1.0"
+        if not source and body.get("documentSource"):
+            ref = body["documentSource"]
+            draft = library_page(s, ref["id"], int(ref["page"]), render=False)
+            r.parametros_elaboracion_json = json.dumps(
+                dict(
+                    document_source_id=draft.document_id,
+                    document_source_path=draft.relative_path,
+                    document_source_page=str(draft.page_number),
+                    recipe_primary_process=draft.primary_process,
+                )
+            )
         data = process_changes(r, body, source, s)
         if source and source.proceso != r.proceso:
             data.pop("__proceso_rich_html", None)
@@ -502,8 +513,69 @@ def library(s, q, doc, page):
     service = RecipeDocumentImportService(ingredient_search=s.search_ingredients)
     hits = service.search(q) if q.strip() else service.browse_documents()
     if not doc:
-        return [dict(id=h.document_id, name=h.name, page=h.page_number) for h in hits]
+        return [
+            dict(
+                id=h.document_id,
+                name=h.name,
+                page=h.page_number,
+                folder=Path(h.relative_path).parent.as_posix(),
+                fragment=h.fragment,
+            )
+            for h in hits
+        ]
     for hit in hits:
         if hit.document_id == doc:
             return service.build_draft(hit, page_number=page)
     raise ValueError("Documento no encontrado")
+
+
+def refresh_library(s):
+    try:
+        return RecipeDocumentImportService(
+            ingredient_search=s.search_ingredients
+        ).refresh_documents()
+    except RuntimeError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def library_page(s, doc, page, render=True):
+    import fitz
+
+    service = RecipeDocumentImportService(ingredient_search=s.search_ingredients)
+    hit = next((h for h in service.browse_documents() if h.document_id == doc), None)
+    if not hit:
+        raise ValueError("Documento no encontrado en TÉCNICO/RECETAS")
+    try:
+        with fitz.open(service.resolve_document(doc)) as pdf:
+            if not 1 <= page <= len(pdf):
+                raise ValueError("Página fuera del documento")
+            draft = service.build_draft(hit, page_number=page)
+            if not render:
+                return draft
+            sheet = pdf[page - 1]
+            width, height = sheet.rect.width, sheet.rect.height
+            scale = 1600 / max(width, height)
+            image = sheet.get_pixmap(matrix=fitz.Matrix(scale, scale)).tobytes("png")
+            marks = []
+            for line in draft.lines:
+                matches = sheet.search_for(line.source_name)
+                if not matches:
+                    marks.append(None)
+                    continue
+                box = matches[0] * sheet.rotation_matrix
+                marks.append(
+                    [
+                        box.x0 / width,
+                        box.y0 / height,
+                        box.width / width,
+                        box.height / height,
+                    ]
+                )
+            return dict(
+                draft=draft,
+                image=base64.b64encode(image).decode(),
+                pages=len(pdf),
+                marks=marks,
+            )
+    except RuntimeError as exc:
+        raise ValueError("No se pudo leer el PDF") from exc

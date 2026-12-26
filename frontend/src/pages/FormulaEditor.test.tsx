@@ -1,3 +1,4 @@
+import { Import } from './FormulaImport'
 import { expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { FormulaEditor } from './FormulaEditor'
@@ -151,4 +152,51 @@ it('reordena y protege la masa principal', async () => {
   expect(screen.getByText('Quitar')).toBeDisabled()
   fireEvent.click(screen.getByLabelText('Retrasar proceso'))
   expect(screen.getByLabelText('Adelantar proceso')).toBeEnabled()
+})
+
+it('revisa el PDF y carga sin guardar, conservando página, proceso y notas', async () => {
+  const start = vi.fn()
+  vi.mocked(apiPost).mockClear().mockResolvedValue('')
+  vi.mocked(apiGet).mockImplementation(async (path) =>
+    path.endsWith('/library')
+      ? [{ id: 'pdf', page: 2, name: 'Pan.pdf', folder: 'Pan' }]
+      : path.endsWith('/page')
+        ? {
+            pages: 2,
+            marks: [],
+            image: 'abc',
+            draft: {
+              recipe_name: 'Pan',
+              primary_process: 'Masa',
+              relative_path: 'Pan/Pan.pdf',
+              number_of_pieces: 4,
+              process_text: 'Amasar',
+              warnings: [],
+              lines: [
+                {
+                  source_name: 'Agua',
+                  quantity_g: 350,
+                  process_name: 'Masa',
+                  notes: 'Fría; Revisar asociación con el catálogo de ingredientes',
+                },
+              ],
+            },
+          }
+        : [{ tipo_origen: 'std', nombre: 'Agua mineral', codigo: 'A', precio_kg: 1 }],
+  )
+  render(<Import start={start} />)
+  fireEvent.click(screen.getByText('Explorar carpetas'))
+  fireEvent.click(await screen.findByText(/Pan.pdf/))
+  fireEvent.click(await screen.findByText('Agua'))
+  await screen.findByText(/Agua mineral/)
+  fireEvent.change(screen.getByLabelText('Asignar materia prima'), { target: { value: '0' } })
+  fireEvent.click(screen.getByText('Cargar como borrador'))
+  expect(start.mock.calls[0][0]).toMatchObject({
+    documentSource: { id: 'pdf', page: 2 },
+    primary: 'Masa',
+    receta: { id: null, proceso: 'Amasar' },
+    lineas: [{ nombre_mostrado: 'Agua mineral', notas: 'Fría', cantidad_base_g: 350 }],
+  })
+  expect(apiPost).toHaveBeenCalledTimes(1)
+  expect(apiPost).toHaveBeenCalledWith('/recipes/workspace/library/refresh', {})
 })

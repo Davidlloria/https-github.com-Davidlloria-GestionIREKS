@@ -299,3 +299,57 @@ def test_formula_process_metadata(api_client):
     copy = api_client.post(url, json=result).json()
     assert copy["receta"]["estado"] == "borrador"
     assert copy["receta"]["codigo_receta"] == "B002"
+
+
+def test_formula_library(api_client, tmp_path, monkeypatch):
+    import fitz
+    from app.services import recipe_workspace as w
+    from app.services.document_library_service import DocumentLibraryService
+    from app.services.document_content_index_service import DocumentContentIndexService
+
+    root = tmp_path / "docs"
+    folder = root / "TECNICO" / "RECETAS" / "Pan"
+    folder.mkdir(parents=True)
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((72, 72), "Portada")
+        pdf.new_page().insert_text(
+            (72, 72), "Pan especialcenteno\nMasa\nHarina\n1,000 kg\nAgua\n0,600 kg"
+        )
+        pdf.save(folder / "pan.pdf")
+    lib = DocumentLibraryService(root, tmp_path / "index.sqlite")
+    service = w.RecipeDocumentImportService(
+        library_service=lib,
+        content_service=DocumentContentIndexService(lib),
+        ingredient_search=lambda q: [],
+    )
+    monkeypatch.setattr(w, "RecipeDocumentImportService", lambda **kw: service)
+    path = "/recipes/workspace/library"
+    assert api_client.post(path + "/refresh", json={}).is_success
+    hit = api_client.get(path, params={"q": "especialcenteno"}).json()[0]
+    assert hit["page"] == 2 and hit["folder"].endswith("/Pan")
+    ref = dict(doc=hit["id"], page=2)
+    result = api_client.get(path + "/page", params=ref).json()
+    assert result["pages"] == 2 and result["image"].startswith("iVBOR")
+    assert result["draft"]["lines"] and result["marks"][0]
+    for bad in [dict(doc="../otro.pdf"), dict(doc=hit["id"], page=3)]:
+        assert api_client.get(path + "/page", params=bad).status_code == 422
+    assert not api_client.get("/recipes").json()["items"]
+    body = dict(
+        documentSource=dict(id=hit["id"], page=2),
+        receta=dict(nombre="Pan", codigo_receta="", es_base=True),
+        lineas=[
+            dict(
+                nombre_mostrado="Harina",
+                cantidad_base_g=1000,
+                es_harina=True,
+                notas="Fría",
+            )
+        ],
+    )
+    saved = api_client.post("/recipes/workspace/record", json=body)
+    assert saved.is_success, saved.text
+    record = w.existing(
+        recipe_service_module.RecipeService(), saved.json()["receta"]["id"]
+    )
+    assert w.params(record.receta)["document_source_page"] == "2"
+    assert record.lineas[0].notas == "Fría"

@@ -30,7 +30,16 @@ export type Line = {
   proceso_origen_nombre?: string
   cantidad_origen_g?: number
 }
+export const reviewNote = 'Revisar asociación con el catálogo de ingredientes'
+export function clearReview(notes = '') {
+  return notes
+    .split(';')
+    .map((x) => x.trim())
+    .filter((x) => x && x !== reviewNote)
+    .join('; ')
+}
 export type Draft = {
+  documentSource?: { id: string; page: number }
   receta: Omit<Recipe, 'cliente_id'> & {
     cliente_id: string | null
     merma_pct: number

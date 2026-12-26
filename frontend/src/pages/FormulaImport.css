@@ -1,0 +1,193 @@
+.fe-box.fi-box {
+  width: 96vw;
+  height: 94vh;
+  box-sizing: border-box;
+  color: #243451;
+  overflow: hidden;
+}
+.fi-tools,
+.fi-panel header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  justify-content: space-between;
+}
+.fi-tools input,
+.fi-tools select,
+.fi-tools strong,
+.fi-panel header strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fi-tools select[aria-label='Página'] {
+  flex: 0 0 110px;
+}
+.fi-box .fi-tools button:not([class]),
+.fi-review,
+.fi-tools span {
+  padding: 6px 10px;
+  border: 1px solid #cad8ed;
+  border-radius: 6px;
+  background: #eef3fc;
+  color: #39569a;
+  font-weight: 600;
+}
+.fi-box .fi-tools span:first-child {
+  background: #e4f4ec;
+  color: #21634f;
+}
+.fi-box .fi-tools span:nth-child(3) {
+  background: #f1edff;
+  color: #674597;
+}
+.fi-review,
+.fi-message {
+  background: #fff3d9;
+  color: #865008;
+  padding: 4px 8px;
+  border-color: #edce96;
+}
+.fi-review[aria-pressed='true'] {
+  background: #885211;
+  color: white;
+}
+.fi-message {
+  max-height: 10vh;
+  overflow: auto;
+}
+.fi-grid,
+.fi-panel,
+.fi-list {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.fi-grid {
+  display: grid;
+  grid-template-columns: 39% minmax(0, 1fr);
+  gap: 12px;
+}
+.fi-panel,
+.fi-paper {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #d4dfea;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.fi-panel header {
+  background: #eaf0fa;
+  color: #365699;
+  padding: 10px 14px;
+  font-weight: 700;
+}
+.fi-panel header select {
+  max-width: 65%;
+}
+.fi-panel.review header {
+  background: #e7f4ed;
+  color: #326451;
+}
+.fi-panel .fi-tools {
+  padding: 9px 10px;
+}
+.fi-paper {
+  background: #edf2fa;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+.fi-paper div {
+  position: relative;
+  max-width: 100%;
+  line-height: 0;
+}
+.fi-paper img {
+  max-width: 100%;
+  max-height: calc(94vh - 145px);
+}
+.fi-paper.zoom {
+  overflow: auto;
+  display: block;
+}
+.fi-paper.zoom img {
+  width: 100%;
+  max-height: none;
+}
+.fi-paper i {
+  position: absolute;
+  background: #ffcb3655;
+  outline: 2px solid #d99730;
+}
+.fi-list {
+  overflow: auto;
+}
+.fi-list p {
+  white-space: pre-wrap;
+  padding: 12px;
+}
+.fi-list > button {
+  display: grid;
+  text-align: left;
+  gap: 3px;
+  padding: 10px 14px;
+  width: 100%;
+  background: white;
+  border: 0;
+  border-bottom: 1px solid #e2e8f4;
+  color: inherit;
+}
+.fi-list table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.fi-list td,
+.fi-list th {
+  padding: 7px;
+  border: 1px solid #dce3ef;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.fi-list th {
+  position: sticky;
+  top: 0;
+  background: #465c85;
+  color: white;
+}
+.fi-list td:nth-child(3),
+.fi-list th:nth-child(3) {
+  width: 18%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fi-list small {
+  display: block;
+  color: #536384;
+}
+.fi-list td button {
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 0;
+  color: #34569a;
+  font-weight: 600;
+}
+.fi-list tr,
+.fi-list button {
+  cursor: pointer;
+}
+.fi-list tr:nth-child(even),
+.fi-list > button:nth-child(even) {
+  background: #f5f8fd;
+}
+.fi-list > button:hover,
+.fi-list tr:hover,
+.fi-list tr[aria-selected='true'] {
+  background: #e4eeff;
+  box-shadow: inset 3px 0 #4868bf;
+}

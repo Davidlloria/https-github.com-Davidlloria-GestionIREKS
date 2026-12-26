@@ -96,8 +96,18 @@ def pdf(key: int, body: dict):
     return run(w.documents, key, body)
 
 
+@router.post("/library/refresh")
+def refresh_library():
+    return run(w.refresh_library)
+
+
+@router.get("/library/page")
+def library_page(doc: str, page: int = 1):
+    return run(w.library_page, doc, page)
+
+
 @router.get("/library")
-def library(q: str, doc: str = "", page: int = 1):
+def library(q: str = "", doc: str = "", page: int = 1):
     return run(w.library, q, doc, page)
 
 

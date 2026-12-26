@@ -8,7 +8,9 @@ import { apiGet, apiPost, apiPut, apiDelete } from '../api/http'
 import { useCan } from '../session'
 import { useAsyncResource } from '../features/useAsyncResource'
 import type { RecipeListItem as Recipe } from '../types/api'
-import { Files, Import, Promos } from './FormulaFiles'
+import { Import } from './FormulaImport'
+import { clearReview, reviewNote } from './formulaDraft'
+import { Files, Promos } from './FormulaFiles'
 
 import { url, blank, fmt, ingredient, processLine, type Line, type Draft, type Ingredient } from './formulaDraft'
 type Props = {
@@ -232,7 +234,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
   function pick(a: Line) {
     const next = lines.slice()
     if (idx < 0) next.push(a)
-    else next[idx] = { ...a, notas: l.notas }
+    else next[idx] = { ...a, notas: clearReview(l.notas) }
     change({ lineas: next })
     P('')
     I(-1)
@@ -646,7 +648,10 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                           onFocus={() => I(i)}
                         >
                           <td>{a.codigo_ingrediente}</td>
-                          <td>{a.nombre_mostrado}</td>
+                          <td>
+                            {a.nombre_mostrado}{' '}
+                            {a.notas?.includes(reviewNote) && <strong className="fi-review">Revisar</strong>}
+                          </td>
                           {!cost && (
                             <td>
                               <input
@@ -867,7 +872,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       )}
       {panel && panel !== 'context' && (
         <div className="fe-shade">
-          <div className="fe-box" role="dialog">
+          <div className={panel === 'import' ? 'fe-box fi-box' : 'fe-box'} role="dialog">
             <div className="fe-tools">
               <strong>
                 {
@@ -876,7 +881,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                     ingredient: 'Seleccionar ingrediente o proceso',
                     scale: 'Escalar fórmula',
                     prices: 'Precios registrados',
-                    import: 'Importar desde documentos',
+                    import: 'Importar desde documentación IREKS',
                     promo: 'Promociones del cliente',
                   }[panel]
                 }
@@ -1006,7 +1011,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                 )}
               </>
             )}
-            {panel === 'import' && <Import run={run} start={start} />}
+            {panel === 'import' && <Import start={start} />}
             {panel === 'promo' && r.cliente_id && <Promos run={run} customer={r.cliente_id} lines={lines} />}
           </div>
         </div>
