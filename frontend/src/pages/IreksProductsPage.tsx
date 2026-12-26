@@ -694,7 +694,7 @@ function Desk({ initial,start,back,salesYear,warehouse,stockLocation }: { wareho
               <h3 className="ui-head" data-tone="classification">
                 <Package />
                 {code(p)} · {p.articulo_descripcion}
-                <ActionButton action="expand" customIcon onClick={() => expand(!wide)}>
+                <ActionButton action="expand" aria-pressed={wide} customIcon onClick={() => expand(!wide)}>
                   {wide ? <Minimize2 /> : <Maximize2 />}
                   {wide ? 'Restaurar' : 'Ampliar'}
                 </ActionButton>

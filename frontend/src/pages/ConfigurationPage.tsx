@@ -2,7 +2,9 @@ import { ActionButton } from '../components/AppButton'
 import { ImportFile } from './productUi'
 import { useRights } from './productData'
 import { Permissions } from './Permissions'
-import { useSession } from '../session'
+import { FileField } from '../components/FileField'
+import { apiPostForm } from '../api/http'
+import { useCan, useSession } from '../session'
 import { useState, useEffect, type FormEvent, type CSSProperties } from 'react'
 import {
   Trash2,
@@ -264,6 +266,9 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
     }
   }
   const active = users.filter((u) => u.active).length
+  const can = useCan()
+  const [contactsImport,setContactsImport]=useState(false)
+  const [importing,setImporting]=useState(false)
   const { add, edit: canEditProducts } = useRights()
   const other = tab === 'import' || tab === 'users' || tab === 'permissions' ? null : CONFIG_TAB_CONTENT[tab]
   return (
@@ -311,7 +316,28 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
         <Permissions />
       ) : tab === 'import' ? (
         <article className="cfg-info cfg-product-import">
-          <h2>Productos</h2>
+          <div className="ui-tabs">
+            <button disabled={importing} aria-pressed={!contactsImport} onClick={()=>setContactsImport(false)}>Productos</button>
+            <button aria-pressed={contactsImport} onClick={()=>setContactsImport(true)}>Contactos</button>
+          </div>
+          {contactsImport ? <>
+            <p>Excel o CSV · Hasta 10 MB. Campos obligatorios: Contacto_ID, Contacto_Nombre y Cliente_ID.</p>
+            <p>Los identificadores de cliente desconocidos crearán empresas provisionales.</p>
+            {can('contacts',2) && can('contacts',4) ? <FileField label="Importar contactos" accept=".csv,.xlsx,.xlsm" disabled={importing}
+              caption={importing?'Importando…':'Archivo de contactos'} onChange={async e=>{
+                const file=e.target.files?.[0]
+                e.target.value=''
+                if(!file || !confirm('¿Importar '+file.name+'? Se crearán contactos y empresas provisionales para los Cliente_ID desconocidos. Las filas válidas se guardarán aunque otras fallen.'))return
+                setImporting(true)
+                try{
+                  const data=new FormData()
+                  data.set('file',file)
+                  data.set('confirmed','true')
+                  const result=await apiPostForm<{imported:number;errors:string[]}>('/contacts/import/file',data)
+                  alert(result.imported+' importados · '+result.errors.length+' errores. '+result.errors.slice(0,3).join(' '))
+                }catch(error){alert(String(error))}finally{setImporting(false)}
+              }}/> : <b>Necesitas permisos de creación y edición de contactos.</b>}
+          </> : <>
           <p>Importa el catálogo de productos desde Excel (.xlsx), CSV o JSON.</p>
           <p>Campos obligatorios: almacen_id y articulo_id.</p>
           <p>Al confirmar, se actualizarán los productos con el mismo identificador y se crearán los nuevos.</p>
@@ -320,6 +346,7 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
           ) : (
             <b>Necesitas permisos de creación y edición de productos para importar.</b>
           )}
+          </>}
         </article>
       ) : other ? (
         <article className="cfg-info">

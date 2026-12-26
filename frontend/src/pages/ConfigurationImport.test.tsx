@@ -15,13 +15,13 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function openImport(rights: number) {
+async function openImport(rights: number, contacts=1) {
   const account = {
     id: 1,
     name: 'Test',
     profile: 'Gestión',
     temporary: false,
-    rights: [1, 1, 1, rights, 1, 1, 1, 1],
+    rights: [contacts, 1, 1, rights, 1, 1, 1, 1],
   }
   render(
     <Access.Provider value={{ account, logout: vi.fn(), change: vi.fn() }}>
@@ -52,4 +52,19 @@ it.each([3, 5])('exige alta y edición con permisos %i', async (rights) => {
   await openImport(rights)
   expect(screen.queryByLabelText('Importar productos')).toBeNull()
   expect(screen.getByText(/Necesitas permisos/)).toBeTruthy()
+})
+
+it('avisa de las empresas provisionales antes de importar contactos', async () => {
+  await openImport(1,7)
+  fireEvent.click(screen.getByText('Contactos'))
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.spyOn(window,'alert').mockImplementation(()=>{})
+  const file=new File([''], 'contactos.csv')
+  const choose=()=>fireEvent.change(screen.getByLabelText('Importar contactos'),{target:{files:[file]}})
+  choose()
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('empresas provisionales'))
+  expect(apiPostForm).not.toHaveBeenCalled()
+  choose()
+  await waitFor(()=>expect(apiPostForm).toHaveBeenCalledWith('/contacts/import/file',expect.any(FormData)))
+  expect(vi.mocked(apiPostForm).mock.calls[0][1].get('confirmed')).toBe('true')
 })

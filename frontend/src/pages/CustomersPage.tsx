@@ -1,7 +1,7 @@
 import { ActionButton } from '../components/AppButton'
 import { useCan } from '../session'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { type LucideIcon, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
+import { type LucideIcon, Maximize2, Minimize2, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
 import {
   createCustomer,
   deleteCustomer,
@@ -554,12 +554,12 @@ function PostalCodeField({
   )
 }
 
-export function CustomersPage() {
+export function CustomersPage({initialId='', back}: {initialId?:string; back?:()=>void} = {}) {
   const can = useCan()
   const [search, setSearch] = useState('')
 
   const [islandFilter, setIslandFilter] = useState('')
-  const [selectedCandidateId, setSelectedCandidateId] = useState('')
+  const [selectedCandidateId, setSelectedCandidateId] = useState(initialId)
   const [activeTab, setActiveTab] = useState<CustomerTab>('sales')
   const [sector, setSector] = useState('')
   const [panel, setPanel] = useState('catalog')
@@ -629,7 +629,7 @@ export function CustomersPage() {
   const visibleCustomerRows = useMemo(() => {
     const scopedRows = customerRowsForDisplay.filter((customer) => {
       if (sector && !customerActivitySelection(customerActivityText(customer)).includes(sector)) return false
-      return normalizeComparableText(customer.cliente_tipo || '') !== 'DISTRIBUIDOR'
+      return (initialId && customer.cliente_id === initialId) || normalizeComparableText(customer.cliente_tipo || '') !== 'DISTRIBUIDOR'
     })
     if (listingAppliedRows) {
       return scopedRows
@@ -638,7 +638,7 @@ export function CustomersPage() {
       return scopedRows
     }
     return scopedRows.filter((customer) => normalizeLookupKey(customer.cliente_direccion_isla_id) === islandFilter)
-  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, sector])
+  }, [customerRowsForDisplay, islandFilter, listingAppliedRows, sector, initialId])
 
   const sortedCustomerRows = useMemo(() => {
     const rows = [...visibleCustomerRows]
@@ -677,8 +677,9 @@ export function CustomersPage() {
     if (selectedCandidateId && sortedCustomerRows.some((row) => row.cliente_id === selectedCandidateId)) {
       return selectedCandidateId
     }
+    if(initialId && selectedCandidateId===initialId) return ''
     return sortedCustomerRows[0].cliente_id
-  }, [sortedCustomerRows, selectedCandidateId, editorMode])
+  }, [sortedCustomerRows, selectedCandidateId, editorMode, initialId])
 
   const detailQuery = useAsyncResource(
     () => (selectedCustomerId ? getCustomerDetail(selectedCustomerId) : Promise.resolve(null as CustomerDetail | null)),
@@ -688,6 +689,8 @@ export function CustomersPage() {
 
   const sortAriaValue = sortDirection === 'asc' ? 'ascending' : 'descending'
   const selectedDetail = detailQuery.data?.cliente_id === selectedCustomerId ? detailQuery.data : null
+  const linkedDistributor = !!initialId && initialId===selectedCustomerId &&
+    normalizeComparableText(customerRows.find(r=>r.cliente_id===initialId)?.cliente_tipo || '') === 'DISTRIBUIDOR'
   const isCreating = editorMode === 'create'
   const selectedAddressProvinceId = draft.cliente_direccion_provincia_id
   const selectedAddressIslandId = draft.cliente_direccion_isla_id
@@ -731,7 +734,7 @@ export function CustomersPage() {
   }
 
   useEffect(() => {
-    if (isCreating || !selectedDetail || !selectedCustomerId) {
+    if (linkedDistributor || isCreating || !selectedDetail || !selectedCustomerId) {
       return
     }
 
@@ -777,7 +780,7 @@ export function CustomersPage() {
         autosaveTimerRef.current = null
       }
     }
-  }, [draft, isCreating, selectedDetail, selectedCustomerId, syncedDraft])
+  }, [draft, isCreating, selectedDetail, selectedCustomerId, syncedDraft, linkedDistributor])
 
   const setDraftField = <K extends keyof CustomerDraft>(key: K, value: CustomerDraft[K]) => {
     if (isCreating) setFormError('')
@@ -1235,6 +1238,7 @@ export function CustomersPage() {
         <label>Tipo
           <select aria-label="Tipo de cliente" disabled={saving} value={draft.cliente_tipo.trim().toUpperCase()} onChange={e => setDraftField('cliente_tipo', e.target.value)}>
             <option value="" disabled hidden>Seleccionar</option>
+            {linkedDistributor && !isCreating && <option value="DISTRIBUIDOR">Distribuidor</option>}
             <option value="DIRECTO">Directo</option>
             <option value="INDIRECTO">Indirecto</option>
           </select>
@@ -1269,8 +1273,10 @@ export function CustomersPage() {
   return (
     <section className="customers-saas-page crm-page ui-grid">
       <div className="crm-toolbar ui-toolbar">
+        {back && <ActionButton action="back" disabled={saving || isCreating || hasChanges} onClick={back}>Volver a Contactos</ActionButton>}
+        {initialId && selectedCandidateId===initialId && !customersQuery.loading && !selectedCustomerId && <span role="alert">Empresa fuera del listado de clientes</span>}
         <ActionButton action="create" customIcon className="crm-new" disabled={isCreating || !can('customers', 2)} onClick={openCreateForm}><UserRoundPlus />Nuevo</ActionButton>
-        <ActionButton action="delete" customIcon className="crm-delete" disabled={!can('customers', 8) || isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</ActionButton>
+        <ActionButton action="delete" customIcon className="crm-delete" disabled={linkedDistributor || !can('customers', 8) || isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</ActionButton>
         <ActionButton action="list" customIcon onClick={openListingsModal}><List />Listados</ActionButton>
         <ActionButton action="refresh" customIcon className="crm-refresh" disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</ActionButton>
         <ActionButton action="search" customIcon className="crm-ai" disabled title="Disponible en PySide6"><Brain />Consultas</ActionButton>
@@ -1433,8 +1439,8 @@ export function CustomersPage() {
                   })}
           </div>
         </aside>
-        <section className="crm-detail" inert={!can('customers', 4)}>
-          <h2 className="crm-head ui-head" data-tone="detail"><Users />Detalle del cliente
+        <section className="crm-detail" inert={linkedDistributor || !can('customers', 4)}>
+          <h2 className="crm-head ui-head" data-tone="detail"><Users />{linkedDistributor ? 'Distribuidor · Solo lectura' : 'Detalle del cliente'}
             {!isCreating && selectedDetail && (
               <small className="crm-detail-status">
                 <span role="status" aria-live="polite" data-state={saveState}>
@@ -1449,7 +1455,7 @@ export function CustomersPage() {
           {saveError && <div className="crm-error" role="alert">{saveError}</div>}
           {!isCreating && selectedDetail ? fields : <QueryState loading={detailQuery.loading} error={detailQuery.error} empty={!selectedDetail} emptyMessage="Selecciona un cliente." />}
         </section>
-        <aside className="crm-classification" inert={!can('customers', 4)}>
+        <aside className="crm-classification" inert={linkedDistributor || !can('customers', 4)}>
           <h2 className="crm-head ui-head" data-tone="classification"><Briefcase />Clasificación del cliente</h2>
           {!isCreating && selectedDetail && classification}
         </aside>
@@ -1467,7 +1473,7 @@ export function CustomersPage() {
                     <tab.icon aria-hidden="true" />{tab.label}
                   </button>
                 ))}
-                {activeTab === 'sales' && <ActionButton action="expand" customIcon className="purchase-expand" aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? '↙ Restaurar' : '↗ Ampliar'}</ActionButton>}
+                {activeTab === 'sales' && <ActionButton action="expand" customIcon className="purchase-expand" aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? <><Minimize2/>Restaurar</> : <><Maximize2/>Ampliar</>}</ActionButton>}
               </div>
           <div className="crm-relation" ref={historyRef}>
             <CustomerRelations key={JSON.stringify([selectedCustomerId, activeTab, activeTab === 'sales' ? 0 : historySize, refreshTick])}

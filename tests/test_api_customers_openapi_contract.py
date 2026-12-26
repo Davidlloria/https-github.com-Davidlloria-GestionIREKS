@@ -16,6 +16,8 @@ EXPECTED_CONTACT_PATHS = {
     "/contacts",
     "/contacts/{contact_id}",
     "/contacts/companies",
+    "/contacts/{contact_id}/courses",
+    "/contacts/import/file",
 }
 
 

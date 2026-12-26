@@ -837,7 +837,7 @@ function Workspace({
             <h3 className="ui-head" data-tone="detail">
               <ClipboardList />
               <span>{o ? o.almacen_nombre + ' · ' + number(pid) : 'Detalle del pedido'}</span>
-              <ActionButton action="expand" customIcon style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
+              <ActionButton action="expand" aria-pressed={wide} customIcon style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
                 {wide ? <Minimize2 /> : <Maximize2 />}
                 {wide ? 'Restaurar' : 'Ampliar'}
               </ActionButton>

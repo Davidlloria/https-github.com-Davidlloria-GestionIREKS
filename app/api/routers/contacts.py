@@ -1,6 +1,14 @@
 from __future__ import annotations
 
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated
+
+from fastapi import Form, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from app.api.routers.access import principal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.exc import IntegrityError
@@ -37,6 +45,50 @@ def list_contact_companies(
     service: ContactService = Depends(get_contact_service),
 ) -> list[ContactCompanyOption]:
     return service.company_options_payload()
+
+
+class ContactCourse(BaseModel):
+    date: date
+    name: str
+    confirmed: bool
+
+
+class ContactImportResult(BaseModel):
+    imported: int
+    errors: list[str]
+
+
+@router.get("/{contact_id}/courses")
+def contact_courses(contact_id: str, service: ContactService = Depends(get_contact_service),
+                    account=Depends(principal)) -> list[ContactCourse]:
+    if not account["rights"][2] & 1:
+        raise HTTPException(403, "Sin permiso de consulta de cursos")
+    return [ContactCourse(**item) for item in service.courses_for_contact(contact_id)]
+
+
+@router.post("/import/file")
+def import_contacts(file: UploadFile, confirmed: bool = Form(False),
+                    service: ContactService = Depends(get_contact_service),
+                    account=Depends(principal)) -> ContactImportResult:
+    if not account["rights"][7] & 1:
+        raise HTTPException(403, "Sin acceso a Configuración")
+    if not confirmed:
+        raise bad_request("Confirma la importación y la creación de empresas provisionales.")
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in {".csv", ".xlsx", ".xlsm"}:
+        raise bad_request("Selecciona Excel o CSV.")
+    limit = 10 * 1024 * 1024
+    content = file.file.read(limit + 1)
+    if not content or len(content) > limit:
+        raise bad_request("Archivo vacío o superior a 10 MB.")
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / ("contactos" + suffix)
+        path.write_bytes(content)
+        try:
+            imported, errors = service.import_file(path)
+        except Exception as exc:
+            raise bad_request("No se pudo leer el archivo de contactos.") from exc
+        return ContactImportResult(imported=imported, errors=errors)
 
 
 @router.get("/{contact_id}", response_model=ContactDetail)

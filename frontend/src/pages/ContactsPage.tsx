@@ -1,256 +1,579 @@
+import { useEffect, useState, useMemo, useRef } from 'react'
+import { Building2, Contact, GraduationCap, Phone, UserRound, Ellipsis, UserRoundPlus } from 'lucide-react'
 import { ActionButton } from '../components/AppButton'
 import { AppPanelHeader } from '../components/AppPanelHeader'
-import { Contact as CatalogIcon } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
-import { getContactDetail, listContactCompanies, listContacts } from '../api/contacts'
-import { QueryState } from '../components/QueryState'
+import { useCan } from '../session'
 import { useAsyncResource } from '../features/useAsyncResource'
-import type { ContactListItem } from '../types/api'
+import {
+  contactCourses,
+  listContacts,
+  listContactCompanies,
+  createContact,
+  updateContact,
+  deleteContact,
+} from '../api/contacts'
+import type { ContactListItem as Row } from '../types/api'
+import './ContactsPage.css'
 
-const PAGE_SIZE = 50
-
-function fullName(row: ContactListItem) {
-  return `${row.nombre || ''} ${row.apellidos || ''}`.trim()
-}
-
-function valueOrDash(value: string | number | null | undefined) {
-  if (value === null || value === undefined) {
-    return '-'
+type Draft = Parameters<typeof createContact>[0]
+const blank: Draft = { nombre: '', apellidos: '', nif: '', cliente_id: '', cargo: '', telefono: '', email: '' }
+const nameOf = (r: Row) => (r.nombre + ' ' + r.apellidos).trim()
+const clean = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+function message(e: unknown) {
+  if (e instanceof Error) {
+    try {
+      const text = JSON.parse(e.message).detail
+      if (typeof text === 'string') return text
+    } catch {
+      return e.message
+    }
   }
-
-  const text = String(value).trim()
-  return text || '-'
+  return 'No se pudo completar la operación.'
+}
+async function allRows() {
+  const rows: Row[] = []
+  for (;;) {
+    const page = await listContacts('', '', 1000, rows.length)
+    rows.push(...page.items)
+    if (rows.length >= page.total) return rows
+    if (!page.items.length) throw new Error('Listado incompleto. Actualiza los contactos.')
+  }
+}
+function Courses({ id }: { id: string }) {
+  const result = useAsyncResource(() => contactCourses(id), [], [id])
+  if (result.loading || result.error || !result.data.length)
+    return <p>{result.error || (result.loading ? 'Cargando cursos…' : 'Sin cursos asociados')}</p>
+  return (
+    <>
+      <div className="ct-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Curso</th>
+              <th>Confirmación</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.data.map((c, i) => (
+              <tr key={i}>
+                <td>{c.date.split('-').reverse().join('/')}</td>
+                <td>{c.name}</td>
+                <td style={{ color: c.confirmed ? 'var(--ui-green)' : 'var(--ui-amber)' }}>
+                  {c.confirmed ? '✓ Confirmada' : 'Pendiente'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer>{result.data.length} cursos asociados</footer>
+    </>
+  )
 }
 
-export function ContactsPage() {
-  const [search, setSearch] = useState('')
-  const [companyFilter, setCompanyFilter] = useState('')
-  const [pageIndex, setPageIndex] = useState(0)
-  const [selectedCandidateId, setSelectedCandidateId] = useState('')
-
-  const offset = pageIndex * PAGE_SIZE
-  const contactsQuery = useAsyncResource(
-    () => listContacts(search, companyFilter, PAGE_SIZE, offset),
-    { items: [], total: 0, limit: PAGE_SIZE, offset: 0 },
-    [search, companyFilter, offset],
-  )
-  const companiesQuery = useAsyncResource(() => listContactCompanies(), [], [])
-  const contactRows = contactsQuery.data.items
-
-  const selectedContactId = useMemo(() => {
-    if (!contactRows.length) {
-      return ''
+export function ContactsPage({
+  openCustomer,
+  onBusy,
+}: {
+  openCustomer: (id: string) => void
+  onBusy: (v: boolean) => void
+}) {
+  const can = useCan()
+  const [rows, setRows] = useState<Row[]>([])
+  const [companies, setCompanies] = useState<Awaited<ReturnType<typeof listContactCompanies>>>([])
+  const [search, query] = useState('')
+  const [company, filter] = useState('')
+  const [sort, order] = useState(1)
+  const [selected, select] = useState('')
+  const [tab, switchTab] = useState(can('courses') ? 'courses' : 'company')
+  const [changes, setChanges] = useState<Partial<Draft> | null>(null)
+  const [creating, create] = useState(false)
+  const [busy, working] = useState(false)
+  const [error, fail] = useState('')
+  const [loading, load] = useState(true)
+  const [tick, reload] = useState(0)
+  const [menu, show] = useState<{ x: number; y: number } | null>(null)
+  const [notice, notify] = useState('')
+  const menuRef = useRef<HTMLDivElement>(null)
+  const locked = busy || creating || !!changes
+  useEffect(() => {
+    let alive = true
+    Promise.all([allRows(), listContactCompanies()])
+      .then(([items, options]) => {
+        if (alive) {
+          setRows(items)
+          setCompanies(options)
+        }
+      })
+      .catch((e) => {
+        if (alive) fail(message(e))
+      })
+      .finally(() => {
+        if (alive) load(false)
+      })
+    return () => {
+      alive = false
     }
-
-    if (selectedCandidateId && contactRows.some((row) => row.contacto_id === selectedCandidateId)) {
-      return selectedCandidateId
+  }, [tick])
+  useEffect(() => {
+    onBusy(locked)
+    if (!locked) return
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault()
+      e.returnValue = true
     }
-
-    return contactRows[0].contacto_id
-  }, [contactRows, selectedCandidateId])
-
-  const loadSelectedDetail = useCallback(() => {
-    if (!selectedContactId) {
-      return Promise.resolve(null)
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [locked, onBusy])
+  useEffect(() => {
+    if (!menu) return
+    function outside(e: Event) {
+      if (!menuRef.current?.contains(e.target as Node)) show(null)
     }
-
-    return getContactDetail(selectedContactId)
-  }, [selectedContactId])
-
-  const detailQuery = useAsyncResource(loadSelectedDetail, null, [loadSelectedDetail, selectedContactId])
-
-  const hasPreviousPage = pageIndex > 0
-  const hasNextPage = offset + contactRows.length < contactsQuery.data.total
-  const currentPage = pageIndex + 1
-  const totalPages = Math.max(1, Math.ceil(contactsQuery.data.total / PAGE_SIZE))
-  const detailContact = detailQuery.data
-  const fullDetailName = detailContact ? fullName(detailContact) : '-'
-
+    function esc(e: KeyboardEvent) {
+      if (e.key === 'Escape') show(null)
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [menu])
+  const visible = useMemo(() => {
+    const term = clean(search)
+    const value = Math.abs(sort) === 1 ? nameOf : (r: Row) => r.cliente_nombre
+    return rows
+      .filter(
+        (r) =>
+          (!company || r.cliente_id === company) &&
+          (!term ||
+            clean(
+              [nameOf(r), r.cliente_nombre, r.telefono, r.email, r.cargo, r.nif, r.contacto_codigo].join(' '),
+            ).includes(term)),
+      )
+      .sort(
+        (a, b) =>
+          Math.sign(sort) * value(a).localeCompare(value(b), 'es', { numeric: true }) ||
+          nameOf(a).localeCompare(nameOf(b), 'es'),
+      )
+  }, [rows, search, company, sort])
+  const row = creating ? undefined : (visible.find((r) => r.contacto_id === selected) ?? visible[0])
+  const id = row?.contacto_id
+  const draft = { ...(row ?? blank), ...changes }
+  const valid = !!draft.nombre.trim() && !!draft.cliente_id
+  const readonly = (!creating && (!row || !can('contacts', 4))) || loading
+  const peers = row ? rows.filter((r) => r.cliente_id === row.cliente_id && r.contacto_id !== id) : []
+  // Send one patch at a time. Preserve keystrokes entered while the request was in flight.
+  useEffect(() => {
+    if (!changes || !id || !valid || busy || error || creating) return
+    const t = setTimeout(async () => {
+      working(true)
+      try {
+        const saved = await updateContact(id, changes)
+        setRows((list) => list.map((r) => (r.contacto_id === id ? saved : r)))
+        select(id)
+        if (company && saved.cliente_id !== company) filter('')
+        if (
+          search &&
+          !clean(
+            [
+              nameOf(saved),
+              saved.cliente_nombre,
+              saved.telefono,
+              saved.email,
+              saved.cargo,
+              saved.nif,
+              saved.contacto_codigo,
+            ].join(' '),
+          ).includes(clean(search))
+        )
+          query('')
+        setChanges((latest) => {
+          if (!latest || latest === changes) return null
+          const pending = Object.fromEntries(
+            Object.entries(latest).filter(([k, v]) => v !== saved[k as keyof Draft]),
+          )
+          return Object.keys(pending).length ? pending : null
+        })
+      } catch (e) {
+        fail(message(e))
+      } finally {
+        working(false)
+      }
+    }, 350)
+    return () => clearTimeout(t)
+  }, [changes, id, valid, busy, error, creating, company, search])
+  function edit(k: keyof Draft, v: string) {
+    fail('')
+    notify('')
+    setChanges((prev) => ({ ...prev, [k]: v }))
+  }
+  function pick(r: Row) {
+    select(r.contacto_id)
+    fail('')
+    notify('')
+  }
+  function reset() {
+    setChanges(null)
+    create(false)
+    fail('')
+    notify('')
+  }
+  async function add() {
+    if (!valid || busy) return
+    working(true)
+    try {
+      const saved = await createContact({ ...blank, ...changes })
+      setRows((list) => [saved, ...list])
+      reset()
+      query('')
+      filter('')
+      pick(saved)
+    } catch (e) {
+      fail(message(e))
+    } finally {
+      working(false)
+    }
+  }
+  async function remove() {
+    show(null)
+    if (!row || locked || !confirm('¿Eliminar el contacto ' + nameOf(row) + ' de ' + row.cliente_nombre + '?'))
+      return
+    working(true)
+    fail('')
+    try {
+      await deleteContact(row.contacto_id)
+      setRows((list) => list.filter((r) => r.contacto_id !== id))
+      select('')
+    } catch (e) {
+      fail(message(e))
+    } finally {
+      working(false)
+    }
+  }
+  function field(k: keyof Draft, label: string) {
+    return (
+      <label>
+        {label}
+        <input
+          value={draft[k]}
+          disabled={readonly || (creating && busy)}
+          onChange={(e) => edit(k, e.target.value)}
+        />
+      </label>
+    )
+  }
+  function open() {
+    show(null)
+    if (row && !locked) openCustomer(row.cliente_id)
+  }
+  async function copy(value: string) {
+    show(null)
+    try {
+      await navigator.clipboard.writeText(value)
+      notify('Copiado')
+    } catch {
+      fail('No se pudo copiar.')
+    }
+  }
+  function context(r: Row, x: number, y: number) {
+    if (locked) return
+    pick(r)
+    show({
+      x: Math.max(4, Math.min(x, window.innerWidth - 244)),
+      y: Math.max(4, Math.min(y, window.innerHeight - 240)),
+    })
+  }
   return (
-    <section className="contacts-saas-page ui-catalog">
-      <div className="contacts-saas-workspace">
-        <aside className="contacts-list-panel">
-          <AppPanelHeader title="Contactos" icon={CatalogIcon}><span className="surface-chip">{contactRows.length} visibles</span></AppPanelHeader>
-
-          <div className="contacts-list-filters">
+    <section className="ct-page ui-grid">
+      <div className="ui-toolbar">
+        {creating ? (
+          <ActionButton action="save" disabled={!valid || busy} onClick={add}>
+            Crear contacto
+          </ActionButton>
+        ) : (
+          <ActionButton
+            action="create"
+            customIcon
+            disabled={locked || loading || !can('contacts', 2)}
+            onClick={() => {
+              reset()
+              create(true)
+              setChanges({ cliente_id: company })
+            }}
+          >
+            <UserRoundPlus />
+            Nuevo
+          </ActionButton>
+        )}
+        {locked && !busy && (
+          <ActionButton action="close" onClick={reset}>
+            {creating ? 'Cancelar' : 'Descartar'}
+          </ActionButton>
+        )}
+        <ActionButton action="delete" disabled={locked || loading || !row || !can('contacts', 8)} onClick={remove}>
+          Eliminar
+        </ActionButton>
+        <ActionButton
+          action="refresh"
+          disabled={locked || loading}
+          onClick={() => {
+            reset()
+            load(true)
+            reload((n) => n + 1)
+          }}
+        >
+          Actualizar
+        </ActionButton>
+        {error && changes && !creating && (
+          <ActionButton action="save" onClick={() => fail('')}>
+            Reintentar
+          </ActionButton>
+        )}
+        {error ? (
+          <span role="alert" title={error}>
+            {error}
+          </span>
+        ) : (
+          <span role="status">{notice}</span>
+        )}
+      </div>
+      <div className="ct-grid">
+        <section className="ui-panel ct-list">
+          <AppPanelHeader icon={Contact} title="Contactos">
+            {visible.length} visibles
+          </AppPanelHeader>
+          <div className="ct-filters">
             <input
-              className="input contacts-search"
+              type="search"
+              aria-label="Buscar contacto"
+              placeholder="Buscar contacto, cargo o empresa…"
+              disabled={locked}
               value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPageIndex(0)
-                setSelectedCandidateId('')
+              onChange={(e) => {
+                query(e.target.value)
+                select('')
               }}
-              placeholder="Buscar por nombre, apellido, cargo, email o empresa"
             />
             <select
-              className="select contacts-company-select"
-              value={companyFilter}
-              onChange={(event) => {
-                setCompanyFilter(event.target.value)
-                setPageIndex(0)
-                setSelectedCandidateId('')
+              aria-label="Filtrar por empresa"
+              disabled={locked}
+              value={company}
+              onChange={(e) => {
+                filter(e.target.value)
+                select('')
               }}
             >
               <option value="">Todas las empresas</option>
-              {companiesQuery.data.map((company) => (
-                <option key={company.cliente_id} value={company.cliente_id}>
-                  {company.nombre}
+              {companies.map((c) => (
+                <option key={c.cliente_id} value={c.cliente_id}>
+                  {c.nombre}
                 </option>
               ))}
             </select>
           </div>
-
-          <div className="contacts-list-meta">
-            <span className="surface-chip">
-              Pagina {currentPage} de {totalPages}
-            </span>
-            <div className="contacts-pager-actions" aria-label="Paginacion de contactos">
-              <button
-                type="button"
-                className="contacts-pager-btn"
-                disabled={!hasPreviousPage}
-                onClick={() => setPageIndex((prev) => Math.max(0, prev - 1))}
-              >
-                Anterior
-              </button>
-              <button
-                type="button"
-                className="contacts-pager-btn"
-                disabled={!hasNextPage}
-                onClick={() => setPageIndex((prev) => prev + 1)}
-              >
-                Siguiente
-              </button>
-            </div>
-          </div>
-
-          <div className="contacts-list-scroll">
-            <QueryState
-              loading={contactsQuery.loading}
-              error={contactsQuery.error}
-              empty={!contactRows.length}
-              emptyMessage="No hay contactos para los filtros actuales."
-            />
-
-            {!!contactRows.length && (
-              <div className="contacts-list-grid">
-                <div className="contacts-list-header">
-                  <div className="contacts-list-cell">NOMBRE</div>
-                  <div className="contacts-list-cell">EMPRESA</div>
-                  <div className="contacts-list-cell">CARGO</div>
-                  <div className="contacts-list-cell">TELEFONO / EMAIL</div>
-                </div>
-
-                <div className="contacts-list-body">
-                  {contactRows.map((row) => {
-                    const isSelected = row.contacto_id === selectedContactId
-
-                    return (
-                      <button
-                        key={row.contacto_id}
-                        type="button"
-                        className={`contacts-list-row ${isSelected ? 'is-selected' : ''}`}
-                        onClick={() => setSelectedCandidateId(row.contacto_id)}
-                      >
-                        <span className="contacts-list-cell contacts-list-cell-name">{fullName(row) || '(sin nombre)'}</span>
-                        <span className="contacts-list-cell">{valueOrDash(row.cliente_nombre)}</span>
-                        <span className="contacts-list-cell">{valueOrDash(row.cargo)}</span>
-                        <span className="contacts-list-cell">{valueOrDash(row.telefono || row.email)}</span>
+          <div className="ct-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {['Nombre', 'Empresa'].map((n, i) => (
+                    <th
+                      key={n}
+                      aria-sort={Math.abs(sort) !== i + 1 ? 'none' : sort > 0 ? 'ascending' : 'descending'}
+                    >
+                      <button disabled={locked} aria-label={'Ordenar por ' + n} onClick={() => order(sort === i + 1 ? -sort : i + 1)}>
+                        {n}
+                        {Math.abs(sort) === i + 1 ? (sort > 0 ? ' ↑' : ' ↓') : ''}
                       </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </aside>
-
-        <section className="contacts-detail-panel">
-          <div className="contacts-detail-actions">
-            <ActionButton action="create" customIcon type="button" className="customers-action-btn customers-action-btn-primary" disabled>
-              + Nuevo
-            </ActionButton>
-            <ActionButton action="edit" type="button" className="customers-action-btn customers-action-btn-outline" disabled>
-              Editar
-            </ActionButton>
-            <ActionButton action="delete" type="button" className="customers-action-btn customers-action-btn-danger" disabled>
-              Eliminar
-            </ActionButton>
-            <ActionButton action="refresh" type="button" className="customers-action-btn customers-action-btn-ghost" disabled>
-              Refrescar
-            </ActionButton>
-          </div>
-
-          <div className="contacts-detail-body">
-            <section className="contacts-detail-card">
-              <AppPanelHeader title="Detalle de contacto" icon={CatalogIcon} detail>{!!detailContact && <span className="surface-chip">Cod. {valueOrDash(detailContact.contacto_codigo)}</span>}</AppPanelHeader>
-
-              {!selectedContactId && <div className="state">Selecciona un contacto para ver el detalle.</div>}
-
-              {!!selectedContactId && (
-                <>
-                  <QueryState
-                    loading={detailQuery.loading}
-                    error={detailQuery.error}
-                    empty={!detailQuery.data}
-                    emptyMessage="No se encontro detalle para el contacto seleccionado."
-                  />
-
-                  {!!detailContact && (
-                    <div className="contacts-field-grid">
-                      <div className="contacts-field-row contacts-field-row-top">
-                        <label className="contacts-field-code">
-                          <span>Cod.</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.contacto_codigo)} />
-                        </label>
-                        <label className="contacts-field-name">
-                          <span>Nombre</span>
-                          <input className="input contacts-field" readOnly value={fullDetailName} />
-                        </label>
-                        <label className="contacts-field-company">
-                          <span>Empresa</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.cliente_nombre)} />
-                        </label>
-                      </div>
-
-                      <div className="contacts-field-row contacts-field-row-mid">
-                        <label className="contacts-field-role">
-                          <span>Cargo</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.cargo)} />
-                        </label>
-                        <label className="contacts-field-email">
-                          <span>Email</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.email)} />
-                        </label>
-                        <label className="contacts-field-phone">
-                          <span>Telefono</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.telefono)} />
-                        </label>
-                      </div>
-
-                      <div className="contacts-field-row contacts-field-row-bottom">
-                        <label className="contacts-field-nif">
-                          <span>NIF</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.nif)} />
-                        </label>
-                        <label className="contacts-field-created">
-                          <span>Creado</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.created_at)} />
-                        </label>
-                        <label className="contacts-field-updated">
-                          <span>Actualizado</span>
-                          <input className="input contacts-field" readOnly value={valueOrDash(detailContact.updated_at)} />
-                        </label>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((r) => (
+                  <tr
+                    key={r.contacto_id}
+                    aria-selected={id === r.contacto_id}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      context(r, e.clientX, e.clientY)
+                    }}
+                    onClick={() => {
+                      if (!locked) pick(r)
+                    }}
+                  >
+                    <td>
+                      <button disabled={locked} title={nameOf(r)}>
+                        {nameOf(r)}
+                      </button>
+                    </td>
+                    <td title={r.cliente_nombre}>{r.cliente_nombre}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!visible.length && <p>{loading ? 'Cargando contactos…' : 'Sin resultados'}</p>}
           </div>
         </section>
+        <div className="ct-details">
+          <section className="ui-panel">
+            <div className="ui-head" data-tone="detail">
+              <UserRound />
+              {creating ? 'Nuevo contacto' : 'Detalle del contacto'}
+              <small role="status">
+                {creating
+                  ? 'Nombre y empresa obligatorios'
+                  : !row
+                    ? ''
+                    : readonly
+                      ? 'Solo lectura'
+                      : error && changes
+                        ? 'Sin guardar'
+                        : !valid && changes
+                          ? 'Completa nombre y empresa'
+                          : busy || changes
+                            ? 'Guardando…'
+                            : '✓ Autoguardado'}
+              </small>
+            </div>
+            <div className="ct-fields">
+              <div>
+                {field('nombre', 'Nombre')}
+                {field('apellidos', 'Apellidos')}
+              </div>
+              {field('nif', 'NIF')}
+              <label>
+                Empresa
+                <select
+                  disabled={readonly || (creating && busy)}
+                  value={draft.cliente_id}
+                  onChange={(e) => edit('cliente_id', e.target.value)}
+                >
+                  <option value="">Seleccionar empresa</option>
+                  {companies.map((c) => (
+                    <option key={c.cliente_id} value={c.cliente_id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </section>
+          <section className="ui-panel">
+            <div className="ui-head" data-tone="classification">
+              <Phone />
+              Comunicación
+              <button
+                aria-label="Acciones del contacto"
+                disabled={!row || locked}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  if (row) context(row, rect.left, rect.bottom)
+                }}
+              >
+                <Ellipsis />
+              </button>
+            </div>
+            <div className="ct-fields">
+              {field('cargo', 'Cargo')}
+              {field('telefono', 'Teléfono')}
+              {field('email', 'Correo electrónico')}
+            </div>
+          </section>
+          <section className="ui-panel ct-history">
+            <div className="ui-tabs">
+              <button
+                disabled={!can('courses')}
+                aria-pressed={tab === 'courses'}
+                onClick={() => switchTab('courses')}
+              >
+                <GraduationCap />
+                Cursos
+              </button>
+              <button aria-pressed={tab === 'company'} onClick={() => switchTab('company')}>
+                <Building2 />
+                Empresa
+              </button>
+            </div>
+            {!row ? (
+              <p>{creating ? 'Crea el contacto para consultar sus relaciones.' : 'Selecciona un contacto'}</p>
+            ) : tab === 'courses' ? (
+              <Courses key={id} id={row.contacto_id} />
+            ) : (
+              <>
+                <footer className="ui-tools">
+                  <strong>{row.cliente_nombre}</strong>
+                  <ActionButton action="open" disabled={locked} onClick={open}>
+                    Abrir ficha del cliente
+                  </ActionButton>
+                </footer>
+                <div className="ct-scroll">
+                  {!peers.length ? (
+                    <p>Sin otros contactos en esta empresa</p>
+                  ) : (
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Otros contactos</th>
+                          <th>Cargo</th>
+                          <th>Teléfono</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {peers.map((r) => (
+                          <tr
+                            key={r.contacto_id}
+                            onClick={() => {
+                              if (!locked) {
+                                query('')
+                                pick(r)
+                              }
+                            }}
+                          >
+                            <td>
+                              <button disabled={locked}>{nameOf(r)}</button>
+                            </td>
+                            <td>{r.cargo}</td>
+                            <td>{r.telefono}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
       </div>
+      {menu && row && (
+        <div className="ui-menu ui-tools" ref={menuRef} style={{ left: menu.x, top: menu.y }}>
+          <ActionButton action="open" onClick={open}>
+            Abrir ficha del cliente
+          </ActionButton>
+          <ActionButton action="copy" disabled={!row.telefono} onClick={() => copy(row.telefono)}>
+            Copiar teléfono
+          </ActionButton>
+          <ActionButton action="copy" disabled={!row.email} onClick={() => copy(row.email)}>
+            Copiar correo electrónico
+          </ActionButton>
+          <ActionButton
+            action="calendar"
+            disabled={!can('courses')}
+            onClick={() => {
+              show(null)
+              switchTab('courses')
+            }}
+          >
+            Ver cursos asociados
+          </ActionButton>
+          <ActionButton action="delete" disabled={!can('contacts', 8)} onClick={remove}>
+            Eliminar contacto
+          </ActionButton>
+        </div>
+      )}
     </section>
   )
 }

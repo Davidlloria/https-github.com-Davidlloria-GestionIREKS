@@ -118,12 +118,19 @@ function App() {
   const [target, setTarget] = useState<{article:string;code:string;year:number;warehouse?:boolean;stockLocation?:string}>()
   const can=useCan()
   const [countDirty, setCountDirty] = useState(false)
+  const [contactTarget,setContactTarget]=useState('')
+  const [contactBusy,setContactBusy]=useState(false)
   function navigate(key:ViewKey){
+    if(activeView==='contacts' && contactBusy) {
+      alert('Hay cambios pendientes en Contactos. Espera al guardado o descarta los cambios.')
+      return
+    }
     if(activeView==='warehouse' && key!=='warehouse' && can(key) && countDirty){
       if(!confirm('Se perderán los conteos sin aplicar. ¿Salir de Almacén?'))return
       setCountDirty(false)
     }
     if(!can(key))return
+    setContactTarget('')
     setTarget(undefined)
     setActiveView(key)
   }
@@ -150,8 +157,14 @@ function App() {
           )}
           {activeView === 'recipes' && <RecipesPage />}
           {activeView === 'courses' && <CoursesPage />}
-          {activeView === 'customers' && <CustomersPage />}
-          {activeView === 'contacts' && <ContactsPage />}
+          {activeView === 'customers' && <CustomersPage initialId={contactTarget} back={contactTarget ? ()=>navigate('contacts') : undefined} />}
+          {(activeView === 'contacts' || contactTarget) && (
+            <div style={{display:contactTarget?'none':'flex',flex:1,minHeight:0,minWidth:0}}>
+              <ContactsPage onBusy={setContactBusy} openCustomer={id=>{
+                if(!contactBusy && can('customers') && id){setContactTarget(id);setActiveView('customers')}
+              }}/>
+            </div>
+          )}
           {activeView === 'settings' && <ConfigurationPage onBack={() => setActiveView('dashboard')} />}
           {activeView === 'orders' && <OrdersPage />}
           {activeView === 'technicians' && <TechniciansPage />}

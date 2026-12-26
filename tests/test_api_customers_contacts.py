@@ -325,3 +325,35 @@ def test_contact_delete_with_course_attendance_returns_conflict(api_client: Test
 
     assert response.status_code == 409
     assert "asistente" in response.json()["detail"]
+
+
+def test_contact_import_confirmation_and_history(api_client, monkeypatch):
+    from app.core import database
+    # create_all alone omits the desktop trigger assigning the next contact code.
+    monkeypatch.setattr(database, "engine", contact_service_module.engine)
+    database._migrate_contact_columns()
+    files = {"file": ("contacts.csv", b"Contacto_ID;Contacto_Nombre;Cliente_ID\nc1;Ana;emp1\nc2;Luis;emp1\n")}
+    url = "/contacts/import/file"
+    assert api_client.post(url, files=files).status_code == 400
+    assert api_client.get("/contacts").json()["total"] == 0
+    result = api_client.post(url, files=files, data={"confirmed": "true"})
+    assert result.json() == {"imported": 2, "errors": []}
+    assert api_client.get("/customers/emp1").status_code == 200
+    with Session(contact_service_module.engine) as db:
+        db.add(Curso(curso_id="k", curso_nombre="Masas"))
+        db.commit()
+        db.add(Asistente(curso_id="k", contacto_id="c1", cliente_id="emp1", status_confirmacion=True))
+        db.commit()
+    history = api_client.get("/contacts/c1/courses").json()
+    assert len(history) == 1 and history[0]["confirmed"] and history[0]["name"] == "Masas"
+    assert api_client.get("/contacts/c2/courses").json() == []
+
+
+def test_contact_extra_permissions(api_client, monkeypatch):
+    from app.api.routers.access import principal
+    rights = [7, 0, 0, 0, 0, 0, 0, 0]
+    monkeypatch.setitem(api_client.app.dependency_overrides, principal, lambda: {"id": -1, "rights": rights})
+    assert api_client.get("/contacts/c1/courses").status_code == 403
+    assert api_client.post("/contacts/import/file", files={"file": ("x.csv", b"x")}).status_code == 403
+    rights[7], rights[0] = 1, 1
+    assert api_client.post("/contacts/import/file", files={"file": ("x.csv", b"x")}).status_code == 403

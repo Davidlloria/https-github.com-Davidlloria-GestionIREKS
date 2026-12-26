@@ -43,3 +43,7 @@ export async function updateContact(
 export async function deleteContact(contactId: string): Promise<void> {
   return apiDelete(`/contacts/${contactId}`)
 }
+
+export function contactCourses(id:string) {
+  return apiGet<{date:string; name:string; confirmed:boolean}[]>('/contacts/'+encodeURIComponent(id)+'/courses')
+}

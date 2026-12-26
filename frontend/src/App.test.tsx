@@ -470,6 +470,7 @@ vi.mock('./api/customers', () => ({
 }))
 
 vi.mock('./api/contacts', () => ({
+  contactCourses: async () => [],
   getContactDetail: vi.fn(async () => ({
     contacto_id: 'CT-1',
     contacto_codigo: 1,
@@ -669,6 +670,22 @@ vi.mock('./api/distributors', () => ({
 }))
 
 describe('App shell smoke', () => {
+  it.each(['Directo','Distribuidor'])('vuelve a Contactos conservando la selección y filtro de %s', async (tipo) => {
+    const customers=await import('./api/customers')
+    vi.mocked(customers.listCustomers).mockResolvedValueOnce({...customerList,items:[{...customerDetail,cliente_tipo:tipo}]})
+    render(<App />)
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button',{name:'Contactos'}))
+    fireEvent.change(await screen.findByLabelText('Buscar contacto'),{target:{value:'Lara'}})
+    await screen.findByText('Ana Lara')
+    fireEvent.click(screen.getByRole('button',{name:'Empresa'}))
+    fireEvent.click(screen.getByText('Abrir ficha del cliente'))
+    await waitFor(()=>expect(customers.getCustomerDetail).toHaveBeenCalledWith('C-1'))
+    if(tipo==='Distribuidor')expect(await screen.findByText('Distribuidor · Solo lectura')).toBeVisible()
+    fireEvent.click(await screen.findByText('Volver a Contactos'))
+    expect(screen.getByLabelText('Buscar contacto')).toHaveValue('Lara')
+    expect(screen.getByText('Abrir ficha del cliente')).toBeVisible()
+  })
+
   it('renders the app shell and the main modules', async () => {
     render(<App />)
     const getNav = () => within(screen.getByRole('navigation', { name: 'Navegacion principal' }))

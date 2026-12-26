@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from app.core.database import engine
 from app.core.pagination import DEFAULT_PAGE_LIMIT, page_items
-from app.models import Cliente, Contacto
+from app.models import Asistente, Cliente, Contacto, Curso
 from app.schemas.contacts import (
     ContactCompanyOption,
     ContactCreate,
@@ -151,6 +151,17 @@ class ContactService:
         if int(asistentes or 0) <= 0:
             return []
         return [f"{int(asistentes)} asistente(s) en cursos"]
+
+    def courses_for_contact(self, contact_id: str) -> list[dict]:
+        with Session(engine) as session:
+            stmt = (
+                select(Curso.curso_fecha, Curso.curso_nombre, Asistente.status_confirmacion)
+                .join(Asistente, Asistente.curso_id == Curso.curso_id)
+                .where(Asistente.contacto_id == contact_id)
+                .order_by(Curso.curso_fecha.desc(), Curso.curso_nombre, Curso.curso_id)
+            )
+            return [dict(date=day, name=name, confirmed=confirmed)
+                    for day, name, confirmed in session.exec(stmt)]
 
     def import_file(self, file_path: Path) -> tuple[int, list[str]]:
         schema = [

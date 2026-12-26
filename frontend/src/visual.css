@@ -999,3 +999,15 @@
   background:var(--action);
   border-color:var(--action);
 }
+
+/* Etiqueta común de ampliación y retorno, también dentro de las pestañas. */
+#root .app-content button[data-ui-action="expand"]:is(:enabled,:disabled) {
+  --action:var(--ui-blue);
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:var(--action);color:white;border:0;border-radius:99px;
+  height:calc(var(--ui-tab) - 7px);min-height:0;align-self:center;
+  font:600 var(--ui-font)/1 "Segoe UI",sans-serif;
+  padding:0 13px;white-space:nowrap;flex:none;
+}
+#root .app-content button[data-ui-action="expand"][aria-pressed=true]:enabled {--action:var(--ui-purple)}
+#root .app-content button[data-ui-action="expand"]:enabled:hover {filter:brightness(.89)}

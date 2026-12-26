@@ -130,7 +130,7 @@ export function OrderOutlook({ pid, close, done }: Props) {
                 <b>Excel adjunto · Hoja PEDIDO</b>
                 <small>Histórico · {p.file}</small>
               </div>
-              <ActionButton action="review" customIcon type="button" onClick={() => expand(!wide)}>
+              <ActionButton action="expand" aria-pressed={wide} customIcon type="button" onClick={() => expand(!wide)}>
                 {wide ? (
                   <>
                     <Minimize2 />

@@ -488,7 +488,7 @@ export function SalesReview({ year, month, back }: { year: number; month: number
             <section className="ir-source">
               <div className="ir-bar">
                 <strong>ORIGEN · {current.name}</strong>
-                <ActionButton action="expand" customIcon onClick={() => H(!full)}>
+                <ActionButton action="expand" aria-pressed={full} customIcon onClick={() => H(!full)}>
                   <ScanSearch />
                   {full ? 'Reducir detalle' : 'Información completa'}
                 </ActionButton>
