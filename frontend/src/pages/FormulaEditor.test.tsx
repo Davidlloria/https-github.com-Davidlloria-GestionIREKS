@@ -244,15 +244,56 @@ it('abre la configuración del PDF y genera una vista previa sin enviar correo',
   )
   try {
     fireEvent.click(screen.getByText('Generar PDF'))
-    fireEvent.change(screen.getByLabelText('Diseño del PDF'), { target: { value: 'extended' } })
-    fireEvent.click(screen.getByText('Vista previa PDF'))
-    await screen.findByText('Descargar PDF')
+    await screen.findByTitle('Vista previa PDF')
     expect(apiPut).toHaveBeenCalledWith(
       '/recipes/workspace/pdf/5',
-      expect.objectContaining({ layout: 'extended', mail: '' }),
+      expect.objectContaining({ layout: 'simple', mail: '' }),
     )
-    fireEvent.click(screen.getByText('Cerrar vista previa'))
+    fireEvent.change(screen.getByLabelText('Diseño del PDF'), { target: { value: 'extended' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'Escandallo' }))
+    expect(screen.getByText('Guardar PDF').getAttribute('href')).toBeNull()
+    await screen.findByTitle('Vista previa PDF')
+    expect(screen.getByText('Guardar PDF').getAttribute('href')).toBe('blob:pdf')
+    expect(apiPut).toHaveBeenCalledTimes(2)
+    expect(apiPut).toHaveBeenLastCalledWith(
+      '/recipes/workspace/pdf/5',
+      expect.objectContaining({ layout: 'extended', cost: true, mail: '' }),
+    )
+    fireEvent.click(screen.getByRole('dialog').querySelector('header button')!)
+    fireEvent.click(screen.getByText('Ver opciones'))
+    fireEvent.click(screen.getByText('Restablecer'))
+    expect((screen.getByLabelText('Diseño del PDF') as HTMLSelectElement).value).toBe('simple')
+    fireEvent.click(screen.getByText('Cerrar'))
   } finally {
     vi.unstubAllGlobals()
+  }
+})
+
+it('mantiene las fichas y el mensaje al volver de la vista previa de Documentos', async () => {
+  await open()
+  vi.mocked(apiGet).mockImplementation(async (path) =>
+    path.includes('/docs/') ? [{ id: 'doc', product: 'Harina', name: 'Ficha', available: true }] : [],
+  )
+  vi.mocked(apiPut).mockClear().mockResolvedValue('')
+  const confirmDraft = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const notify = vi.spyOn(window, 'alert').mockImplementation(() => {})
+  try {
+    fireEvent.click(screen.getByText('Documentos'))
+    fireEvent.click(await screen.findByLabelText(/Harina · Ficha/))
+    fireEvent.change(screen.getByPlaceholderText('Destinatarios separados por ;'), {
+      target: { value: 'test@example.invalid' },
+    })
+    fireEvent.click(screen.getByText('Vista previa PDF'))
+    fireEvent.click(screen.getByText('Cerrar vista previa'))
+    fireEvent.click(screen.getByText('Borrador Outlook'))
+    await waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith(
+        '/recipes/workspace/pdf/5',
+        expect.objectContaining({ ids: ['doc'], mail: 'test@example.invalid' }),
+      ),
+    )
+  } finally {
+    confirmDraft.mockRestore()
+    notify.mockRestore()
   }
 })

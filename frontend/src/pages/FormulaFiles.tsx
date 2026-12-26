@@ -1,3 +1,5 @@
+import { Download, Eye, LayoutTemplate, Paperclip, SlidersHorizontal } from 'lucide-react'
+import './FormulaPdf.css'
 import { useState, useEffect } from 'react'
 import { apiGet, apiPut, apiDelete } from '../api/http'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -7,12 +9,20 @@ import { url, type Ingredient, type Line } from './formulaDraft'
 type Run = { run: (f: () => Promise<void>) => Promise<void> }
 export function Files({
   pdfOnly = false,
+  filename,
   pictures,
   id,
   stamp,
   run,
   reload,
-}: Run & { pdfOnly?: boolean; pictures: boolean; id: number; stamp: string | null; reload: () => Promise<void> }) {
+}: Run & {
+  pdfOnly?: boolean
+  filename?: string
+  pictures: boolean
+  id: number
+  stamp: string | null
+  reload: () => Promise<void>
+}) {
   const edit = useCan()('recipes', 4)
   const path = url + (pictures ? 'gallery/' : 'docs/') + id
   const list = useAsyncResource(
@@ -31,20 +41,15 @@ export function Files({
     [],
     [path],
   )
-  const [preview, show] = useState(''),
+  const [preview, show] = useState(false),
+    [wide, expand] = useState(false),
     [photo, choose] = useState(-1)
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview)
-    },
-    [preview],
-  )
   const gallery = useAsyncResource(
     () => (pictures ? Promise.resolve([]) : apiGet<{ main: boolean }[]>(url + 'gallery/' + id)),
     [],
     [id, pictures],
   )
-  const [layout, L] = useState('minimal'),
+  const [layout, L] = useState(pdfOnly ? 'simple' : 'minimal'),
     [ids, D] = useState<string[]>([]),
     [mail, M] = useState(''),
     [message, F] = useState('')
@@ -67,25 +72,12 @@ export function Files({
         await update(index, data)
       })
   }
-  function pdf(draft = false) {
+  const settings = { ...options, layout, photo, ids }
+  function outlook() {
     run(async () => {
-      if (draft && !confirm('¿Preparar un borrador de Outlook con la fórmula y las fichas seleccionadas?')) return
-      const data = await apiPut<string>(url + 'pdf/' + id, {
-        ...options,
-        layout,
-        photo,
-        ids,
-        mail: draft ? mail : '',
-        message,
-      })
-      if (draft) {
-        alert('Borrador preparado')
-        return
-      }
-      const href = URL.createObjectURL(
-        new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'application/pdf' }),
-      )
-      show(href)
+      if (!confirm('¿Preparar un borrador de Outlook con la fórmula y las fichas seleccionadas?')) return
+      await apiPut(url + 'pdf/' + id, { ...settings, mail, message })
+      alert('Borrador preparado')
     })
   }
   const upload = (i: number) => (
@@ -103,24 +95,153 @@ export function Files({
       />
     </label>
   )
+  const design = (
+    <>
+      {' '}
+      {layout === 'original' && gallery.data.length > 0 && (
+        <select aria-label="Imagen PDF" value={photo} onChange={(e) => choose(+e.target.value)}>
+          <option value={-1}>Principal</option>
+          {gallery.data.map((_, i) => (
+            <option key={i} value={i}>
+              Imagen {i + 1}
+            </option>
+          ))}
+        </select>
+      )}
+      <select aria-label="Diseño del PDF" value={layout} onChange={(e) => L(e.target.value)}>
+        <option value="minimal">Mínimo</option>
+        <option value="simple">Simple</option>
+        <option value="extended">Extendido</option>
+        <option value="original">Original</option>
+      </select>
+    </>
+  )
+  const switches = (
+    <>
+      {' '}
+      {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
+        <label key={k}>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={options[k]}
+            onChange={() => O({ ...options, [k]: !options[k] })}
+          />
+          {
+            {
+              dreidoppel: 'Dreidoppel',
+              cost: 'Escandallo',
+              nutrition: 'Nutrición',
+              percent: '% panadero',
+              images: 'Imágenes',
+            }[k]
+          }
+        </label>
+      ))}
+    </>
+  )
+  const attachments = (
+    <div className="fe-list">
+      {list.loading
+        ? 'Cargando fichas…'
+        : list.data.length === 0
+          ? 'Sin fichas disponibles'
+          : list.data.map((x, i) => (
+              <div key={i}>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!x.available}
+                    checked={ids.includes(x.id)}
+                    onChange={(e) => D(e.target.checked ? [...ids, x.id] : ids.filter((v) => v !== x.id))}
+                  />
+                  {x.product} · {x.name || x.status}
+                </label>
+              </div>
+            ))}
+    </div>
+  )
+
+  if ((pdfOnly || preview) && edit) {
+    const request = JSON.stringify({ ...settings, mail: '', message: '' })
+    const content = (
+      <>
+        <div className={'fp-grid' + (wide ? ' fp-wide' : '')}>
+          <aside hidden={wide}>
+            <section>
+              <header>
+                <LayoutTemplate />
+                Diseño
+              </header>
+              <div className="fp-options">
+                {design}
+                {gallery.error}
+              </div>
+            </section>
+            <section>
+              <header>
+                <SlidersHorizontal />
+                Contenido
+              </header>
+              <div className="fp-options">{switches}</div>
+            </section>
+            <section>
+              <header>
+                <Paperclip />
+                Fichas técnicas ({ids.length})
+              </header>
+              {list.error || attachments}
+            </section>
+          </aside>
+          <section>
+            <header>
+              <Eye />
+              Vista previa
+              <B action="expand" aria-pressed={wide} onClick={() => expand(!wide)}>
+                {wide ? 'Ver opciones' : 'Ampliar'}
+              </B>
+            </header>
+            <PdfPreview
+              key={id + request}
+              id={id}
+              request={request}
+              filename={filename || 'Formula-' + id}
+              reset={() => {
+                L(pdfOnly ? 'simple' : 'minimal')
+                choose(-1)
+                D([])
+                O({ dreidoppel: false, cost: false, nutrition: false, percent: true, images: true })
+              }}
+            />
+          </section>
+        </div>
+      </>
+    )
+    return pdfOnly ? (
+      content
+    ) : (
+      <div className="fe-shade">
+        <div role="dialog" className="fe-box fp-dialog">
+          <div className="fe-tools">
+            <strong>Generar PDF</strong>
+            <B
+              action="close"
+              onClick={() => {
+                show(false)
+                expand(false)
+              }}
+            >
+              Cerrar vista previa
+            </B>
+          </div>
+          {content}
+        </div>
+      </div>
+    )
+  }
   return (
     <>
       {list.error}
-      {preview && (
-        <div className="fe-shade">
-          <div className="fe-box" style={{ width: '88vw', height: '90vh' }}>
-            <div className="fe-tools">
-              <a download={'Formula-' + id + '.pdf'} href={preview}>
-                Descargar PDF
-              </a>
-              <B action="close" onClick={() => show('')}>
-                Cerrar vista previa
-              </B>
-            </div>
-            <iframe style={{ flex: 1 }} title="Vista previa PDF" src={preview} />
-          </div>
-        </div>
-      )}
       {pictures ? (
         <>
           {upload(-1)}
@@ -146,63 +267,19 @@ export function Files({
       ) : (
         <>
           <div className="fe-tools">
-            {layout === 'original' && gallery.data.length > 0 && (
-              <select aria-label="Imagen PDF" value={photo} onChange={(e) => choose(+e.target.value)}>
-                <option value={-1}>Principal</option>
-                {gallery.data.map((_, i) => (
-                  <option key={i} value={i}>
-                    Imagen {i + 1}
-                  </option>
-                ))}
-              </select>
-            )}
-            <select aria-label="Diseño del PDF" value={layout} onChange={(e) => L(e.target.value)}>
-              <option value="minimal">Mínimo</option>
-              <option value="simple">Simple</option>
-              <option value="extended">Extendido</option>
-              <option value="original">Original</option>
-            </select>
-            {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
-              <label key={k}>
-                <input type="checkbox" checked={options[k]} onChange={() => O({ ...options, [k]: !options[k] })} />
-                {
-                  {
-                    dreidoppel: 'Dreidoppel',
-                    cost: 'Escandallo',
-                    nutrition: 'Nutrición',
-                    percent: '% panadero',
-                    images: 'Imágenes',
-                  }[k]
-                }
-              </label>
-            ))}
-            <B action="pdf" disabled={!edit} onClick={() => pdf()}>
+            {design}
+            {switches}
+            <B action="pdf" disabled={!edit} onClick={() => show(true)}>
               Vista previa PDF
             </B>
           </div>
           <strong>Fichas técnicas para adjuntar</strong>
-          <div className="fe-list">
-            {list.data.length === 0
-              ? 'Sin fichas disponibles'
-              : list.data.map((x, i) => (
-                  <div key={i}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        disabled={!x.available}
-                        checked={ids.includes(x.id)}
-                        onChange={(e) => D(e.target.checked ? [...ids, x.id] : ids.filter((v) => v !== x.id))}
-                      />
-                      {x.product} · {x.name || x.status}
-                    </label>
-                  </div>
-                ))}
-          </div>
+          {attachments}{' '}
           {!pdfOnly && (
             <div className="fe-tools">
               <input placeholder="Destinatarios separados por ;" value={mail} onChange={(e) => M(e.target.value)} />
               <input placeholder="Mensaje" value={message} onChange={(e) => F(e.target.value)} />
-              <B action="mail" disabled={!edit || !mail.trim()} onClick={() => pdf(true)}>
+              <B action="mail" disabled={!edit || !mail.trim()} onClick={outlook}>
                 Borrador Outlook
               </B>
             </div>
@@ -318,6 +395,76 @@ export function Promos({ customer, lines, run }: Run & { customer: string; lines
         </B>
         <button onClick={() => V(initial)}>Nueva</button>
       </div>
+    </>
+  )
+}
+
+function PdfPreview({
+  id,
+  request,
+  filename,
+  reset,
+}: {
+  id: number
+  request: string
+  filename: string
+  reset: () => void
+}) {
+  const [href, setHref] = useState(''),
+    [error, fail] = useState(''),
+    [attempt, retry] = useState(0)
+  useEffect(() => {
+    let active = true,
+      objectUrl = ''
+    const timer = setTimeout(async () => {
+      try {
+        const data = await apiPut<string>(url + 'pdf/' + id, JSON.parse(request))
+        if (!active) return
+        objectUrl = URL.createObjectURL(
+          new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'application/pdf' }),
+        )
+        setHref(objectUrl)
+      } catch (e) {
+        if (active) fail(e instanceof Error ? e.message : 'No se pudo generar el PDF')
+      }
+    }, 350)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [request, id, attempt])
+  const name = filename.replace(/[<>:"/\\|?*]/g, '-').slice(0, 150) + '.pdf'
+  return (
+    <>
+      {href ? (
+        <iframe title="Vista previa PDF" src={href + '#view=Fit&navpanes=0'} />
+      ) : (
+        <div className="fp-status" role="status">
+          {error || 'Generando vista previa…'}
+          {error && (
+            <B
+              action="refresh"
+              onClick={() => {
+                fail('')
+                retry(attempt + 1)
+              }}
+            >
+              Reintentar
+            </B>
+          )}
+        </div>
+      )}
+      <footer>
+        <span title={name}>{name}</span>
+        <B action="refresh" onClick={reset}>
+          Restablecer
+        </B>
+        <a aria-disabled={!href} href={href || undefined} download={name}>
+          <Download />
+          Guardar PDF
+        </a>
+      </footer>
     </>
   )
 }

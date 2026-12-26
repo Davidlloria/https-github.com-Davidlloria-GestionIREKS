@@ -900,7 +900,10 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       )}
       {panel && panel !== 'context' && (
         <div className="fe-shade">
-          <div className={panel === 'import' ? 'fe-box fi-box' : 'fe-box'} role="dialog">
+          <div
+            className={panel === 'import' ? 'fe-box fi-box' : panel === 'pdf' ? 'fe-box fp-dialog' : 'fe-box'}
+            role="dialog"
+          >
             <div className="fe-tools">
               <strong>
                 {
@@ -1041,7 +1044,15 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
               </>
             )}
             {panel === 'pdf' && key && (
-              <Files pdfOnly pictures={false} id={key} stamp={r.updated_at} run={run} reload={load} />
+              <Files
+                filename={[r.codigo_receta, r.nombre].filter(Boolean).join(' · ')}
+                pdfOnly
+                pictures={false}
+                id={key}
+                stamp={r.updated_at}
+                run={run}
+                reload={load}
+              />
             )}
             {panel === 'import' && <Import start={start} />}
             {panel === 'promo' && r.cliente_id && <Promos run={run} customer={r.cliente_id} lines={lines} />}
