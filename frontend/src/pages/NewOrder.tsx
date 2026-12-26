@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Calculator,
@@ -354,9 +355,9 @@ export function NewOrder({
                           ))
                         : 'Sin pedidos del artículo'}
                   </div>
-                  <button type="button" onClick={() => setPopup('')}>
+                  <ActionButton action="save" type="button" onClick={() => setPopup('')}>
                     Listo
-                  </button>
+                  </ActionButton>
                 </div>
               )}
             </div>
@@ -382,7 +383,7 @@ export function NewOrder({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <button
+              <ActionButton action="keyboard" customIcon
                 type="button"
                 aria-label="Teclado de Windows"
                 disabled={busy}
@@ -401,7 +402,7 @@ export function NewOrder({
                 }}
               >
                 <Keyboard /> Windows
-              </button>
+              </ActionButton>
               <label>
                 <input
                   type="checkbox"
@@ -533,7 +534,7 @@ export function NewOrder({
                     {key === 'Retroceso' ? <Delete /> : key}
                   </button>
                 ))}
-                <button
+                <ActionButton action="move" customIcon
                   type="button"
                   className="np-dir"
                   aria-label="Subir artículo"
@@ -541,11 +542,11 @@ export function NewOrder({
                   onClick={() => move(-1)}
                 >
                   <ArrowUp />
-                </button>
-                <button type="button" className="np-clear" disabled={!item} onClick={() => press('Borrar')}>
+                </ActionButton>
+                <ActionButton action="reset" type="button" className="np-clear" disabled={!item} onClick={() => press('Borrar')}>
                   Borrar
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton action="move" customIcon
                   type="button"
                   className="np-dir"
                   aria-label="Bajar artículo"
@@ -553,8 +554,8 @@ export function NewOrder({
                   onClick={() => move(1)}
                 >
                   <ArrowDown />
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton action="save" customIcon
                   type="button"
                   className="np-accept"
                   disabled={!item}
@@ -566,7 +567,7 @@ export function NewOrder({
                   }}
                 >
                   <Check /> Aceptar
-                </button>
+                </ActionButton>
               </div>
             )}
           </div>
@@ -625,7 +626,7 @@ export function NewOrder({
                   {step < 0 ? <ArrowUp /> : <ArrowDown />}
                 </button>
               ))}
-              <button
+              <ActionButton action="keyboard" customIcon
                 type="button"
                 aria-label="Teclado numérico"
                 aria-pressed={pad}
@@ -638,23 +639,23 @@ export function NewOrder({
               >
                 <Calculator />
                 {pad ? 'Ocultar teclado' : 'Teclado numérico'}
-              </button>
+              </ActionButton>
             </>
           )}
-          <button type="button" disabled={busy} className="np-cancel" onClick={cancel}>
+          <ActionButton action="close" customIcon type="button" disabled={busy} className="np-cancel" onClick={cancel}>
             <X /> Cancelar
-          </button>
-          <button type="button" disabled={(nothing && !review) || busy} onClick={() => setReview(!review)}>
+          </ActionButton>
+          <ActionButton action="review" type="button" disabled={(nothing && !review) || busy} onClick={() => setReview(!review)}>
             {review ? 'Volver a editar' : 'Revisar'}
-          </button>
+          </ActionButton>
           {!sent && (
-            <button type="button" className="np-later" disabled={nothing} onClick={() => submit(true)}>
+            <ActionButton action="history" customIcon type="button" className="np-later" disabled={nothing} onClick={() => submit(true)}>
               <Clock /> Pendiente
-            </button>
+            </ActionButton>
           )}
-          <button type="button" className="np-save" disabled={nothing} onClick={() => submit(false)}>
+          <ActionButton action="save" customIcon type="button" className="np-save" disabled={nothing} onClick={() => submit(false)}>
             <Check /> {sent ? 'Guardar' : 'Consignar'}
-          </button>
+          </ActionButton>
         </footer>
       </form>
     </div>

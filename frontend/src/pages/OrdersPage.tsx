@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { AppTableTotals, type TableTotals } from '../components/AppTableTotals'
 import { orderTotals, receiptTotals } from './orderTotals'
 import { Billing } from './Billing'
@@ -238,7 +239,7 @@ export function OrdersPage() {
       {query.error ? (
         <p role="alert">
           {query.error}
-          <button onClick={() => reload(tick + 1)}>Reintentar</button>
+          <ActionButton action="refresh" onClick={() => reload(tick + 1)}>Reintentar</ActionButton>
         </p>
       ) : query.data ? (
         <Workspace {...query.data} refresh={() => reload(tick + 1)} loading={query.loading} />
@@ -432,7 +433,7 @@ function Workspace({
     </button>
   )
   const action = (label: string, t: Task, ok: boolean) => (
-    <button
+    <ActionButton action={label.startsWith('Importar')?'import':label.startsWith('Editar')?'edit':label==='Repartir'?'assign':label==='Nueva'?'create':'alert'}
       disabled={!ok}
       onClick={() => {
         say('')
@@ -440,7 +441,7 @@ function Workspace({
       }}
     >
       {label}
-    </button>
+    </ActionButton>
   )
   function context(e: React.MouseEvent, row: string) {
     e.preventDefault()
@@ -468,7 +469,7 @@ function Workspace({
   const years = [...new Set([current, ...orders.map((x) => x.pedido_fecha.slice(0, 4))])].sort().reverse()
   const actions = (context: boolean) => (
     <>
-      <button
+      <ActionButton action="create" customIcon
         className="good"
         aria-label="Nuevo pedido"
         disabled={!add}
@@ -476,26 +477,26 @@ function Workspace({
       >
         <Plus />
         Nuevo
-      </button>
-      <button disabled={!o || !edit} onClick={() => open({ kind: 'Editar pedido' })}>
+      </ActionButton>
+      <ActionButton action="edit" customIcon disabled={!o || !edit} onClick={() => open({ kind: 'Editar pedido' })}>
         <FilePen />
         Editar
-      </button>
-      <button
+      </ActionButton>
+      <ActionButton action="delete" customIcon
         className="danger"
         disabled={!o || !del}
         onClick={() => ask('¿Eliminar el pedido ' + number(pid) + ' definitivamente?', () => deleteOrder(pid))}
       >
         <Trash2 />
         Eliminar
-      </button>
+      </ActionButton>
       {!context && (
-        <button className="violet" disabled={!add || !edit} onClick={() => open({ kind: 'Importar Cadelsa' })}>
+        <ActionButton action="import" customIcon className="violet" disabled={!add || !edit} onClick={() => open({ kind: 'Importar Cadelsa' })}>
           <Sheet />
           Imp. Cadelsa
-        </button>
+        </ActionButton>
       )}
-      <button
+      <ActionButton action="excel" customIcon
         data-action="excel"
         disabled={!edit || !o}
         onClick={() => {
@@ -505,12 +506,12 @@ function Workspace({
       >
         <Sheet />
         Exportar
-      </button>
-      <button disabled={!edit || !o} onClick={() => open({ kind: 'Enviar' })}>
+      </ActionButton>
+      <ActionButton action="mail" customIcon disabled={!edit || !o} onClick={() => open({ kind: 'Enviar' })}>
         <Mail />
         Enviar
-      </button>
-      <button
+      </ActionButton>
+      <ActionButton action="print" customIcon
         disabled={!edit || !o}
         onClick={() =>
           ask('¿Imprimir el pedido ' + number(pid) + '?', () => apiPut(base + 'output/' + pid + '/print'))
@@ -518,19 +519,19 @@ function Workspace({
       >
         <Printer />
         Imprimir
-      </button>
+      </ActionButton>
       {!context && (
-        <button data-action="refresh" onClick={refresh} aria-label="Actualizar pedidos">
+        <ActionButton action="refresh" customIcon data-action="refresh" onClick={refresh} aria-label="Actualizar pedidos">
           <RefreshCw />
-        </button>
+        </ActionButton>
       )}
-      <button data-action="help" onClick={() => open({ kind: 'Ayuda' })}>
+      <ActionButton action="help" customIcon data-action="help" onClick={() => open({ kind: 'Ayuda' })}>
         <HelpCircle />
         Ayuda
-      </button>
+      </ActionButton>
 
       {context && (
-        <button
+        <ActionButton action="assign" customIcon
           className="violet"
           disabled={!edit || !p.own.length}
           onClick={() => {
@@ -545,7 +546,7 @@ function Workspace({
         >
           <ArrowLeftRight />
           Asignar recepciones
-        </button>
+        </ActionButton>
       )}
     </>
   )
@@ -586,19 +587,19 @@ function Workspace({
             </>
           ) : tab === 1 && line ? (
             <>
-              <button
+              <ActionButton action="refresh"
                 disabled={!edit || d.products[line.articulo_id]?.mapping_pending === false}
                 onClick={() => run(() => apiPut(base + 'mapping/' + encodeURIComponent(line.item_id)))}
               >
                 Refrescar
-              </button>
+              </ActionButton>
               {action(
                 'Registrar faltante de recepción',
                 { kind: 'Registrar faltante', receiptId: line.item_id },
                 add && !line.recepcion_fisica_pendiente,
               )}
               {action('Registrar otra incidencia', { kind: 'Nueva incidencia', receiptId: line.item_id }, add)}
-              <button
+              <ActionButton action="delete"
                 className="danger"
                 disabled={!del}
                 onClick={() =>
@@ -613,25 +614,25 @@ function Workspace({
                 }
               >
                 Eliminar
-              </button>
+              </ActionButton>
             </>
           ) : tab === 2 && incident ? (
             <>
-              <button onClick={() => show('main')}>
+              <ActionButton action="edit" onClick={() => show('main')}>
                 {incident.shortage ? 'Seguimiento' : 'Editar incidencia'}
-              </button>
-              <button onClick={() => show('files')}>Adjuntos</button>
-              <button
+              </ActionButton>
+              <ActionButton action="attach" onClick={() => show('files')}>Adjuntos</ActionButton>
+              <ActionButton action="delete"
                 disabled={!del || !!incident.shortage}
                 onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
               >
                 Eliminar incidencia
-              </button>
+              </ActionButton>
             </>
           ) : selectedPending ? (
             <>
               {action('Editar', { kind: 'Editar pendiente', pending: selectedPending }, edit)}
-              <button
+              <ActionButton action="delete"
                 disabled={!del}
                 className="danger"
                 onClick={() =>
@@ -657,7 +658,7 @@ function Workspace({
                 }
               >
                 Eliminar
-              </button>
+              </ActionButton>
             </>
           ) : null}
         </div>
@@ -836,10 +837,10 @@ function Workspace({
             <h3 className="ui-head" data-tone="detail">
               <ClipboardList />
               <span>{o ? o.almacen_nombre + ' · ' + number(pid) : 'Detalle del pedido'}</span>
-              <button style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
+              <ActionButton action="expand" customIcon style={{ marginLeft: 'auto' }} onClick={() => expand(!wide)}>
                 {wide ? <Minimize2 /> : <Maximize2 />}
                 {wide ? 'Restaurar' : 'Ampliar'}
-              </button>
+              </ActionButton>
             </h3>
             {o && (
               <Header key={pid} o={o} notes={p.notes} receipts={p.own} open={() => {
@@ -972,12 +973,12 @@ function Workspace({
                   <>
                     <div className="od-tools">
                       {action('Importar albarán', { kind: 'Importar albarán' }, add && edit)}
-                      <button
+                      <ActionButton action="delete"
                         disabled={!note || !del}
                         onClick={() => remove('note', note.albaran_id, 'el albarán')}
                       >
                         Eliminar
-                      </button>
+                      </ActionButton>
                       <button
                         type="button"
                         className="od-reception"
@@ -998,20 +999,20 @@ function Workspace({
                               : reception.status}
                       </button>
                       {action('Repartir', { kind: 'Repartir', line }, edit && !!line)}
-                      <button
+                      <ActionButton action="alert"
                         className="od-short"
                         disabled={!add || !line || line.recepcion_fisica_pendiente}
                         onClick={() => open({ kind: 'Registrar faltante', receiptId: line.item_id })}
                       >
                         Registrar faltante
-                      </button>
-                      <button
+                      </ActionButton>
+                      <ActionButton action="alert"
                         className="od-other"
                         disabled={!add || !line}
                         onClick={() => open({ kind: 'Nueva incidencia', receiptId: line.item_id })}
                       >
                         Otra incidencia
-                      </button>
+                      </ActionButton>
                     </div>
                     <div className="od-notes">
                       <Grid
@@ -1042,7 +1043,7 @@ function Workspace({
                     {affected.length > 0 && (
                       <div className="lot-bar">
                         <b>Artículos del albarán</b>
-                        <button
+                        <ActionButton action="filter" customIcon
                           aria-pressed={filteredLots}
                           onClick={() => {
                             filterLots(filteredLots ? '' : scope)
@@ -1051,7 +1052,7 @@ function Workspace({
                         >
                           <TriangleAlert />
                           {filteredLots ? 'Ver todas las líneas' : 'Con incidencias · ' + affected.length}
-                        </button>
+                        </ActionButton>
                       </div>
                     )}
                     <Grid
@@ -1182,12 +1183,12 @@ function Workspace({
                         add && p.own.some((r) => !r.recepcion_fisica_pendiente),
                       )}
                       <span className="ic-status pendiente">{opened.length} faltantes abiertos</span>{' '}
-                      <button
+                      <ActionButton action="delete"
                         disabled={!incident || !del || !!incident.shortage}
                         onClick={() => remove('incident', incident.incidencia_id, 'la incidencia')}
                       >
                         Eliminar
-                      </button>
+                      </ActionButton>
                     </div>
                     <div className="ic-table">
                       <Grid
@@ -1246,12 +1247,12 @@ function Workspace({
                   <>
                     <div className="od-tools">
                       {action('Importar factura', { kind: 'Importar factura' }, add && edit)}
-                      <button
+                      <ActionButton action="delete"
                         disabled={!del || !inv}
                         onClick={() => remove('invoice', inv.factura_id, 'la factura')}
                       >
                         Eliminar factura
-                      </button>
+                      </ActionButton>
                       {inv && (
                         <select aria-label="Factura" value={inv.factura_id} onChange={(e) => I(e.target.value)}>
                           {invoices.map((x) => (
@@ -1272,12 +1273,12 @@ function Workspace({
                 {tab === 4 && (
                   <>
                     <div className="od-tools">
-                      <button aria-pressed={!history} onClick={() => H(false)}>
+                      <ActionButton action="list" aria-pressed={!history} onClick={() => H(false)}>
                         Pendientes actuales
-                      </button>
-                      <button aria-pressed={history} onClick={() => H(true)}>
+                      </ActionButton>
+                      <ActionButton action="history" aria-pressed={history} onClick={() => H(true)}>
                         Historial de asignaciones
-                      </button>
+                      </ActionButton>
                     </div>
                     {history ? (
                       <Grid

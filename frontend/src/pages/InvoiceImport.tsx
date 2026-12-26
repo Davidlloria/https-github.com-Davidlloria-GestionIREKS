@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useState } from 'react'
 import { FileCheck2, Upload, ArrowLeft, Check, X } from 'lucide-react'
@@ -233,9 +234,9 @@ export function InvoiceImport({ order, close, done }: Props) {
                   </span>
                 </>
               )}
-              <button type="button" disabled={busy} onClick={reset}>
+              <ActionButton action="open" type="button" disabled={busy} onClick={reset}>
                 Cambiar archivo
-              </button>
+              </ActionButton>
             </div>
             {confirm ? (
               <>
@@ -471,12 +472,12 @@ export function InvoiceImport({ order, close, done }: Props) {
         )}
         <footer>
           <small>La importación no confirma la llegada ni aumenta el stock.</small>
-          <button type="button" disabled={busy} onClick={close}>
+          <ActionButton action="close" customIcon type="button" disabled={busy} onClick={close}>
             <X />
             Cancelar
-          </button>
+          </ActionButton>
           {confirm && (
-            <button
+            <ActionButton action="back" customIcon
               type="button"
               disabled={busy}
               onClick={() => {
@@ -487,9 +488,9 @@ export function InvoiceImport({ order, close, done }: Props) {
             >
               <ArrowLeft />
               Volver
-            </button>
+            </ActionButton>
           )}
-          <button
+          <ActionButton action={confirm?'import':'review'} customIcon
             className="primary"
             type="submit"
             disabled={
@@ -511,7 +512,7 @@ export function InvoiceImport({ order, close, done }: Props) {
                   : confirm
                     ? 'Confirmar importación'
                     : 'Revisar importación'}
-          </button>
+          </ActionButton>
         </footer>
       </form>
     </div>

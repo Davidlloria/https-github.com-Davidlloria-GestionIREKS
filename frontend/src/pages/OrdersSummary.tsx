@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useEffect, useState } from 'react'
 import { ClipboardList, Truck, Warehouse, RefreshCw, ChartBar, Package, FileText, History } from 'lucide-react'
 import { apiGet } from '../api/http'
@@ -287,16 +288,16 @@ export function OrdersSummary({ open }: { open: () => void }) {
           <option value="12m">Últimos 12 meses</option>
           <option value="30d">Últimos 30 días</option>
         </select>
-        <button aria-label="Actualizar pedidos" onClick={reset}>
+        <ActionButton action="refresh" customIcon aria-label="Actualizar pedidos" onClick={reset}>
           <RefreshCw />
-        </button>
-        <button className="db-primary" onClick={open}>
+        </ActionButton>
+        <ActionButton action="open" className="db-primary" onClick={open}>
           Ver pedidos
-        </button>
+        </ActionButton>
       </div>
       {failed ? (
         <p>
-          No se pudieron cargar los pedidos. <button onClick={reset}>Reintentar</button>
+          No se pudieron cargar los pedidos. <ActionButton action="refresh" onClick={reset}>Reintentar</ActionButton>
         </p>
       ) : data ? (
         <Cards data={data} />

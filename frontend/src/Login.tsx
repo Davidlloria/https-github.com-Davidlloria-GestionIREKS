@@ -1,3 +1,4 @@
+import { ActionButton } from './components/AppButton'
 import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { apiGet, apiPost, setToken } from './api/http'
@@ -114,9 +115,9 @@ export function Login({ children }: { children: ReactNode }) {
         <h1>{account ? 'Cambiar contraseña' : setup ? 'Crear primer administrador' : 'Iniciar sesión'}</h1>
         {!status ? (
           error ? (
-            <button type="button" onClick={clear}>
+            <ActionButton action="refresh" type="button" onClick={clear}>
               Reintentar
-            </button>
+            </ActionButton>
           ) : (
             <span>Conectando…</span>
           )
@@ -181,11 +182,11 @@ export function Login({ children }: { children: ReactNode }) {
                 <input name="confirm" required type="password" autoComplete="new-password" />
               </label>
             )}
-            <button disabled={busy} type="submit">
+            <ActionButton action="signin" disabled={busy} type="submit">
               {setup ? 'Activar y entrar' : account ? 'Guardar contraseña' : 'Entrar'}
-            </button>
+            </ActionButton>
             {account ? (
-              <button
+              <ActionButton action="close"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -194,17 +195,17 @@ export function Login({ children }: { children: ReactNode }) {
                 }}
               >
                 {account.temporary ? 'Cerrar sesión' : 'Cancelar'}
-              </button>
+              </ActionButton>
             ) : (
               !setup && (
-                <button
+                <ActionButton action="help"
                   type="button"
                   onClick={() =>
                     message('Pide a otro administrador una contraseña temporal en Configuración → Usuarios.')
                   }
                 >
                   ¿Has olvidado tu contraseña?
-                </button>
+                </ActionButton>
               )
             )}
           </>

@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useCan } from '../session'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { type LucideIcon, BadgeEuro, Contact, CookingPot, CalendarDays, ClipboardList, Briefcase, Users, RefreshCw, Brain, Sparkles, CircleHelp, ArrowRight, FileDown, FileSpreadsheet, FileText, List, UserRoundPlus, Printer, Save, Trash, X } from 'lucide-react'
@@ -1268,13 +1269,13 @@ export function CustomersPage() {
   return (
     <section className="customers-saas-page crm-page ui-grid">
       <div className="crm-toolbar ui-toolbar">
-        <button className="crm-new" disabled={isCreating || !can('customers', 2)} onClick={openCreateForm}><UserRoundPlus />Nuevo</button>
-        <button className="crm-delete" disabled={!can('customers', 8) || isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</button>
-        <button onClick={openListingsModal}><List />Listados</button>
-        <button className="crm-refresh" disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</button>
-        <button className="crm-ai" disabled title="Disponible en PySide6"><Brain />Consultas</button>
-        <button className="crm-ai" disabled title="Disponible en PySide6"><Sparkles />Resumen IA</button>
-        <button data-action="help" onClick={() => setHelp(true)}><CircleHelp />Ayuda</button>
+        <ActionButton action="create" customIcon className="crm-new" disabled={isCreating || !can('customers', 2)} onClick={openCreateForm}><UserRoundPlus />Nuevo</ActionButton>
+        <ActionButton action="delete" customIcon className="crm-delete" disabled={!can('customers', 8) || isCreating || !selectedCustomerId || saving} onClick={openDeleteConfirm}><Trash />Eliminar</ActionButton>
+        <ActionButton action="list" customIcon onClick={openListingsModal}><List />Listados</ActionButton>
+        <ActionButton action="refresh" customIcon className="crm-refresh" disabled={saving || isCreating} onClick={() => setRefreshTick(t => t + 1)}><RefreshCw />Actualizar</ActionButton>
+        <ActionButton action="search" customIcon className="crm-ai" disabled title="Disponible en PySide6"><Brain />Consultas</ActionButton>
+        <ActionButton action="analysis" customIcon className="crm-ai" disabled title="Disponible en PySide6"><Sparkles />Resumen IA</ActionButton>
+        <ActionButton action="help" customIcon data-action="help" onClick={() => setHelp(true)}><CircleHelp />Ayuda</ActionButton>
       </div>
       <div className="crm-jump">
         {Object.entries({ catalog: 'Clientes', detail: 'Detalle', classification: 'Clasificación', history: 'Historial' }).map(([key, label]) =>
@@ -1318,7 +1319,7 @@ export function CustomersPage() {
               placeholder="Buscar cliente..."
               aria-label="Buscar cliente o código"
               />
-              <button
+              <ActionButton action="reset" customIcon
                 type="button"
                 className="crm-clear"
                 aria-label="Limpiar busqueda"
@@ -1337,7 +1338,7 @@ export function CustomersPage() {
                 <span aria-hidden="true" className="crm-clear-icon">
                   ↺
                 </span>
-              </button>
+              </ActionButton>
             </div>
           </div>
                 <div className="crm-list-header">
@@ -1466,7 +1467,7 @@ export function CustomersPage() {
                     <tab.icon aria-hidden="true" />{tab.label}
                   </button>
                 ))}
-                {activeTab === 'sales' && <button className="purchase-expand" aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? '↙ Restaurar' : '↗ Ampliar'}</button>}
+                {activeTab === 'sales' && <ActionButton action="expand" customIcon className="purchase-expand" aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? '↙ Restaurar' : '↗ Ampliar'}</ActionButton>}
               </div>
           <div className="crm-relation" ref={historyRef}>
             <CustomerRelations key={JSON.stringify([selectedCustomerId, activeTab, activeTab === 'sales' ? 0 : historySize, refreshTick])}
@@ -1480,7 +1481,7 @@ export function CustomersPage() {
           <p>Busca por nombre o código y filtra por isla y actividad. Pulsa una cabecera para ordenar.</p>
           <p>La ficha y la clasificación se guardan automáticamente. El resultado del guardado aparece en la cabecera del detalle.</p>
           <p>Compras permite consultar el detalle mensual y comparar años completos. Consultas, Resumen IA, Agenda y Previsiones/Pedidos siguen disponibles en PySide6.</p>
-          <button autoFocus onClick={() => setHelp(false)}>Cerrar</button>
+          <ActionButton action="close" autoFocus onClick={() => setHelp(false)}>Cerrar</ActionButton>
         </section>
       </div>}
 
@@ -1506,7 +1507,7 @@ export function CustomersPage() {
                 >
                   ChatGPT
                 </AppChip>
-                <button
+                <ActionButton action="close" customIcon
                   type="button"
                   className="customers-listings-close"
                   aria-label="Cerrar"
@@ -1514,7 +1515,7 @@ export function CustomersPage() {
                   disabled={listingSubmitting}
                 >
                   <ListingIcon tone="close" className="customers-listings-close-icon" />
-                </button>
+                </ActionButton>
               </div>
             </div>
 
@@ -1536,16 +1537,16 @@ export function CustomersPage() {
                   <span>Exportar listado</span>
                 </div>
                 <div className="customers-listings-export-actions customers-listings-export-actions-ribbon">
-                  <AppButton type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingPrint} disabled={!listingResult?.rows.length} icon={<Printer size={17} strokeWidth={2.3} />}>
+                  <AppButton action="print" type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingPrint} disabled={!listingResult?.rows.length} icon={<Printer size={17} strokeWidth={2.3} />}>
                     Imprimir
                   </AppButton>
-                  <AppButton type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingPdfExport} disabled={!listingResult?.rows.length} icon={<FileDown size={17} strokeWidth={2.3} />}>
+                  <AppButton action="pdf" type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingPdfExport} disabled={!listingResult?.rows.length} icon={<FileDown size={17} strokeWidth={2.3} />}>
                     PDF
                   </AppButton>
-                  <AppButton type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingExcelExport} disabled={!listingResult?.rows.length} icon={<FileSpreadsheet size={17} strokeWidth={2.3} />}>
+                  <AppButton action="excel" type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingExcelExport} disabled={!listingResult?.rows.length} icon={<FileSpreadsheet size={17} strokeWidth={2.3} />}>
                     Excel
                   </AppButton>
-                  <AppButton type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingCsvExport} disabled={!listingResult?.rows.length} icon={<FileText size={17} strokeWidth={2.3} />}>
+                  <AppButton action="csv" type="button" variant="secondary" className="customers-listings-export-btn" onClick={handleListingCsvExport} disabled={!listingResult?.rows.length} icon={<FileText size={17} strokeWidth={2.3} />}>
                     CSV
                   </AppButton>
                 </div>
@@ -1610,10 +1611,10 @@ export function CustomersPage() {
 
               <div className="customers-listings-footer-actions">
                 <div className="customers-detail-actions customers-modal-actions customers-listings-actions">
-                  <AppButton type="submit" variant="primary" disabled={listingSubmitting} icon={<FileText size={18} strokeWidth={2.3} />}>
+                  <AppButton action="list" type="submit" variant="primary" disabled={listingSubmitting} icon={<FileText size={18} strokeWidth={2.3} />}>
                     {listingSubmitting ? 'Preparando...' : 'Generar listado'}
                   </AppButton>
-                  <AppButton
+                  <AppButton action="open"
                     type="button"
                     variant="ghost"
                     disabled={!listingResult?.rows.length || listingApplying}
@@ -1622,7 +1623,7 @@ export function CustomersPage() {
                   >
                     {listingApplying ? 'Pasando...' : 'Pasar al listado'}
                   </AppButton>
-                  <AppButton type="button" variant="secondary" disabled={listingSubmitting} onClick={closeListingsModal} icon={<X size={18} strokeWidth={2.3} />}>
+                  <AppButton action="close" type="button" variant="secondary" disabled={listingSubmitting} onClick={closeListingsModal} icon={<X size={18} strokeWidth={2.3} />}>
                     Cancelar
                   </AppButton>
                 </div>
@@ -1666,10 +1667,10 @@ export function CustomersPage() {
             )}
 
             <div className="customers-detail-actions customers-modal-actions customers-delete-actions">
-              <AppButton type="button" variant="danger" disabled={deleting} onClick={handleDeleteConfirm} icon={<Trash size={18} strokeWidth={2.4} />}>
+              <AppButton action="delete" type="button" variant="danger" disabled={deleting} onClick={handleDeleteConfirm} icon={<Trash size={18} strokeWidth={2.4} />}>
                 {deleting ? 'Eliminando...' : 'Eliminar'}
               </AppButton>
-              <AppButton type="button" variant="secondary" disabled={deleting} onClick={closeDeleteConfirm} icon={<X size={18} strokeWidth={2.4} />}>
+              <AppButton action="close" type="button" variant="secondary" disabled={deleting} onClick={closeDeleteConfirm} icon={<X size={18} strokeWidth={2.4} />}>
                 Cancelar
               </AppButton>
             </div>
@@ -1693,11 +1694,11 @@ export function CustomersPage() {
             </div>
             {formError && <div role="alert">{formError}</div>}
             <footer>
-              <button type="button" className="crm-switch" onClick={() => setPanel(panel === 'classification' ? 'detail' : 'classification')}>
+              <ActionButton action="classification" type="button" className="crm-switch" onClick={() => setPanel(panel === 'classification' ? 'detail' : 'classification')}>
                 {panel === 'classification' ? 'Datos' : 'Clasificación'}
-              </button>
-              <button type="submit" disabled={saving}><Save size={16} />Guardar</button>
-              <button type="button" disabled={saving} onClick={closeEditor}><X size={16} />Cancelar</button>
+              </ActionButton>
+              <ActionButton action="save" customIcon type="submit" disabled={saving}><Save size={16} />Guardar</ActionButton>
+              <ActionButton action="close" customIcon type="button" disabled={saving} onClick={closeEditor}><X size={16} />Cancelar</ActionButton>
             </footer>
           </form>
         </div>

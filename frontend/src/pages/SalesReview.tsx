@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useState, useMemo, useRef, useLayoutEffect } from 'react'
 import { Files, X, GitCompare, ScanSearch, AlertTriangle } from 'lucide-react'
@@ -298,10 +299,10 @@ export function SalesReview({ year, month, back }: { year: number; month: number
     >
       <div className="ir-title">
         <Files /> Revisión mensual · IGSA <small>Solo lectura</small>
-        <button onClick={back}>
+        <ActionButton action="close" customIcon onClick={back}>
           <X />
           Cerrar
-        </button>
+        </ActionButton>
       </div>
       <section>
         <form
@@ -344,10 +345,10 @@ export function SalesReview({ year, month, back }: { year: number; month: number
                 ))}
               </select>
             </label>
-            <button className="ir-main" disabled={!files.workbook || busy}>
+            <ActionButton action="compare" customIcon className="ir-main" disabled={!files.workbook || busy}>
               <GitCompare />
               {busy ? 'Comparando…' : 'Comparar documentos'}
-            </button>
+            </ActionButton>
           </div>
           <div className="ir-files">
             {fields.map((field, i) => (
@@ -381,7 +382,7 @@ export function SalesReview({ year, month, back }: { year: number; month: number
         {!!warning.length && (
           <div role="alert">
             <AlertTriangle />
-            {warning[0].message} <button onClick={() => switchTab(2)}>Revisar periodo ({warning.length})</button>
+            {warning[0].message} <ActionButton action="review" onClick={() => switchTab(2)}>Revisar periodo ({warning.length})</ActionButton>
           </div>
         )}
       </section>
@@ -487,10 +488,10 @@ export function SalesReview({ year, month, back }: { year: number; month: number
             <section className="ir-source">
               <div className="ir-bar">
                 <strong>ORIGEN · {current.name}</strong>
-                <button onClick={() => H(!full)}>
+                <ActionButton action="expand" customIcon onClick={() => H(!full)}>
                   <ScanSearch />
                   {full ? 'Reducir detalle' : 'Información completa'}
-                </button>
+                </ActionButton>
               </div>
               {full || !current.balance ? (
                 <div className="ir-info">
@@ -507,7 +508,7 @@ export function SalesReview({ year, month, back }: { year: number; month: number
             </section>
           )}
           {menu && (
-            <button
+            <ActionButton action="open"
               autoFocus
               className="ir-menu"
               style={{ left: menu.x, top: menu.y }}
@@ -515,7 +516,7 @@ export function SalesReview({ year, month, back }: { year: number; month: number
               onClick={() => H(true)}
             >
               Información completa
-            </button>
+            </ActionButton>
           )}
         </>
       )}

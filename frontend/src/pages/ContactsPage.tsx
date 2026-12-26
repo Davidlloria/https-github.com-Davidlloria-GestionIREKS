@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { AppPanelHeader } from '../components/AppPanelHeader'
 import { Contact as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -167,18 +168,18 @@ export function ContactsPage() {
 
         <section className="contacts-detail-panel">
           <div className="contacts-detail-actions">
-            <button type="button" className="customers-action-btn customers-action-btn-primary" disabled>
+            <ActionButton action="create" customIcon type="button" className="customers-action-btn customers-action-btn-primary" disabled>
               + Nuevo
-            </button>
-            <button type="button" className="customers-action-btn customers-action-btn-outline" disabled>
+            </ActionButton>
+            <ActionButton action="edit" type="button" className="customers-action-btn customers-action-btn-outline" disabled>
               Editar
-            </button>
-            <button type="button" className="customers-action-btn customers-action-btn-danger" disabled>
+            </ActionButton>
+            <ActionButton action="delete" type="button" className="customers-action-btn customers-action-btn-danger" disabled>
               Eliminar
-            </button>
-            <button type="button" className="customers-action-btn customers-action-btn-ghost" disabled>
+            </ActionButton>
+            <ActionButton action="refresh" type="button" className="customers-action-btn customers-action-btn-ghost" disabled>
               Refrescar
-            </button>
+            </ActionButton>
           </div>
 
           <div className="contacts-detail-body">

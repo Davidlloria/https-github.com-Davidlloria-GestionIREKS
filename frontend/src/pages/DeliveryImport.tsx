@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useState } from 'react'
 import { FileCheck2, Upload, ArrowLeft, Check, X } from 'lucide-react'
@@ -169,7 +170,7 @@ export function DeliveryImport({ order, close, done }: Props) {
                     : ''}
                 </b>
               </span>
-              <button
+              <ActionButton action="open"
                 type="button"
                 title={file?.name}
                 disabled={busy}
@@ -179,7 +180,7 @@ export function DeliveryImport({ order, close, done }: Props) {
                 }}
               >
                 Cambiar archivo
-              </button>
+              </ActionButton>
             </div>
             {!confirm ? (
               <>
@@ -310,12 +311,12 @@ export function DeliveryImport({ order, close, done }: Props) {
         )}
         <footer>
           <small>La importación no confirma la llegada ni aumenta el stock.</small>
-          <button type="button" disabled={busy} onClick={close}>
+          <ActionButton action="close" customIcon type="button" disabled={busy} onClick={close}>
             <X />
             Cancelar
-          </button>
+          </ActionButton>
           {confirm && (
-            <button
+            <ActionButton action="back" customIcon
               type="button"
               disabled={busy}
               onClick={() => {
@@ -326,9 +327,9 @@ export function DeliveryImport({ order, close, done }: Props) {
             >
               <ArrowLeft />
               Volver
-            </button>
+            </ActionButton>
           )}
-          <button
+          <ActionButton action={confirm?'import':'review'} customIcon
             className="primary"
             type="submit"
             disabled={busy || !file || (confirm && warning && !accept) || !!(plan && error)}
@@ -345,7 +346,7 @@ export function DeliveryImport({ order, close, done }: Props) {
                   : plan.previous
                     ? 'Revisar actualización'
                     : 'Importar albarán'}
-          </button>
+          </ActionButton>
         </footer>
       </form>
     </div>

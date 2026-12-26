@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { Excel } from './SalesExcel'
 import { SalesWarnings } from './SalesWarnings'
@@ -108,9 +109,9 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
     <>
       <div className="sd-line">
         {source === 'ireks' && can('sales', 2) && (
-          <button disabled={busy} onClick={() => showTables(true)}>
+          <ActionButton action="excel" disabled={busy} onClick={() => showTables(true)}>
             Exportar tablas
-          </button>
+          </ActionButton>
         )}
         {[
           ...(write ? ['Importar'] : []),
@@ -118,7 +119,8 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
           ...(source === 'clientes' ? ['Lotes'] : []),
           ...(source === 'igsa' && can('sales', 2) ? ['Revisión mensual'] : []),
         ].map((k) => (
-          <button
+          <ActionButton
+            action={k === 'Importar' ? 'import' : k === 'Historial' ? 'history' : k === 'Lotes' ? 'list' : 'review'}
             key={k}
             disabled={busy}
             aria-pressed={k === tab}
@@ -134,7 +136,7 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
             }}
           >
             {k}
-          </button>
+          </ActionButton>
         ))}
       </div>
       {review && <SalesReview year={year} month={month} back={() => showReview(false)} />}
@@ -178,7 +180,7 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
               {!!preview.issues.length && (
                 <>
                   <Records rows={preview.issues.map((aviso) => ({ aviso }))} />
-                  <button
+                  <ActionButton action="save"
                     onClick={() => {
                       const a = document.createElement('a')
                       a.href = URL.createObjectURL(
@@ -190,17 +192,17 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
                     }}
                   >
                     Guardar errores
-                  </button>
+                  </ActionButton>
                 </>
               )}
               <footer>
-                <button disabled={busy || !preview.valid} onClick={() => transfer(file, true)}>
+                <ActionButton action="import" disabled={busy || !preview.valid} onClick={() => transfer(file, true)}>
                   Confirmar importación
-                </button>
+                </ActionButton>
                 {source === 'clientes' && (
-                  <button disabled={busy || !preview.valid} onClick={() => transfer(file, true, true)}>
+                  <ActionButton action="import" disabled={busy || !preview.valid} onClick={() => transfer(file, true, true)}>
                     Importar corrección
-                  </button>
+                  </ActionButton>
                 )}
               </footer>
             </>
@@ -244,19 +246,19 @@ export function Tools({ filters, refresh }: { filters: Filters; refresh: () => v
           />
           {tab === 'Historial' && !history.loading && !history.error && (
             <footer>
-              <button disabled={!warningCount} onClick={() => openWarnings(idx)}>
+              <ActionButton action="alert" disabled={!warningCount} onClick={() => openWarnings(idx)}>
                 Ver avisos ({warningCount})
-              </button>
+              </ActionButton>
             </footer>
           )}
           {tab === 'Lotes' && can('sales', 8) && (
             <footer>
-              <button disabled={busy || !lot} onClick={() => remove(false)}>
+              <ActionButton action="reverse" disabled={busy || !lot} onClick={() => remove(false)}>
                 Deshacer lote
-              </button>
-              <button className="minus" disabled={busy || !lot} onClick={() => remove(true)}>
+              </ActionButton>
+              <ActionButton action="delete" className="minus" disabled={busy || !lot} onClick={() => remove(true)}>
                 Vaciar todos los lotes de clientes
-              </button>
+              </ActionButton>
             </footer>
           )}
         </>

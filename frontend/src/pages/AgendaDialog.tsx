@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useCan } from '../session'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -74,9 +75,9 @@ function Modal({
       <header>
         <CalendarDays />
         <h2>{title}</h2>
-        <button type="button" aria-label="Cerrar ventana" disabled={busy} onClick={close}>
+        <ActionButton action="close" customIcon type="button" aria-label="Cerrar ventana" disabled={busy} onClick={close}>
           <X />
-        </button>
+        </ActionButton>
       </header>
       {children}
     </dialog>,
@@ -104,14 +105,14 @@ export function AgendaList({
     <Modal title="Agenda completa" close={close}>
       <div className="ag-list">
         <div className="ag-tools">
-          <button className="ag-primary" disabled={!can('agenda', 2)} onClick={() => open('new')}>
+          <ActionButton action="create" customIcon className="ag-primary" disabled={!can('agenda', 2)} onClick={() => open('new')}>
             <Plus />
             Nueva actividad
-          </button>
-          <button disabled={!current || !can('agenda', 12)} onClick={() => open(current)}>
+          </ActionButton>
+          <ActionButton action="edit" customIcon disabled={!current || !can('agenda', 12)} onClick={() => open(current)}>
             <FilePen />
             Editar
-          </button>
+          </ActionButton>
           <span>{rows.length} actividades</span>
         </div>
         <table aria-label="Actividades de agenda">
@@ -183,9 +184,9 @@ export function AgendaList({
               </button>
             </>
           )}
-          <button className="ag-end" onClick={close}>
+          <ActionButton action="close" className="ag-end" onClick={close}>
             Cerrar
-          </button>
+          </ActionButton>
         </footer>
       </div>
     </Modal>
@@ -306,13 +307,13 @@ export function ActivityEditor({
             . ¿Continuar?
           </p>
           <footer>
-            <button disabled={busy} onClick={cancel}>
+            <ActionButton action="close" disabled={busy} onClick={cancel}>
               Cancelar
-            </button>
-            <button className="ag-danger" disabled={busy || !can('agenda', 8)} onClick={remove}>
+            </ActionButton>
+            <ActionButton action="delete" customIcon className="ag-danger" disabled={busy || !can('agenda', 8)} onClick={remove}>
               <Trash />
               Confirmar eliminación
-            </button>
+            </ActionButton>
           </footer>
         </div>
       ) : (
@@ -408,7 +409,7 @@ export function ActivityEditor({
           {error && <div role="alert">{error}</div>}
           <footer>
             {row && draft && (
-              <button
+              <ActionButton action="delete" customIcon
                 type="button"
                 className="ag-danger"
                 disabled={busy || !can('agenda', 8)}
@@ -416,15 +417,15 @@ export function ActivityEditor({
               >
                 <Trash />
                 Eliminar
-              </button>
+              </ActionButton>
             )}
-            <button type="button" className="ag-end" disabled={busy} onClick={cancel}>
+            <ActionButton action="close" type="button" className="ag-end" disabled={busy} onClick={cancel}>
               Cancelar
-            </button>
-            <button type="submit" className="ag-primary" disabled={!draft || busy || !can('agenda', row ? 4 : 2)}>
+            </ActionButton>
+            <ActionButton action="save" customIcon type="submit" className="ag-primary" disabled={!draft || busy || !can('agenda', row ? 4 : 2)}>
               <Save />
               {busy ? 'Guardando…' : 'Guardar'}
-            </button>
+            </ActionButton>
           </footer>
         </form>
       )}

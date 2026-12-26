@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { apiGet } from '../api/http'
 import { useState, useRef, useEffect } from 'react'
 import {
@@ -169,15 +170,15 @@ export function Preview({ path, item }: { path: string; item?: Entry }) {
           <b title={item.name}>{item.name}</b>
           {content && (
             <div className="wk-zoom" role="group" aria-label="Zoom">
-              <button aria-label="Reducir zoom" disabled={zoom <= 25} onClick={() => setZoom(zoom - 25)}>
+              <ActionButton action="zoomout" customIcon aria-label="Reducir zoom" disabled={zoom <= 25} onClick={() => setZoom(zoom - 25)}>
                 −
-              </button>
-              <button aria-label="Ajustar al ancho" title="Ajustar al ancho" onClick={() => setZoom(100)}>
+              </ActionButton>
+              <ActionButton action="reset" customIcon aria-label="Ajustar al ancho" title="Ajustar al ancho" onClick={() => setZoom(100)}>
                 {zoom}%
-              </button>
-              <button aria-label="Ampliar zoom" disabled={zoom >= 400} onClick={() => setZoom(zoom + 25)}>
+              </ActionButton>
+              <ActionButton action="zoomin" customIcon aria-label="Ampliar zoom" disabled={zoom >= 400} onClick={() => setZoom(zoom + 25)}>
                 +
-              </button>
+              </ActionButton>
             </div>
           )}
           {content?.kind === 'pdf' && (

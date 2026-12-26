@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useEffect, useState } from 'react'
 import { apiGet, apiPut } from '../api/http'
 
@@ -95,7 +96,7 @@ export function Permissions() {
         </span>
         {role !== roles[0] && rights && (
           <>
-            <button
+            <ActionButton action="reset"
               disabled={busy}
               onClick={() => {
                 load({
@@ -106,10 +107,10 @@ export function Permissions() {
               }}
             >
               Restablecer perfil
-            </button>
-            <button className="db-primary" disabled={busy} onClick={save}>
+            </ActionButton>
+            <ActionButton action="save" className="db-primary" disabled={busy} onClick={save}>
               Guardar permisos
-            </button>
+            </ActionButton>
           </>
         )}
       </footer>

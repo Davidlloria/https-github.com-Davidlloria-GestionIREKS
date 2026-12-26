@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useRef } from 'react'
 import { useState, type ReactNode } from 'react'
@@ -37,9 +38,9 @@ export function Modal({ title, close, children }: { title: string; close: () => 
       <section className="pr-pop" role="dialog" aria-modal="true" aria-label={title}>
         <h3>
           {title}
-          <button type="button" aria-label="Cerrar" onClick={close}>
+          <ActionButton action="close" customIcon type="button" aria-label="Cerrar" onClick={close}>
             <X />
-          </button>
+          </ActionButton>
         </h3>
         {children}
       </section>

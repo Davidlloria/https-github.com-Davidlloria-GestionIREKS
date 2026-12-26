@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState } from 'react'
 import { Repeat2, List, ChartLine, CalendarDays, Package, History, ShoppingCart } from 'lucide-react'
 import { apiGet } from '../api/http'
@@ -82,14 +83,14 @@ function OrderViews({ data }: { data: HistoryData }) {
               Hasta
               <input type="date" value={to} onChange={(e) => end(e.target.value)} />
             </label>
-            <button
+            <ActionButton action="history"
               onClick={() => {
                 start('')
                 end('')
               }}
             >
               Todo el histórico
-            </button>
+            </ActionButton>
           </>
         )}
       </div>

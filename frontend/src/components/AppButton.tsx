@@ -19,9 +19,67 @@ import {
   CircleHelp,
   FolderOpen,
   Search,
+  LogIn,
+  LogOut,
+  Keyboard,
+  ArrowLeft,
+  Copy,
+  KeyRound,
+  FileUp,
+  FileText,
+  List,
+  Brain,
+  Maximize2,
+  Printer,
+  Network,
+  CalendarDays,
+  Fingerprint,
+  TriangleAlert,
+  ArrowRightLeft,
+  Mail,
+  ArrowLeftRight,
+  Paperclip,
+  ArrowDownUp,
+  Scale,
+  Wrench,
+  Columns2,
+  MessageCircle,
+  Users,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 
 const actions = {
+  signin: LogIn,
+  logout: LogOut,
+  keyboard: Keyboard,
+  back: ArrowLeft,
+  copy: Copy,
+  key: KeyRound,
+  import: FileUp,
+  pdf: FileText,
+  list: List,
+  analysis: Brain,
+  expand: Maximize2,
+  print: Printer,
+  csv: FileSpreadsheet,
+  classification: Network,
+  calendar: CalendarDays,
+  id: Fingerprint,
+  alert: TriangleAlert,
+  move: ArrowRightLeft,
+  mail: Mail,
+  assign: ArrowLeftRight,
+  attach: Paperclip,
+  sort: ArrowDownUp,
+  chart: ChartColumn,
+  unit: Scale,
+  tools: Wrench,
+  compare: Columns2,
+  chat: MessageCircle,
+  users: Users,
+  zoomin: ZoomIn,
+  zoomout: ZoomOut,
   product: PackageOpen,
   report: ChartColumn,
   refresh: RefreshCw,
@@ -74,6 +132,7 @@ export function AppButton({
   return (
     <button
       data-action={action}
+      data-ui-action={action}
       title={label}
       aria-label={label}
       type={type}
@@ -86,6 +145,25 @@ export function AppButton({
         </span>
       )}
       <span className="app-button__label">{children}</span>
+    </button>
+  )
+}
+
+/** Keep the native type, event handlers and content of existing forms and menus. */
+export function ActionButton({
+  action,
+  customIcon,
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  action: keyof typeof actions
+  customIcon?: boolean
+}) {
+  const Icon = actions[action]
+  return (
+    <button {...props} data-ui-action={action}>
+      {!customIcon && <Icon aria-hidden="true" />}
+      {children}
     </button>
   )
 }

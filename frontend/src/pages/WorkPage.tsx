@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useCan } from '../session'
 import { useState, useEffect, useRef, Fragment, type CSSProperties, type FormEvent } from 'react'
 import {
@@ -170,7 +171,7 @@ export function WorkPage({ active }: { active: boolean }) {
   }, [context])
   const tools = (
     <>
-      <button
+      <ActionButton action="open" customIcon
         className="wk-open"
         disabled={!ready || !chosen || (!chosen.folder && !can('work', 4))}
         title="Abrir"
@@ -179,7 +180,7 @@ export function WorkPage({ active }: { active: boolean }) {
       >
         <FolderOpen />
         <span>Abrir</span>
-      </button>
+      </ActionButton>
       {(
         [
           ['rename', 'Renombrar', FilePen],
@@ -187,7 +188,7 @@ export function WorkPage({ active }: { active: boolean }) {
           ['recycle', 'Eliminar', Trash],
         ] as const
       ).map(([key, label, Icon]) => (
-        <button
+        <ActionButton action={key==='recycle'?'delete':key==='rename'?'edit':'move'} customIcon
           key={key}
           disabled={!ready || !chosen || !can('work', key === 'recycle' ? 8 : 4)}
           title={label}
@@ -197,7 +198,7 @@ export function WorkPage({ active }: { active: boolean }) {
         >
           <Icon />
           <span>{label}</span>
-        </button>
+        </ActionButton>
       ))}
     </>
   )
@@ -208,10 +209,10 @@ export function WorkPage({ active }: { active: boolean }) {
           <h1>Trabajo</h1>
           <span>Carpetas y archivos de trabajo</span>
         </div>
-        <button disabled={!ready || !can('work', 4)} onClick={() => launch(path)}>
+        <ActionButton action="open" customIcon disabled={!ready || !can('work', 4)} onClick={() => launch(path)}>
           <ExternalLink />
           Abrir en Windows
-        </button>
+        </ActionButton>
       </header>
       <div className="wk-box">
         <div className="wk-bar">
@@ -223,9 +224,9 @@ export function WorkPage({ active }: { active: boolean }) {
               ['Actualizar', RefreshCw, refresh, false],
             ] as const
           ).map(([title, Icon, run, disabled]) => (
-            <button key={title} title={title} aria-label={title} disabled={disabled || busy} onClick={run}>
+            <ActionButton action={title==='Actualizar'?'refresh':'move'} customIcon key={title} title={title} aria-label={title} disabled={disabled || busy} onClick={run}>
               <Icon />
-            </button>
+            </ActionButton>
           ))}
           <div className="wk-path" aria-label="Ruta de Trabajo">
             <button title="Trabajo" aria-label="Trabajo raíz" onClick={() => navigate('')}>
@@ -268,24 +269,24 @@ export function WorkPage({ active }: { active: boolean }) {
           />
         </div>
         <div className="wk-actions">
-          <button
+          <ActionButton action="create" customIcon
             className="wk-create"
             disabled={!ready || !can('work', 2)}
             onClick={() => setAction({ key: 'create', path })}
           >
             <FolderPlus />
             <span>Nueva carpeta</span>
-          </button>
+          </ActionButton>
           {tools}
           <div className="wk-views">
-            <button aria-label="Lista" title="Lista" aria-pressed={!icons} onClick={() => setIcons(false)}>
+            <ActionButton action="list" customIcon aria-label="Lista" title="Lista" aria-pressed={!icons} onClick={() => setIcons(false)}>
               <List />
-            </button>
-            <button aria-label="Iconos" title="Iconos" aria-pressed={icons} onClick={() => setIcons(true)}>
+            </ActionButton>
+            <ActionButton action="open" customIcon aria-label="Iconos" title="Iconos" aria-pressed={icons} onClick={() => setIcons(true)}>
               <LayoutGrid />
-            </button>
+            </ActionButton>
           </div>
-          <button
+          <ActionButton action="review" customIcon
             aria-label="Vista previa"
             title="Vista previa"
             aria-pressed={preview}
@@ -293,7 +294,7 @@ export function WorkPage({ active }: { active: boolean }) {
           >
             <PanelRight />
             <span>Vista previa</span>
-          </button>
+          </ActionButton>
         </div>
         {error && (
           <div role="alert" className="wk-error">
@@ -576,10 +577,10 @@ function WorkDialog({
         )}
         {error && <p role="alert">{error}</p>}
         <div className="wk-modal-actions">
-          <button type="button" disabled={busy} onClick={() => (confirm ? setConfirm(false) : close())}>
+          <ActionButton action="close" type="button" disabled={busy} onClick={() => (confirm ? setConfirm(false) : close())}>
             Cancelar
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton action={action==='recycle'?'delete':action==='create'?'create':action==='move'?'move':'edit'}
             className={action === 'recycle' ? 'wk-delete' : 'wk-ok'}
             disabled={busy || (action === 'move' && (listing?.path !== destination || destination === path))}
             type="submit"
@@ -593,7 +594,7 @@ function WorkDialog({
                   : action === 'rename'
                     ? 'Guardar'
                     : 'Enviar a la Papelera'}
-          </button>
+          </ActionButton>
         </div>
       </form>
     </dialog>

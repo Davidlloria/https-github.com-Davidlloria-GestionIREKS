@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { AppPanelHeader } from '../components/AppPanelHeader'
 import { FlaskConical as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -33,22 +34,22 @@ const DETAIL_TABS: Array<{ key: RecipeDetailTab; label: string }> = [
 ]
 
 const ACTION_BUTTONS = [
-  { label: 'Nueva', className: 'recipes-action-btn-success' },
-  { label: 'Guardar', className: 'recipes-action-btn-primary' },
-  { label: 'Guardar como version', className: 'recipes-action-btn-warning' },
-  { label: 'Duplicar', className: 'recipes-action-btn-outline' },
-  { label: 'Eliminar', className: 'recipes-action-btn-danger' },
-  { label: 'Recalcular', className: 'recipes-action-btn-primary' },
-  { label: 'Imprimir', className: 'recipes-action-btn-outline' },
-  { label: 'Exportar PDF', className: 'recipes-action-btn-outline' },
-  { label: 'Exportar Excel', className: 'recipes-action-btn-outline' },
+  { action: 'create' as const, label: 'Nueva', className: 'recipes-action-btn-success' },
+  { action: 'save' as const, label: 'Guardar', className: 'recipes-action-btn-primary' },
+  { action: 'save' as const, label: 'Guardar como version', className: 'recipes-action-btn-warning' },
+  { action: 'copy' as const, label: 'Duplicar', className: 'recipes-action-btn-outline' },
+  { action: 'delete' as const, label: 'Eliminar', className: 'recipes-action-btn-danger' },
+  { action: 'tools' as const, label: 'Recalcular', className: 'recipes-action-btn-primary' },
+  { action: 'print' as const, label: 'Imprimir', className: 'recipes-action-btn-outline' },
+  { action: 'pdf' as const, label: 'Exportar PDF', className: 'recipes-action-btn-outline' },
+  { action: 'excel' as const, label: 'Exportar Excel', className: 'recipes-action-btn-outline' },
 ]
 
 const LINE_ACTIONS = [
-  { label: 'Añadir', className: 'recipes-line-btn-success' },
-  { label: 'Eliminar', className: 'recipes-line-btn-danger' },
-  { label: 'Escalar', className: 'recipes-line-btn-primary' },
-  { label: 'Técnica', className: 'recipes-line-btn-outline' },
+  { action: 'create' as const, label: 'Añadir', className: 'recipes-line-btn-success' },
+  { action: 'delete' as const, label: 'Eliminar', className: 'recipes-line-btn-danger' },
+  { action: 'tools' as const, label: 'Escalar', className: 'recipes-line-btn-primary' },
+  { action: 'tools' as const, label: 'Técnica', className: 'recipes-line-btn-outline' },
 ]
 
 const NUTRIENTS = [
@@ -244,9 +245,9 @@ export function RecipesPage() {
         <section className="recipes-detail-panel">
           <div className="recipes-actions-bar" aria-label="Acciones de receta">
             {ACTION_BUTTONS.map((button) => (
-              <button key={button.label} type="button" className={`recipes-action-btn ${button.className}`} disabled>
+              <ActionButton action={button.action} key={button.label} type="button" className={`recipes-action-btn ${button.className}`} disabled>
                 {button.label}
-              </button>
+              </ActionButton>
             ))}
           </div>
 
@@ -341,9 +342,9 @@ export function RecipesPage() {
                   <div className="recipes-recipe-main">
                     <div className="recipes-lines-toolbar" aria-label="Acciones de lineas de receta">
                       {LINE_ACTIONS.map((button) => (
-                        <button key={button.label} type="button" className={`recipes-line-btn ${button.className}`} disabled>
+                        <ActionButton action={button.action} key={button.label} type="button" className={`recipes-line-btn ${button.className}`} disabled>
                           {button.label}
-                        </button>
+                        </ActionButton>
                       ))}
 
                       <div className="recipes-process-group">

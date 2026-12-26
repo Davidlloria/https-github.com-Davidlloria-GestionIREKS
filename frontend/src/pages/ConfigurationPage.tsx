@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { ImportFile } from './productUi'
 import { useRights } from './productData'
 import { Permissions } from './Permissions'
@@ -272,14 +273,14 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
           <h1>Configuración</h1>
           <span>Administración y preferencias de la aplicación</span>
         </div>
-        <button disabled={saving} onClick={onBack}>
+        <ActionButton action="back" disabled={saving} onClick={onBack}>
           Volver al inicio
-        </button>
+        </ActionButton>
         {tab === 'users' && (
-          <button className="db-primary" disabled={saving || loading || error} onClick={() => edit()}>
+          <ActionButton action="create" customIcon className="db-primary" disabled={saving || loading || error} onClick={() => edit()}>
             <UserPlus />
             Nuevo usuario
-          </button>
+          </ActionButton>
         )}
       </header>
       <div className="cfg-tabs">
@@ -339,14 +340,14 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
       ) : error ? (
         <p role="alert">
           No se pudieron cargar los usuarios.{' '}
-          <button
+          <ActionButton action="refresh"
             onClick={() => {
               setLoading(true)
               retry(attempt + 1)
             }}
           >
             Reintentar
-          </button>
+          </ActionButton>
         </p>
       ) : (
         <div className="cfg-cols">
@@ -405,13 +406,13 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                 {id ? 'Ficha de usuario' : 'Crear usuario'}
                 {selected && (
                   <span className="cfg-actions">
-                    <button type="button" disabled={saving || protectedUser} onClick={() => manage(false)}>
+                    <ActionButton action={selected.active?'reverse':'create'} type="button" disabled={saving || protectedUser} onClick={() => manage(false)}>
                       {selected.active ? 'Desactivar' : 'Reactivar'}
-                    </button>
-                    <button type="button" disabled={saving || protectedUser} onClick={() => manage(true)}>
+                    </ActionButton>
+                    <ActionButton action="delete" customIcon type="button" disabled={saving || protectedUser} onClick={() => manage(true)}>
                       <Trash2 />
                       Eliminar
-                    </button>
+                    </ActionButton>
                   </span>
                 )}
               </h2>
@@ -470,17 +471,17 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                 {temporary ? (
                   <span>
                     Temporal · <code>{temporary}</code>{' '}
-                    <button type="button" onClick={copyTemporary}>
+                    <ActionButton action="copy" type="button" onClick={copyTemporary}>
                       Copiar
-                    </button>
+                    </ActionButton>
                   </span>
                 ) : id &&
                   id !== session?.account.id &&
                   draft.active &&
                   users.some((u) => u.id === id && u.active) ? (
-                  <button type="button" disabled={saving} onClick={resetAccess}>
+                  <ActionButton action="key" type="button" disabled={saving} onClick={resetAccess}>
                     Generar contraseña temporal
-                  </button>
+                  </ActionButton>
                 ) : id === session?.account.id && id ? (
                   'Tu cuenta se gestiona desde Inicio.'
                 ) : draft.active ? (
@@ -494,14 +495,14 @@ export function ConfigurationPage({ onBack }: ConfigurationPageProps) {
                 )}
               </div>
               <footer>
-                <button type="button" disabled={saving} onClick={() => edit()}>
+                <ActionButton action="close" type="button" disabled={saving} onClick={() => edit()}>
                   Cancelar
-                </button>
+                </ActionButton>
                 <span role="status">{status}</span>
-                <button disabled={saving || Boolean(id && id === session?.account.id)} className="db-primary">
+                <ActionButton action="save" customIcon disabled={saving || Boolean(id && id === session?.account.id)} className="db-primary">
                   <Check />
                   {saving ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear usuario'}
-                </button>
+                </ActionButton>
               </footer>
             </form>
           </article>

@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Eye, PackageMinus, TriangleAlert, X } from 'lucide-react'
@@ -22,7 +23,7 @@ function AttachmentPreview({ file, close }: { file: File; close: () => void }) {
     <dialog ref={dialog} className="od-attachment-preview" aria-label="Vista previa del adjunto" onCancel={close}>
       <header>
         <strong title={file.name}>{file.name}</strong>
-        <button type="button" onClick={close}>Cerrar <X /></button>
+        <ActionButton action="close" customIcon type="button" onClick={close}>Cerrar <X /></ActionButton>
       </header>
       {pdf ? (
         <iframe ref={(node) => { viewer.current = node }} title={file.name} />
@@ -218,9 +219,9 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
                 <button type="button" disabled={busy} title={f.name} onClick={() => setPreview(f)}>
                   <Eye /> <span>{f.name}</span>
                 </button>
-                <button type="button" aria-label={'Quitar ' + f.name} disabled={busy} onClick={() => setFiles(files.filter((a) => a !== f))}>
+                <ActionButton action="delete" customIcon type="button" aria-label={'Quitar ' + f.name} disabled={busy} onClick={() => setFiles(files.filter((a) => a !== f))}>
                   <X />
-                </button>
+                </ActionButton>
               </span>
             ))}
           </div>
@@ -245,10 +246,10 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
           </div>
         )}
         <footer>
-          <button type="button" disabled={busy} onClick={() => close(saved)}>
+          <ActionButton action="close" type="button" disabled={busy} onClick={() => close(saved)}>
             {saved ? 'Cerrar' : 'Cancelar'}
-          </button>
-          <button className="primary" disabled={busy || !valid || !text.trim() || !!error}>
+          </ActionButton>
+          <ActionButton action="save" className="primary" disabled={busy || !valid || !text.trim() || !!error}>
             {busy
               ? 'Guardando…'
               : saved
@@ -256,7 +257,7 @@ export function ReceiptIncident({ shortage, initial, rows, products, busy, msg, 
                 : shortage
                   ? 'Guardar faltante'
                   : 'Guardar incidencia'}
-          </button>
+          </ActionButton>
         </footer>
       </form>
       {preview && <AttachmentPreview file={preview} close={() => setPreview(undefined)} />}

@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useEffect, useState } from 'react'
 import { CalendarDays, ChartColumn, TrendingUp, TrendingDown, RefreshCw, ChartPie, Package } from 'lucide-react'
 import { apiGet } from '../api/http'
@@ -382,7 +383,7 @@ export function SalesSummary({ open }: { open: () => void }) {
             </option>
           ))}
         </select>
-        <button
+        <ActionButton action="refresh" customIcon
           aria-label="Actualizar ventas"
           onClick={() => {
             setData(undefined)
@@ -392,14 +393,14 @@ export function SalesSummary({ open }: { open: () => void }) {
           }}
         >
           <RefreshCw />
-        </button>
-        <button className="db-primary" onClick={open}>
+        </ActionButton>
+        <ActionButton action="report" className="db-primary" onClick={open}>
           Ver ventas
-        </button>
+        </ActionButton>
       </div>
       {failed ? (
         <p>
-          Error al cargar las ventas. <button onClick={() => change(source, month)}>Reintentar</button>
+          Error al cargar las ventas. <ActionButton action="refresh" onClick={() => change(source, month)}>Reintentar</ActionButton>
         </p>
       ) : !data ? (
         <p>Cargando ventas…</p>

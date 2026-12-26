@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState } from 'react'
 import { Copy, ArrowLeft } from 'lucide-react'
 
@@ -30,10 +31,10 @@ export function SalesWarnings({ warnings, back }: { warnings: string[]; back: ()
   return (
     <>
       <div className="sd-line">
-        <button onClick={back}>
+        <ActionButton action="history" customIcon onClick={back}>
           <ArrowLeft />
           Historial
-        </button>
+        </ActionButton>
         <strong>
           Avisos · {rows.length} de {warnings.length}
         </strong>
@@ -84,10 +85,10 @@ export function SalesWarnings({ warnings, back }: { warnings: string[]; back: ()
       </div>
       <footer>
         <span role="status">{status}</span>
-        <button disabled={!rows.length} onClick={copy}>
+        <ActionButton action="copy" customIcon disabled={!rows.length} onClick={copy}>
           <Copy />
           Copiar para Excel
-        </button>
+        </ActionButton>
       </footer>
     </>
   )

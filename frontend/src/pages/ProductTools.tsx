@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState } from 'react'
 import { apiPost, apiPut, apiDelete } from '../api/http'
 import { Grid, Modal, Select, ImportFile } from './productUi'
@@ -83,8 +84,8 @@ export function CatalogEditor({
       </div>
       {notice}
       <footer>
-        <button onClick={clear}>Nuevo</button>
-        <button
+        <ActionButton action="create" onClick={clear}>Nuevo</ActionButton>
+        <ActionButton action="delete"
           disabled={busy || !del || !row.id}
           onClick={() =>
             confirm('¿Eliminar ' + row.name + '?') &&
@@ -96,8 +97,8 @@ export function CatalogEditor({
           }
         >
           Eliminar
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton action="save"
           className="primary"
           disabled={busy || !(row.id ? edit : add) || !row.name.trim()}
           onClick={() =>
@@ -114,7 +115,7 @@ export function CatalogEditor({
           }
         >
           {row.id ? 'Guardar' : 'Crear'}
-        </button>
+        </ActionButton>
       </footer>
     </Modal>
   )
@@ -137,13 +138,13 @@ export function Reports({ ids, close }: { ids: number[]; close: () => void }) {
             show(undefined)
           }}
         />
-        <button
+        <ActionButton action="list"
           className="primary"
           disabled={!prompt.trim() || busy}
           onClick={() => run(async () => show(await apiPut<Result>(base + 'reports/preview', { prompt, ids })))}
         >
           Generar listado
-        </button>
+        </ActionButton>
       </div>
       {notice}
       {result && (
@@ -152,7 +153,7 @@ export function Reports({ ids, close }: { ids: number[]; close: () => void }) {
           <Grid heads={result.headers} rows={result.rows} />
           <footer>
             {['xlsx', 'pdf', 'print'].map((a, i) => (
-              <button
+              <ActionButton action={i===0?'excel':i===1?'pdf':'print'}
                 key={a}
                 disabled={busy}
                 onClick={() => {
@@ -163,7 +164,7 @@ export function Reports({ ids, close }: { ids: number[]; close: () => void }) {
                 }}
               >
                 {['Excel', 'PDF', 'Imprimir'][i]}
-              </button>
+              </ActionButton>
             ))}
           </footer>
         </>

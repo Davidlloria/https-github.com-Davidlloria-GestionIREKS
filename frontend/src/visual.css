@@ -952,18 +952,6 @@
   #root .ui-file .ui-file-row .ui-file-browse { padding-inline: 6px; }
 }
 
-/* Acciones semánticas de las barras y de AppButton. */
-#root :is(.ui-toolbar, .ui-tools, .app-button) button[data-action],
-#root .app-button[data-action] {
-  background: color-mix(in srgb, var(--action) 13%, white);
-  border-color: color-mix(in srgb, var(--action) 38%, white);
-}
-#root button[data-action]:is([data-action='create'],[data-action='save'],[data-action='excel']) { --action: var(--ui-green); }
-#root button:is([data-action='edit'],[data-action='review'],[data-action='help']) { --action: var(--ui-amber); }
-#root button:is([data-action='reverse'],[data-action='delete']) { --action: var(--ui-red); }
-#root button:is([data-action='filter'],[data-action='reset'],[data-action='refresh']) { --action: var(--ui-teal); }
-#root button:is([data-action='report'],[data-action='history'],[data-action='analysis']) { --action: var(--ui-purple); }
-#root button:is([data-action='close'],[data-action='hide']) { --action: var(--ui-muted); }
 #root .app-button__icon { display: inline-flex; }
 #root :is(.ui-toolbar,.ui-tools) button[data-action]:is(:enabled:hover,[aria-pressed=true],.primary),
 #root .app-button[data-action]:is(:enabled:hover,[aria-pressed=true],.app-button--primary) {
@@ -981,3 +969,33 @@
   font-weight: 700;
 }
 #root .ui-list thead button:enabled:hover { color: var(--ui-blue); }
+
+/* Acciones en formularios, menús, barras y diálogos. */
+#root .app-button[data-ui-action],
+#root button[data-ui-action] {
+  --action:var(--ui-blue);
+  color:var(--action);
+  background:color-mix(in srgb,var(--action) 13%,white);
+  border-color:color-mix(in srgb,var(--action) 38%,white);
+  border-radius:var(--ui-control);
+  gap:5px;
+}
+#root button[data-ui-action]:is([data-ui-action="create"],[data-ui-action="save"],[data-ui-action="excel"],[data-ui-action="import"],[data-ui-action="csv"],[data-ui-action="signin"]) {--action:var(--ui-green)}
+#root button[data-ui-action]:is([data-ui-action="filter"],[data-ui-action="refresh"],[data-ui-action="reset"],[data-ui-action="copy"]) {--action:var(--ui-teal)}
+#root button[data-ui-action]:is([data-ui-action="analysis"],[data-ui-action="report"],[data-ui-action="assign"],[data-ui-action="classification"],[data-ui-action="history"],[data-ui-action="compare"],[data-ui-action="chart"]) {--action:var(--ui-purple)}
+#root button[data-ui-action]:is([data-ui-action="edit"],[data-ui-action="alert"],[data-ui-action="review"],[data-ui-action="help"],[data-ui-action="tools"],[data-ui-action="key"]) {--action:var(--ui-amber)}
+#root button[data-ui-action]:is([data-ui-action="delete"],[data-ui-action="reverse"]) {--action:var(--ui-red)}
+#root button[data-ui-action]:is([data-ui-action="back"],[data-ui-action="close"],[data-ui-action="logout"],[data-ui-action="hide"]) {--action:var(--ui-muted)}
+#root button[data-ui-action] > svg {
+  pointer-events:none;
+  width:17px;
+  height:17px;
+  flex:none;
+  vertical-align:middle;
+  color:inherit;
+}
+#root button[data-ui-action]:is(.primary,.app-button--primary,.ag-primary,.db-primary,.wk-ok,.sx-save,[data-ui-action="save"],[data-ui-action="signin"],[aria-pressed="true"],:enabled:hover) {
+  color:white;
+  background:var(--action);
+  border-color:var(--action);
+}

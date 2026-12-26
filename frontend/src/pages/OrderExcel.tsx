@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState } from 'react'
 import { FileSpreadsheet, Archive, FolderOpen, Save, List, CheckCircle2 } from 'lucide-react'
 import { useAsyncResource } from '../features/useAsyncResource'
@@ -105,10 +106,10 @@ export function OrderExcel({ pid, close, refresh }: Props) {
             {!saved ? (
               <>
                 <div className="di-info">
-                  <button type="button" aria-expanded={review} onClick={() => toggle(!review)}>
+                  <ActionButton action="review" customIcon type="button" aria-expanded={review} onClick={() => toggle(!review)}>
                     <List />
                     {review ? 'Ocultar artículos' : 'Revisar artículos del pedido'}
-                  </button>
+                  </ActionButton>
                 </div>
                 {review && <ExcelLines lines={p.lines} />}
                 <div className="xl-dest">
@@ -116,10 +117,10 @@ export function OrderExcel({ pid, close, refresh }: Props) {
                     <span>
                       Guardar en<b>{folder || p.folder}</b>
                     </span>
-                    <button type="button" disabled={busy} onClick={() => act('choose')}>
+                    <ActionButton action="open" customIcon type="button" disabled={busy} onClick={() => act('choose')}>
                       <FolderOpen />
                       Cambiar carpeta
-                    </button>
+                    </ActionButton>
                   </div>
                   <label>
                     Nombre del archivo
@@ -170,25 +171,25 @@ export function OrderExcel({ pid, close, refresh }: Props) {
           </div>
         )}
         <footer>
-          <button disabled={busy} type="button" onClick={close}>
+          <ActionButton action="close" disabled={busy} type="button" onClick={close}>
             {saved ? 'Cerrar' : 'Cancelar'}
-          </button>
+          </ActionButton>
           {saved ? (
             <>
-              <button type="button" disabled={busy} onClick={() => act('folder')}>
+              <ActionButton action="open" customIcon type="button" disabled={busy} onClick={() => act('folder')}>
                 <FolderOpen />
                 Abrir carpeta
-              </button>
-              <button className="primary" type="button" disabled={busy} onClick={() => act('file')}>
+              </ActionButton>
+              <ActionButton action="excel" customIcon className="primary" type="button" disabled={busy} onClick={() => act('file')}>
                 <FileSpreadsheet />
                 Abrir Excel
-              </button>
+              </ActionButton>
             </>
           ) : (
-            <button className="primary" disabled={busy || !stem || !p?.lines.length}>
+            <ActionButton action="excel" customIcon className="primary" disabled={busy || !stem || !p?.lines.length}>
               <Save />
               {busy ? 'Procesando…' : 'Exportar a Excel'}
-            </button>
+            </ActionButton>
           )}
         </footer>
       </form>

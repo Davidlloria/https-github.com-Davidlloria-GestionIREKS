@@ -31,7 +31,7 @@ export function FileField({ label, caption = label, name, placeholder, onClear, 
           {name || placeholder || 'Sin archivo seleccionado'}
         </span>
         {name && onClear && (
-          <button
+          <button data-ui-action="close"
             type="button"
             disabled={disabled}
             aria-label={'Quitar ' + label}
@@ -45,7 +45,7 @@ export function FileField({ label, caption = label, name, placeholder, onClear, 
             <X aria-hidden="true" />
           </button>
         )}
-        <button
+        <button data-ui-action="open"
           type="button"
           ref={browse}
           disabled={disabled}

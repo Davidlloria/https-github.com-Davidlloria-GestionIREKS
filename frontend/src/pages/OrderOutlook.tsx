@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useRef, useState } from 'react'
 import { Mail, FileSpreadsheet, Maximize2, Minimize2, ExternalLink, Send, FilePenLine } from 'lucide-react'
 import { apiPut } from '../api/http'
@@ -129,7 +130,7 @@ export function OrderOutlook({ pid, close, done }: Props) {
                 <b>Excel adjunto · Hoja PEDIDO</b>
                 <small>Histórico · {p.file}</small>
               </div>
-              <button type="button" onClick={() => expand(!wide)}>
+              <ActionButton action="review" customIcon type="button" onClick={() => expand(!wide)}>
                 {wide ? (
                   <>
                     <Minimize2 />
@@ -141,11 +142,11 @@ export function OrderOutlook({ pid, close, done }: Props) {
                     Ampliar
                   </>
                 )}
-              </button>
-              <button type="button" disabled={busy || used} onClick={() => act(true)}>
+              </ActionButton>
+              <ActionButton action="excel" customIcon type="button" disabled={busy || used} onClick={() => act(true)}>
                 <ExternalLink />
                 Abrir en Excel
-              </button>
+              </ActionButton>
             </div>
             <ExcelLines lines={p.lines} />
           </>
@@ -191,7 +192,7 @@ export function OrderOutlook({ pid, close, done }: Props) {
               ))}
             </div>
           )}
-          <button
+          <ActionButton action="close"
             type="button"
             disabled={busy}
             onClick={() => {
@@ -200,9 +201,9 @@ export function OrderOutlook({ pid, close, done }: Props) {
             }}
           >
             {confirming ? 'Volver' : used ? 'Cerrar' : 'Cancelar'}
-          </button>
+          </ActionButton>
           {p && (
-            <button
+            <ActionButton action="mail"
               type="button"
               disabled={busy || used}
               className={direct ? 'om-direct' : 'primary'}
@@ -215,7 +216,7 @@ export function OrderOutlook({ pid, close, done }: Props) {
                     ? 'Confirmar envío'
                     : 'Revisar envío'
                   : 'Abrir borrador en Outlook'}
-            </button>
+            </ActionButton>
           )}
         </footer>
       </form>

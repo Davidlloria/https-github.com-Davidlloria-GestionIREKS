@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useEffect, useState, type FormEvent } from 'react'
 import { History, Paperclip, ListChecks, Eye, Trash2 } from 'lucide-react'
@@ -220,7 +221,7 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
                     <a href={preview.url} download={preview.name}>
                       Descargar
                     </a>
-                    <button onClick={() => setPreview(null)}>Cerrar</button>
+                    <ActionButton action="close" onClick={() => setPreview(null)}>Cerrar</ActionButton>
                   </div>
                   {preview.pdf ? (
                     <iframe title="Documento PDF" src={preview.url} />
@@ -239,7 +240,7 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
                 </button>
                 <small>{fmt(a.size / 1024)} KB</small>
                 {!x.shortage && del && (
-                  <button
+                  <ActionButton action="delete" customIcon
                     aria-label={'Eliminar ' + a.name}
                     className="danger"
                     onClick={() =>
@@ -247,7 +248,7 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
                     }
                   >
                     <Trash2 />
-                  </button>
+                  </ActionButton>
                 )}
               </div>
             ))}
@@ -345,7 +346,7 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
               )}
               <div className="ic-bottom">
                 <span>{needProof ? 'Adjunta un justificante antes de confirmar.' : effects[act]}</span>
-                <button className="primary" disabled={needProof || (act === 'reposicion' && !candidates.length)}>
+                <ActionButton action="review" className="primary" disabled={needProof || (act === 'reposicion' && !candidates.length)}>
                   {act === 'confirm'
                     ? 'Confirmar y ajustar stock'
                     : act === 'correct'
@@ -353,7 +354,7 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
                       : act === 'claim'
                         ? 'Marcar como reclamada'
                         : 'Resolver incidencia'}
-                </button>
+                </ActionButton>
               </div>
             </>
           ) : (
@@ -384,7 +385,7 @@ export function IncidentPanel({ item: x, d, line, view, change, run }: Props) {
                   rows={2}
                   defaultValue={x.observaciones}
                 />
-                {edit && <button className="primary">Guardar cambios</button>}
+                {edit && <ActionButton action="save" className="primary">Guardar cambios</ActionButton>}
               </div>
             </>
           )}

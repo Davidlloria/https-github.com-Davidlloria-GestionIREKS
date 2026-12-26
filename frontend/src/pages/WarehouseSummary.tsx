@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useEffect, useRef, useState } from 'react'
 import {
   Warehouse,
@@ -166,16 +167,16 @@ export function WarehouseSummary({ open }: { open: () => void }) {
             </option>
           ))}
         </select>
-        <button aria-label="Actualizar almacén" onClick={reset}>
+        <ActionButton action="refresh" customIcon aria-label="Actualizar almacén" onClick={reset}>
           <RefreshCw />
-        </button>
-        <button className="db-primary" onClick={open}>
+        </ActionButton>
+        <ActionButton action="open" className="db-primary" onClick={open}>
           Ver almacén
-        </button>
+        </ActionButton>
       </div>
       {failed ? (
         <p>
-          No se pudo cargar el almacén. <button onClick={reset}>Reintentar</button>
+          No se pudo cargar el almacén. <ActionButton action="refresh" onClick={reset}>Reintentar</ActionButton>
         </p>
       ) : !data ? (
         <p>Cargando lotes…</p>

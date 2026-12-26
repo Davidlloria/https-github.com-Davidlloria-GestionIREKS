@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { AppSwitch } from '../components/AppSwitch'
 import { useRef, useState } from 'react'
 import {
@@ -351,11 +352,11 @@ export function IreksProductsPage({origin,back}:{origin?:SalesOrigin;back?:()=>v
   const match = exact || (byCode?.length===1 ? byCode[0] : undefined)
   return (
     <div className="pr ui-grid">
-      {back && (!result.data || !match) && <button onClick={back}>← Volver a {origin?.warehouse?'Almacén':'Ventas'}</button>}
+      {back && (!result.data || !match) && <ActionButton action="back" customIcon onClick={back}>← Volver a {origin?.warehouse?'Almacén':'Ventas'}</ActionButton>}
       {result.error ? (
         <p role="alert">
           {errorText(Error(result.error))}
-          <button onClick={() => reload(tick + 1)}>Reintentar</button>
+          <ActionButton action="refresh" onClick={() => reload(tick + 1)}>Reintentar</ActionButton>
         </p>
       ) : result.data ? (
         origin && !match ? <p role="alert">No hay una ficha única para {origin.code || origin.article}.</p> :
@@ -513,9 +514,9 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
   return (
     <>
       <div className="pr-actions ui-toolbar">
-        {back && <button className="pr-edit" disabled={busy||!!saving} onClick={back}>← Volver a {warehouse?'Almacén':'Ventas'}</button>}
+        {back && <ActionButton action="back" customIcon className="pr-edit" disabled={busy||!!saving} onClick={back}>← Volver a {warehouse?'Almacén':'Ventas'}</ActionButton>}
         {buttons.map(([label, Icon, allowed]) => (
-          <button
+          <ActionButton action={label==='Nuevo'?'create':label==='Eliminar'?'delete':label==='Listados'?'list':label==='Clasificación'?'classification':'product'} customIcon
             key={label}
             data-action={label === 'Nuevo' ? 'create' : label === 'Eliminar' ? 'delete' : 'open'}
             disabled={!allowed || busy || saving > 0}
@@ -534,11 +535,11 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
           >
             <Icon />
             {label}
-          </button>
+          </ActionButton>
         ))}
-        <button data-action="refresh" aria-label="Actualizar catálogo" disabled={busy || !!saving} onClick={() => void run(refresh)}>
+        <ActionButton action="refresh" customIcon data-action="refresh" aria-label="Actualizar catálogo" disabled={busy || !!saving} onClick={() => void run(refresh)}>
           <RefreshCw />
-        </button>
+        </ActionButton>
       </div>
       {(message || failed) && !modal && (
         <div role="alert">
@@ -646,14 +647,14 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
               Visibles
             </label>
             <span>{checked.length} seleccionados</span>
-            <button
+            <ActionButton action="reset"
               onClick={() => {
                 check([])
                 reset()
               }}
             >
               Limpiar
-            </button>
+            </ActionButton>
           </footer>
         </aside>
         {!p ? (
@@ -664,10 +665,10 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
               <h3 className="ui-head" data-tone="detail" aria-label="Detalle del producto">
                 <PackageCheck />
                 DETALLE DEL PRODUCTO{' '}
-                <button className="pr-id" disabled={busy || !!saving} onClick={() => open('ID')}>
+                <ActionButton action="id" customIcon className="pr-id" disabled={busy || !!saving} onClick={() => open('ID')}>
                   <Fingerprint />
                   ID
-                </button>
+                </ActionButton>
                 <small>
                   {!edit
                     ? 'Solo lectura'
@@ -693,10 +694,10 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
               <h3 className="ui-head" data-tone="classification">
                 <Package />
                 {code(p)} · {p.articulo_descripcion}
-                <button onClick={() => expand(!wide)}>
+                <ActionButton action="expand" customIcon onClick={() => expand(!wide)}>
                   {wide ? <Minimize2 /> : <Maximize2 />}
                   {wide ? 'Restaurar' : 'Ampliar'}
-                </button>
+                </ActionButton>
               </h3>
               <div className="pr-tabs ui-tabs">
                 {tabs.map((x, i) => {
@@ -739,8 +740,8 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
         <Modal title="Nuevo producto" close={close}>
           <Form p={draft} c={c} mode="new" change={(v) => create((x) => ({ ...x, ...v }))} disabled={busy} />
           <footer>
-            <button onClick={close}>Cancelar</button>
-            <button
+            <ActionButton action="close" onClick={close}>Cancelar</ActionButton>
+            <ActionButton action="create" customIcon
               className="primary"
               disabled={busy}
               onClick={() =>
@@ -759,14 +760,14 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
             >
               <Check />
               Crear producto
-            </button>
+            </ActionButton>
           </footer>
         </Modal>
       )}
       {modal === 'ID' && p && (
         <Modal title="ID del producto" close={close}>
           <input aria-label="ID del producto" readOnly value={p.articulo_id} />
-          <button
+          <ActionButton action="copy"
             onClick={() =>
               void run(async () => {
                 await navigator.clipboard.writeText(p.articulo_id)
@@ -775,7 +776,7 @@ function Desk({ initial,start,back,salesYear,warehouse }: { warehouse?:boolean;i
             }
           >
             Copiar
-          </button>
+          </ActionButton>
         </Modal>
       )}
       {modal === 'Listados' && <Reports ids={checked} close={close} />}

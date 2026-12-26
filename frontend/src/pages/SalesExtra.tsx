@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { Comparison, History, LineHistory, Quantities } from './SalesIgsa'
 import { useState } from 'react'
 import { ChartLine, ChartColumn, Box, Sigma, Euro, Weight, X } from 'lucide-react'
@@ -63,10 +64,10 @@ export function SalesExtra(p: Props) {
           {titles[mode].includes('IGSA') ? '' : ' · ' + filters.source.toUpperCase()}{' '}
           {mode !== 'buyers' && mode !== 'history' && filters.year}
           <div className="spacer" />
-          <button autoFocus onClick={close}>
+          <ActionButton action="close" customIcon autoFocus onClick={close}>
             <X />
             Cerrar
-          </button>
+          </ActionButton>
         </header>
         {mode === 'buyers' ? (
           <SalesBuyers initialYear={filters.year} row={row} />
@@ -114,7 +115,7 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
   return (
     <article className="sd-chart">
       <div className="sd-controls" role="group" aria-label="Controles del gráfico">
-        <button
+        <ActionButton action="product" customIcon
           data-action="product"
           disabled={!row}
           aria-pressed={mode === 'item'}
@@ -122,8 +123,8 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
         >
           <Box />
           Gráfico del producto
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton action="report" customIcon
           data-action="total"
           disabled={!row}
           aria-pressed={mode === 'total'}
@@ -131,14 +132,14 @@ function Graph({ series, filters, row, mode, graphMode }: Props) {
         >
           <Sigma />
           Gráfico total
-        </button>
-        <button data-action="chart" onClick={() => B(!bar)}>
+        </ActionButton>
+        <ActionButton action="chart" customIcon data-action="chart" onClick={() => B(!bar)}>
           {bar ? <ChartLine /> : <ChartColumn />}
           {bar ? 'Líneas' : 'Barras'}
-        </button>
-        <button data-action="unit" onClick={() => U(!money)}>
+        </ActionButton>
+        <ActionButton action="unit" customIcon data-action="unit" onClick={() => U(!money)}>
           {money ? <Weight /> : <Euro />}Ver {money ? 'kg' : '€'}
-        </button>
+        </ActionButton>
       </div>
       <header>
         <ChartLine />
@@ -302,9 +303,9 @@ function Browse({ mode, filters, row, refresh }: Props) {
           }}
         />
         {lines && current && (
-          <button aria-pressed={history} onClick={() => toggleHistory(!history)}>
+          <ActionButton action="history" aria-pressed={history} onClick={() => toggleHistory(!history)}>
             {history ? 'Volver al detalle' : 'Historial de la línea'}
-          </button>
+          </ActionButton>
         )}
       </div>
       {error && <p role="alert">{errorText(Error(error))}</p>}
@@ -392,7 +393,7 @@ function Browse({ mode, filters, row, refresh }: Props) {
                 <input name="resolved" type="checkbox" defaultChecked={!!current.resuelta} /> Resuelta
               </label>
               <input required name="motivo" placeholder="Motivo de la revisión" />
-              <button disabled={busy || products.loading}>Guardar revisión</button>
+              <ActionButton action="save" disabled={busy || products.loading}>Guardar revisión</ActionButton>
             </div>
             {correct && (
               <div className="sd-line">
@@ -455,7 +456,7 @@ function Analysis({ filters, row }: Props) {
         }}
       >
         <input name="question" required placeholder="Consulta sobre las ventas seleccionadas" />
-        <button disabled={busy || !can('sales', 2)}>Consultar</button>
+        <ActionButton action="search" disabled={busy || !can('sales', 2)}>Consultar</ActionButton>
       </form>
       <p>Se utiliza el proveedor de análisis configurado. {busy ? 'Consultando…' : msg}</p>
       <div className="sd-scroll">
@@ -463,7 +464,7 @@ function Analysis({ filters, row }: Props) {
       </div>
       <footer>
         {['excel', 'pdf', 'print'].map((a, i) => (
-          <button
+          <ActionButton action={i===0?'excel':i===1?'pdf':'print'}
             key={a}
             disabled={!answer || busy}
             onClick={() => {
@@ -477,7 +478,7 @@ function Analysis({ filters, row }: Props) {
             }}
           >
             {['Excel', 'PDF', 'Imprimir'][i]}
-          </button>
+          </ActionButton>
         ))}
       </footer>
     </>

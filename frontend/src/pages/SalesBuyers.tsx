@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState } from 'react'
 import { FileSpreadsheet, CalendarDays } from 'lucide-react'
 import { apiGet } from '../api/http'
@@ -103,7 +104,7 @@ export function SalesBuyers({ initialYear, row }: { initialYear: number; row?: S
             pick(undefined)
           }}
         />
-        <button
+        <ActionButton action="excel" customIcon
           disabled={result.loading || !!result.error || !rows.length || !can('sales', 2)}
           onClick={() => {
             const keys = Object.keys(rows[0])
@@ -117,7 +118,7 @@ export function SalesBuyers({ initialYear, row }: { initialYear: number; row?: S
         >
           <FileSpreadsheet />
           Excel
-        </button>
+        </ActionButton>
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="sd-scroll ui-grid">

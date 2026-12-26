@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useIgsaFlags, flagCell, productKey } from './useIgsaFlags'
 import { AppTableTotals } from '../components/AppTableTotals'
 import { useLayoutEffect, useEffect, useState, useRef } from 'react'
@@ -289,7 +290,7 @@ function Desk({
   }
   function action(key: string, label: string, disabled = false) {
     return (
-      <button
+      <ActionButton action={key==='history'?'history':key==='issues'?'alert':key==='buyers'?'users':key==='item'?'report':key==='compare'?'compare':'search'}
         disabled={disabled}
         aria-pressed={mode === key}
         onClick={() => {
@@ -298,7 +299,7 @@ function Desk({
         }}
       >
         {label}
-      </button>
+      </ActionButton>
     )
   }
   function cell(n: number, i: number, r: Row) {
@@ -341,22 +342,22 @@ function Desk({
         )}
         <div className="spacer" />
         {source === 'ireks' && (
-          <button data-action="analysis" disabled={!rows.length} onClick={() => show('analysis')}>
+          <ActionButton action="analysis" customIcon data-action="analysis" disabled={!rows.length} onClick={() => show('analysis')}>
             <Sparkles />
             Análisis
-          </button>
+          </ActionButton>
         )}
-        <button className="plus" disabled={!rows.length} onClick={() => show('excel')}>
+        <ActionButton action="excel" customIcon className="plus" disabled={!rows.length} onClick={() => show('excel')}>
           <FileSpreadsheet />
           Excel
-        </button>
-        <button onClick={() => show('tools')}>
+        </ActionButton>
+        <ActionButton action="tools" customIcon onClick={() => show('tools')}>
           <Wrench />
           Herramientas
-        </button>
-        <button data-action="refresh" aria-label="Actualizar ventas" onClick={() => refresh(tick + 1)}>
+        </ActionButton>
+        <ActionButton action="refresh" customIcon data-action="refresh" aria-label="Actualizar ventas" onClick={() => refresh(tick + 1)}>
           <RefreshCw />
-        </button>
+        </ActionButton>
       </nav>
       <div className="sd-fields">
         <label>
@@ -399,10 +400,10 @@ function Desk({
             onChange={(e) => T(e.target.value)}
           />
         </label>
-        <button aria-pressed={expanded} onClick={() => expand(!expanded)}>
+        <ActionButton action="filter" customIcon aria-pressed={expanded} onClick={() => expand(!expanded)}>
           <SlidersHorizontal />
           Filtros{maker || family || sub ? ' •' : ''}
-        </button>
+        </ActionButton>
       </div>
       {expanded && (
         <div className="sd-fields">
@@ -416,7 +417,7 @@ function Desk({
             H('')
           })}
           {opt('Subfamilia', subs.data, sub, H)}
-          <button
+          <ActionButton action="reset"
             onClick={() => {
               F('')
               G('')
@@ -429,7 +430,7 @@ function Desk({
             }}
           >
             Limpiar filtros
-          </button>
+          </ActionButton>
         </div>
       )}
       <article className="sd-report ui-grid">
@@ -523,9 +524,9 @@ function Desk({
             }}
           >
             <strong>{selected.nombre}</strong>
-            <button disabled={!openProduct} onClick={() => open(selected)}>
+            <ActionButton action="product" disabled={!openProduct} onClick={() => open(selected)}>
               Abrir ficha del producto
-            </button>
+            </ActionButton>
             {action('buyers', 'Ver clientes compradores')}
             {action('item', 'Ver gráfico')}
             {igsa && (

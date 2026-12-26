@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useState, type FormEvent } from 'react'
 import { Sheet, Upload, Check, X, ArrowLeft } from 'lucide-react'
@@ -137,7 +138,7 @@ export function CadelsaImport({ warehouses, close, done }: Props) {
           <>
             <div className="di-info">
               <b>{file?.name}</b>
-              <button
+              <ActionButton action="open" customIcon
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -148,7 +149,7 @@ export function CadelsaImport({ warehouses, close, done }: Props) {
                 }}
               >
                 <ArrowLeft /> Cambiar archivo
-              </button>
+              </ActionButton>
             </div>
             <div className="di-tabs">
               {[
@@ -165,14 +166,14 @@ export function CadelsaImport({ warehouses, close, done }: Props) {
             </div>
             <div className="di-info">
               <b>Artículos del pedido</b>
-              <button
+              <ActionButton action="filter"
                 type="button"
                 aria-pressed={only}
                 disabled={!issues.length || busy}
                 onClick={() => setOnly(!only)}
               >
                 {only ? 'Ver todas las líneas' : 'Solo incidencias'}
-              </button>
+              </ActionButton>
             </div>
             <div className="od-scroll">
               <table aria-label="Artículos de Cadelsa">
@@ -223,14 +224,14 @@ export function CadelsaImport({ warehouses, close, done }: Props) {
           </div>
         )}
         <footer>
-          <button type="button" disabled={busy} onClick={close}>
+          <ActionButton action="close" customIcon type="button" disabled={busy} onClick={close}>
             <X />
             Cancelar
-          </button>
-          <button className="primary" disabled={blocked}>
+          </ActionButton>
+          <ActionButton action={preview?'import':'review'} customIcon className="primary" disabled={blocked}>
             {preview ? <Check /> : <Upload />}
             {busy ? 'Procesando…' : preview ? 'Importar pedido' : 'Vista previa'}
-          </button>
+          </ActionButton>
         </footer>
       </form>
     </div>

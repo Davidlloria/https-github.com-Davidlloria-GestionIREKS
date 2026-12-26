@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { ProductOrders } from './ProductOrders'
 import { Plus, Pencil, Trash2, Copy, CalendarRange } from 'lucide-react'
 import { useState, useRef } from 'react'
@@ -125,7 +126,7 @@ function Activity({ p, tab,salesYear }: Props) {
               <>
                 <input type="date" aria-label="Desde" value={from} onChange={(e) => start(e.target.value)} />
                 <input type="date" aria-label="Hasta" value={to} onChange={(e) => end(e.target.value)} />
-                <button
+                <ActionButton action="calendar" customIcon
                   className="pr-edit"
                   onClick={() => {
                     const y = from.slice(0, 4) || String(year)
@@ -134,8 +135,8 @@ function Activity({ p, tab,salesYear }: Props) {
                   }}
                 >
                   <CalendarRange /> Año completo
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton action="history" customIcon
                   className="pr-edit"
                   onClick={() => {
                     start('')
@@ -144,7 +145,7 @@ function Activity({ p, tab,salesYear }: Props) {
                 >
                   <CalendarRange />
                   Todo el histórico
-                </button>
+                </ActionButton>
               </>
             )}
       </div>
@@ -239,7 +240,7 @@ function Prices({ p }: { p: Product }) {
             <option key={x.id}>{x.tarifa_ano}</option>
           ))}
         </select>
-        <button
+        <ActionButton action="create" customIcon
           className="pr-new"
           disabled={!add || busy}
           onClick={() =>
@@ -255,12 +256,12 @@ function Prices({ p }: { p: Product }) {
         >
           <Plus />
           Añadir tarifa
-        </button>
-        <button className="pr-edit" disabled={!edit || !current || busy} onClick={() => open(current)}>
+        </ActionButton>
+        <ActionButton action="edit" customIcon className="pr-edit" disabled={!edit || !current || busy} onClick={() => open(current)}>
           <Pencil />
           Editar
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton action="delete" customIcon
           className="pr-delete"
           disabled={!del || !current || busy}
           onClick={() =>
@@ -269,8 +270,8 @@ function Prices({ p }: { p: Product }) {
         >
           <Trash2 />
           Eliminar
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton action="copy" customIcon
           className="pr-copy"
           disabled={!rows.length || !indices.length}
           onClick={() =>
@@ -283,7 +284,7 @@ function Prices({ p }: { p: Product }) {
         >
           <Copy />
           Copiar filas ({rows.length ? indices.length : 0})
-        </button>
+        </ActionButton>
       </div>
       {loading ? (
         <p>Cargando…</p>
@@ -349,9 +350,9 @@ function Prices({ p }: { p: Product }) {
             ) : (
               <p role="alert">El producto no tiene un peso de envase válido.</p>
             )}
-            <button className="primary" disabled={busy || !(weight > 0)}>
+            <ActionButton action="save" className="primary" disabled={busy || !(weight > 0)}>
               Guardar tarifa
-            </button>
+            </ActionButton>
           </form>
         </Modal>
       )}

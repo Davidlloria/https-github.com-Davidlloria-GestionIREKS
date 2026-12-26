@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState } from 'react'
 import { CircleCheck, TriangleAlert, ArrowRight } from 'lucide-react'
 import { fmt, date, type Incident } from './orderLedger'
@@ -86,9 +87,9 @@ export function LotSummary({ lot, cases, visit }: Props & { visit: (id: string) 
       ) : (
         <span title={text}>{text}</span>
       )}
-      <button onClick={() => visit(current.incidencia_id)}>
+      <ActionButton action="alert" customIcon onClick={() => visit(current.incidencia_id)}>
         Ver en Incidencias <ArrowRight />
-      </button>
+      </ActionButton>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { oldestFirst, round, type Candidate } from './receiptAllocation'
 import { useState } from 'react'
 import { ArrowLeftRight, History, ListOrdered, RefreshCw, RotateCcw } from 'lucide-react'
@@ -49,7 +50,7 @@ export function ReceiptSplit(props: Props) {
         ) : (
           <div className="rs-row">
             {query.error || 'Consultando pedidos de destino…'}
-            <button onClick={props.close}>Cerrar</button>
+            <ActionButton action="close" onClick={props.close}>Cerrar</ActionButton>
           </div>
         )}
       </div>
@@ -233,7 +234,7 @@ function Editor({
               : 'Comprobar antes de confirmar'}
         </b>
         {editing && (
-          <button
+          <ActionButton action="history" customIcon
             className="rs-violet"
             disabled={!rows.length}
             onClick={() => {
@@ -244,13 +245,13 @@ function Editor({
           >
             <ListOrdered />
             Priorizar antiguos
-          </button>
+          </ActionButton>
         )}
         {stage !== 'review' && (
-          <button onClick={() => setStage(editing ? 'history' : 'edit')}>
+          <ActionButton action="history" customIcon onClick={() => setStage(editing ? 'history' : 'edit')}>
             <History />
             {editing ? 'Historial' : 'Volver al reparto'}
-          </button>
+          </ActionButton>
         )}
       </div>
       {stage === 'history' ? (
@@ -401,16 +402,16 @@ function Editor({
         </div>
       )}
       <footer>
-        <button
+        <ActionButton action="back"
           onClick={() => {
             if (discard()) close()
           }}
         >
           Resolver después
-        </button>
+        </ActionButton>
         {editing && (
           <>
-            <button
+            <ActionButton action="refresh" customIcon
               onClick={() => {
                 if (
                   confirm(
@@ -422,18 +423,18 @@ function Editor({
             >
               <RefreshCw />
               Reevaluar pendientes
-            </button>
-            <button onClick={reset}>
+            </ActionButton>
+            <ActionButton action="reset" customIcon onClick={reset}>
               <RotateCcw />
               Restablecer
-            </button>
+            </ActionButton>
           </>
         )}
-        {stage === 'review' && <button onClick={() => setStage('edit')}>Volver a editar</button>}
+        {stage === 'review' && <ActionButton action="edit" onClick={() => setStage('edit')}>Volver a editar</ActionButton>}
         {stage !== 'history' && (
-          <button className="primary" disabled={!!error} onClick={() => (editing ? setStage('review') : save())}>
+          <ActionButton action={editing?'review':'save'} className="primary" disabled={!!error} onClick={() => (editing ? setStage('review') : save())}>
             {editing ? 'Revisar reparto' : 'Confirmar reparto'}
-          </button>
+          </ActionButton>
         )}
       </footer>
     </fieldset>

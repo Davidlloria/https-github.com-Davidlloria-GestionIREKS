@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { type FormEvent } from 'react'
 import { apiPut } from '../api/http'
 
@@ -135,13 +136,13 @@ export function OrderDialog({ task, o, d, orders, close, run, busy, msg }: Props
           </div>
         )}
         <footer>
-          <button type="button" disabled={busy} onClick={close}>
+          <ActionButton action="close" type="button" disabled={busy} onClick={close}>
             Cerrar
-          </button>
+          </ActionButton>
           {k !== 'Ayuda' && (
-            <button className="primary" disabled={busy}>
+            <ActionButton action="save" className="primary" disabled={busy}>
               {busy ? 'Procesando…' : 'Guardar'}
-            </button>
+            </ActionButton>
           )}
         </footer>
       </form>

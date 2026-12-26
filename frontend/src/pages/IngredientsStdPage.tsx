@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useMemo, useState } from 'react'
 
 import { getStdIngredient, listStdIngredientPrices, listStdIngredients } from '../api/ingredients'
@@ -139,19 +140,19 @@ export function IngredientsStdPage() {
         </div>
 
         <div className="toolbar ingredients-std-actions" aria-label="Acciones de materias primas">
-          <button type="button" className="action-btn action-btn-success" disabled>
+          <ActionButton action="create" type="button" className="action-btn action-btn-success" disabled>
             Nuevo
-          </button>
-          <button type="button" className="action-btn action-btn-warning" disabled>
+          </ActionButton>
+          <ActionButton action="edit" type="button" className="action-btn action-btn-warning" disabled>
             Editar
-          </button>
-          <button type="button" className="action-btn action-btn-danger" disabled>
+          </ActionButton>
+          <ActionButton action="delete" type="button" className="action-btn action-btn-danger" disabled>
             Eliminar
-          </button>
-          <button type="button" className="action-btn" disabled>
+          </ActionButton>
+          <ActionButton action="import" type="button" className="action-btn" disabled>
             Importar Excel/CSV
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton action="refresh"
             type="button"
             className="action-btn"
             onClick={() => {
@@ -160,7 +161,7 @@ export function IngredientsStdPage() {
             }}
           >
             Refrescar
-          </button>
+          </ActionButton>
         </div>
 
         <div className="ingredients-std-filters">

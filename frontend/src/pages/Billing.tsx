@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { AppTableTotals } from '../components/AppTableTotals'
 import { useEffect, useRef, useState } from 'react'
 import { Pencil, Calculator, Delete } from 'lucide-react'
@@ -268,9 +269,9 @@ function Editor({
                 {l ? (
                   <>
                     <Rate l={l} />
-                    <button disabled={!l.rate} onClick={() => change('precio_unitario', fixed(l.rate!))}>
+                    <ActionButton action="save" disabled={!l.rate} onClick={() => change('precio_unitario', fixed(l.rate!))}>
                       Aplicar tarifa
-                    </button>
+                    </ActionButton>
                   </>
                 ) : (
                   'Comprobando tarifa…'
@@ -328,7 +329,7 @@ function Editor({
         </div>
         <footer>
           {item && (
-            <button
+            <ActionButton action="keyboard" customIcon
               aria-pressed={pad}
               onClick={() => {
                 toggle(!pad)
@@ -337,12 +338,12 @@ function Editor({
             >
               <Calculator />
               Teclado numérico
-            </button>
+            </ActionButton>
           )}
-          <button onClick={close}>Cancelar</button>
-          <button className="primary" disabled={!plan || !!error} onClick={save}>
+          <ActionButton action="close" onClick={close}>Cancelar</ActionButton>
+          <ActionButton action="save" className="primary" disabled={!plan || !!error} onClick={save}>
             {busy ? 'Guardando…' : 'Guardar cambios'}
-          </button>
+          </ActionButton>
         </footer>
       </fieldset>
     </dialog>
@@ -384,19 +385,19 @@ export function Billing({ id, edit, refresh }: Props) {
     <>
       <Stats bill={bill} />
       <div className="od-tools bi-tools">
-        <button disabled={!edit} onClick={() => open('header')}>
+        <ActionButton action="edit" disabled={!edit} onClick={() => open('header')}>
           Cabecera
-        </button>
+        </ActionButton>
         <span>
           Alb. {h.albaran_numero} · {date(h.factura_fecha)}
         </span>
-        <button aria-pressed={only} onClick={() => filter(!only)}>
+        <ActionButton action="review" aria-pressed={only} onClick={() => filter(!only)}>
           {only ? 'Ver todas' : 'Revisar precios · ' + flagged.length}
-        </button>
-        <button className="primary" disabled={!edit || !l} onClick={() => open(l.item_id)}>
+        </ActionButton>
+        <ActionButton action="edit" customIcon className="primary" disabled={!edit || !l} onClick={() => open(l.item_id)}>
           <Pencil />
           Editar línea
-        </button>
+        </ActionButton>
       </div>
       <div className="od-scroll">
         <table className="bi-table">
@@ -493,10 +494,10 @@ export function Billing({ id, edit, refresh }: Props) {
             }}
           >
             <b>{l.articulo_descripcion}</b>
-            <button autoFocus disabled={!edit} onClick={() => open(l.item_id)}>
+            <ActionButton action="edit" autoFocus disabled={!edit} onClick={() => open(l.item_id)}>
               Editar línea
-            </button>
-            <button onClick={() => menu(false)}>Cerrar</button>
+            </ActionButton>
+            <ActionButton action="close" onClick={() => menu(false)}>Cerrar</ActionButton>
           </div>
         </div>
       )}

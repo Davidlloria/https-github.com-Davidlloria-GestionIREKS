@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { AppPanelHeader } from '../components/AppPanelHeader'
 import { GraduationCap as CatalogIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -166,18 +167,18 @@ export function CoursesPage() {
         <section className="courses-detail-panel">
           <section className="courses-detail-module">
             <div className="courses-actions-bar" aria-label="Acciones de curso">
-              <button type="button" className="courses-action-btn courses-action-btn-success" disabled>
+              <ActionButton action="create" type="button" className="courses-action-btn courses-action-btn-success" disabled>
                 Nuevo
-              </button>
-              <button type="button" className="courses-action-btn courses-action-btn-danger" disabled>
+              </ActionButton>
+              <ActionButton action="delete" type="button" className="courses-action-btn courses-action-btn-danger" disabled>
                 Eliminar
-              </button>
-              <button type="button" className="courses-action-btn courses-action-btn-outline" disabled>
+              </ActionButton>
+              <ActionButton action="import" type="button" className="courses-action-btn courses-action-btn-outline" disabled>
                 Importar Excel/CSV
-              </button>
-              <button type="button" className="courses-action-btn courses-action-btn-outline" disabled>
+              </ActionButton>
+              <ActionButton action="refresh" type="button" className="courses-action-btn courses-action-btn-outline" disabled>
                 Refrescar
-              </button>
+              </ActionButton>
             </div>
 
             <AppPanelHeader title="Detalle de curso" icon={CatalogIcon} detail />
@@ -237,27 +238,27 @@ export function CoursesPage() {
                 {activeTab === 'attendees' && (
                   <div className="courses-attendees-panel">
                     <div className="courses-attendees-toolbar" aria-label="Acciones de asistentes">
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-success" disabled>
+                      <ActionButton action="create" type="button" className="courses-attendees-btn courses-attendees-btn-success" disabled>
                         Añadir
-                      </button>
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-danger" disabled>
+                      </ActionButton>
+                      <ActionButton action="delete" type="button" className="courses-attendees-btn courses-attendees-btn-danger" disabled>
                         Eliminar
-                      </button>
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
+                      </ActionButton>
+                      <ActionButton action="import" type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
                         Importar
-                      </button>
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
+                      </ActionButton>
+                      <ActionButton action="excel" type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
                         Exportar Excel
-                      </button>
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
+                      </ActionButton>
+                      <ActionButton action="pdf" type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
                         Exportar PDF
-                      </button>
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
+                      </ActionButton>
+                      <ActionButton action="review" type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
                         Consentimientos
-                      </button>
-                      <button type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
+                      </ActionButton>
+                      <ActionButton action="report" type="button" className="courses-attendees-btn courses-attendees-btn-outline" disabled>
                         Certificado
-                      </button>
+                      </ActionButton>
                       <span className="surface-chip">
                         {detailQuery.data.attendees.length}/{detailQuery.data.attendees.length}
                       </span>

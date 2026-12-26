@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileText, FolderOpen, Mail, MessageCircle, Link2, X } from 'lucide-react'
 import { useState } from 'react'
 import { apiGet, apiPut } from '../api/http'
@@ -110,7 +111,7 @@ export function Documents({
         }}
       />
       <div className="pr-tools">
-        <button
+        <ActionButton action="attach" customIcon
           disabled={!edit || busy}
           onClick={() => {
             choose('')
@@ -119,9 +120,9 @@ export function Documents({
         >
           <Link2 />
           Vincular ficha
-        </button>
+        </ActionButton>
         {['open', 'folder', 'mail', 'chat'].map((cmd, i) => (
-          <button
+          <ActionButton action={cmd==='mail'?'mail':cmd==='folder'?'open':cmd==='chat'?'chat':'pdf'} customIcon
             key={cmd}
             data-action={cmd}
             disabled={!edit || busy || !ids.length || (cmd !== 'mail' && ids.length !== 1)}
@@ -136,14 +137,14 @@ export function Documents({
               ][i]
             }
             {['Abrir PDF', 'Carpeta', 'Correo', 'WhatsApp'][i]}
-          </button>
+          </ActionButton>
         ))}
         {ids.length} seleccionadas{' '}
         {ids.length > 0 && (
-          <button onClick={() => attach({})}>
+          <ActionButton action="reset" customIcon onClick={() => attach({})}>
             <X />
             Limpiar
-          </button>
+          </ActionButton>
         )}
       </div>
       {modal && (
@@ -193,13 +194,13 @@ export function Documents({
               <textarea placeholder="Mensaje" value={body} onChange={(e) => write(e.target.value)} />
             </>
           )}
-          <button
+          <ActionButton action="mail"
             className="primary"
             disabled={busy || (modal === 'Vincular' && !doc)}
             onClick={() => act(modal === 'Correo' ? 'mail' : modal === 'WhatsApp' ? 'chat' : modal)}
           >
             {modal === 'Correo' ? 'Abrir borrador' : modal === 'WhatsApp' ? 'Abrir WhatsApp' : 'Vincular'}
-          </button>
+          </ActionButton>
         </Modal>
       )}
     </>

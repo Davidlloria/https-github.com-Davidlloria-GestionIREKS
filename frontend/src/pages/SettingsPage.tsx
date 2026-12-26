@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { FileField } from '../components/FileField'
 import { useMemo, useState } from 'react'
 import {
@@ -401,9 +402,9 @@ export function SettingsPage() {
 
             <div className="related-block">
               <h3>Integridad</h3>
-              <button type="button" className="action-btn" onClick={runIntegrity} disabled={integrityLoading}>
+              <ActionButton action="review" type="button" className="action-btn" onClick={runIntegrity} disabled={integrityLoading}>
                 {integrityLoading ? 'Comprobando...' : 'Ejecutar integrity_check'}
-              </button>
+              </ActionButton>
               {!!integrityError && <div className="state">Error: {integrityError}</div>}
               {!!integrityRun && (
                 <div className="state">
@@ -415,15 +416,15 @@ export function SettingsPage() {
             <div className="related-block">
               <h3>Mantenimiento</h3>
               <div className="toolbar">
-                <button
+                <ActionButton action="tools"
                   type="button"
                   className="action-btn"
                   onClick={() => runMaintenanceAction(runMaintenanceRepairContactLinks, 'Revision de enlaces')}
                   disabled={maintenanceActionLoading}
                 >
                   {maintenanceActionLoading ? 'Ejecutando...' : 'Reparar enlaces'}
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton action="create"
                   type="button"
                   className="action-btn"
                   onClick={() =>
@@ -435,15 +436,15 @@ export function SettingsPage() {
                   disabled={maintenanceActionLoading}
                 >
                   {maintenanceActionLoading ? 'Ejecutando...' : 'Crear clientes faltantes'}
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton action="tools"
                   type="button"
                   className="action-btn"
                   onClick={() => runMaintenanceAction(runMaintenanceOptimize, 'Optimizacion')}
                   disabled={maintenanceActionLoading}
                 >
                   {maintenanceActionLoading ? 'Ejecutando...' : 'Optimizar BD'}
-                </button>
+                </ActionButton>
               </div>
               <div className="form-grid">
                 <label>
@@ -458,14 +459,14 @@ export function SettingsPage() {
                 </label>
               </div>
               <div className="toolbar">
-                <button
+                <ActionButton action="save"
                   type="button"
                   className="action-btn"
                   onClick={runBackup}
                   disabled={maintenanceActionLoading}
                 >
                   {maintenanceActionLoading ? 'Ejecutando...' : 'Crear backup'}
-                </button>
+                </ActionButton>
               </div>
               {!!maintenanceActionMessage && <div className="state">{maintenanceActionMessage}</div>}
               {!!maintenanceActionError && <div className="state">Error: {maintenanceActionError}</div>}
@@ -574,14 +575,14 @@ export function SettingsPage() {
               </label>
             </div>
             <div className="toolbar">
-              <button
+              <ActionButton action="save"
                 type="button"
                 className="action-btn"
                 onClick={saveProviderJsonConfig}
                 disabled={providerEditLoading}
               >
                 {providerEditLoading ? 'Guardando...' : 'Guardar JSON proveedor'}
-              </button>
+              </ActionButton>
             </div>
             {!!providerEditMessage && <div className="state">{providerEditMessage}</div>}
             {!!providerEditError && <div className="state">Error: {providerEditError}</div>}
@@ -597,14 +598,14 @@ export function SettingsPage() {
                 placeholder="Ej: 5"
                 disabled={warehouseSaveLoading}
               />
-              <button
+              <ActionButton action="save"
                 type="button"
                 className="action-btn"
                 onClick={saveWarehouseThreshold}
                 disabled={warehouseSaveLoading}
               >
                 {warehouseSaveLoading ? 'Guardando...' : 'Guardar umbral'}
-              </button>
+              </ActionButton>
             </div>
             {!!warehouseSaveMessage && <div className="state">{warehouseSaveMessage}</div>}
             {!!warehouseSaveError && <div className="state">Error: {warehouseSaveError}</div>}
@@ -635,14 +636,14 @@ export function SettingsPage() {
               </label>
             </div>
             <div className="toolbar">
-              <button
+              <ActionButton action="save"
                 type="button"
                 className="action-btn"
                 onClick={saveOrdersMailSettings}
                 disabled={ordersMailSaveLoading}
               >
                 {ordersMailSaveLoading ? 'Guardando...' : 'Guardar orders_mail'}
-              </button>
+              </ActionButton>
             </div>
             {!!ordersMailSaveMessage && <div className="state">{ordersMailSaveMessage}</div>}
             {!!ordersMailSaveError && <div className="state">Error: {ordersMailSaveError}</div>}
@@ -705,14 +706,14 @@ export function SettingsPage() {
                   />
                 </div>
                 <div className="toolbar">
-                  <button
+                  <ActionButton action="import"
                     type="button"
                     className="action-btn"
                     onClick={runOrdersJsonImport}
                     disabled={importOrdersLoading}
                   >
                     {importOrdersLoading ? 'Importando...' : 'Importar JSON'}
-                  </button>
+                  </ActionButton>
                 </div>
                 {!!importOrdersMessage && <div className="state">{importOrdersMessage}</div>}
                 {!!importOrdersError && <div className="state">Error: {importOrdersError}</div>}

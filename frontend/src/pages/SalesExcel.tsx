@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useState, useRef, useEffect } from 'react'
 import { FileSpreadsheet, FolderOpen, Settings2, RefreshCw, Table2 } from 'lucide-react'
 import type { SalesAnnualSummaryRow as Row } from '../types/api'
@@ -169,7 +170,7 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
         <section>
           <div className="sx-bar">
             <Table2 /> TABLAS IREKS
-            <button disabled={busy} onClick={back}>Volver</button>
+            <ActionButton action="back" disabled={busy} onClick={back}>Volver</ActionButton>
           </div>
           <p>Se exportarán todos los lotes de importación y las ventas mensuales originales en hojas separadas, sin aplicar los filtros de pantalla.</p>
         </section>
@@ -177,29 +178,29 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
       <section>
         <div className="sx-bar">
           <Settings2 /> CONFIGURACIÓN <span>{rows.length} productos</span>
-          <button disabled={busy} onClick={() => change(() => refresh(tick + 1))}>
+          <ActionButton action="refresh" customIcon disabled={busy} onClick={() => change(() => refresh(tick + 1))}>
             <RefreshCw />
             Actualizar
-          </button>
+          </ActionButton>
         </div>
         <fieldset disabled={busy}>
           <div>
-            <button
+            <ActionButton action="list"
               aria-pressed={!advanced}
               onClick={() => {
                 if (advanced) change(() => mode(false))
               }}
             >
               Listado en pantalla
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton action="report"
               aria-pressed={advanced}
               onClick={() => {
                 if (!advanced) change(() => mode(true))
               }}
             >
               Informe avanzado
-            </button>
+            </ActionButton>
             {advanced && (
               <>
                 <label>
@@ -212,9 +213,9 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
                     ))}
                   </select>
                 </label>
-                <button onClick={() => change(() => direction(!desc))}>
+                <ActionButton action="sort" onClick={() => change(() => direction(!desc))}>
                   {desc ? '↓ Descendente' : '↑ Ascendente'}
-                </button>
+                </ActionButton>
               </>
             )}
           </div>
@@ -294,7 +295,7 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
               Carpeta
               <input readOnly value={preview?.folder ?? ''} title={preview?.folder} />
             </label>
-            <button
+            <ActionButton action="open" customIcon
               onClick={() =>
                 void run(async () => {
                   if (preview) {
@@ -306,7 +307,7 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
             >
               <FolderOpen />
               Elegir
-            </button>
+            </ActionButton>
             <label>
               Archivo
               <input value={name} onChange={(e) => rename(e.target.value)} />
@@ -322,7 +323,7 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
               Guardado en {saved.path} {saved.warning}
             </span>
             {['file', 'folder'].map((k, i) => (
-              <button
+              <ActionButton action={i?'open':'excel'}
                 key={k}
                 disabled={busy}
                 onClick={() =>
@@ -332,7 +333,7 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
                 }
               >
                 {i ? 'Abrir carpeta' : 'Abrir Excel'}
-              </button>
+              </ActionButton>
             ))}
           </>
         ) : (
@@ -341,10 +342,10 @@ export function Excel({ filters, rows, filterLabels, back }: { back?: () => void
               <input type="checkbox" checked={auto} onChange={(e) => openAfter(e.target.checked)} />
               Abrir al terminar
             </label>
-            <button disabled={!preview || busy || !name.trim()} className="sx-save" onClick={() => void run(save)}>
+            <ActionButton action="excel" customIcon disabled={!preview || busy || !name.trim()} className="sx-save" onClick={() => void run(save)}>
               <FileSpreadsheet />
               {busy ? 'Procesando…' : 'Exportar a Excel'}
-            </button>
+            </ActionButton>
           </>
         )}
       </div>

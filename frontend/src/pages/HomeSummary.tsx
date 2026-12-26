@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useEffect, useState, type CSSProperties } from 'react'
 import {
   CalendarDays,
@@ -184,7 +185,7 @@ export function HomeSummary({ agenda, open }: { agenda: () => void; open: (v: Vi
         {error ? (
           <>
             <p>No se pudo cargar el resumen.</p>
-            <button onClick={refresh}>Reintentar</button>
+            <ActionButton action="refresh" onClick={refresh}>Reintentar</ActionButton>
           </>
         ) : (
           'Cargando resumen…'
@@ -210,9 +211,9 @@ export function HomeSummary({ agenda, open }: { agenda: () => void; open: (v: Vi
             month: 'long',
             year: 'numeric',
           })}
-          <button aria-label="Actualizar resumen" onClick={refresh}>
+          <ActionButton action="refresh" customIcon aria-label="Actualizar resumen" onClick={refresh}>
             <RefreshCw />
-          </button>
+          </ActionButton>
         </span>
       </div>
       <div className="hs-stats">
@@ -271,9 +272,9 @@ export function HomeSummary({ agenda, open }: { agenda: () => void; open: (v: Vi
         <article className="hs-activities">
           <div className="hs-flex">
             <h3>Hoy y pendientes</h3>
-            <button onClick={agenda}>
+            <ActionButton action="calendar" customIcon onClick={agenda}>
               Ver agenda <ArrowRight />
-            </button>
+            </ActionButton>
           </div>
           {data.activities.length ? (
             data.activities.map((r, i) => (

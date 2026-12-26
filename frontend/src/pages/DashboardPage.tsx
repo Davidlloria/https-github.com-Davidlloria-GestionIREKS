@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/AppButton'
 import { useCan, useSession } from '../session'
 import { SalesSummary } from './SalesSummary'
 import { WarehouseSummary } from './WarehouseSummary'
@@ -283,7 +284,7 @@ function Agenda({
         >
           <ChevronRight />
         </button>
-        <button onClick={() => select(today)}>Hoy</button>
+        <ActionButton action="calendar" onClick={() => select(today)}>Hoy</ActionButton>
         <span>
           {visible.length} {visible.length === 1 ? 'actividad' : 'actividades'}
         </span>
@@ -414,9 +415,9 @@ function Agenda({
           <header>
             <h3>Detalle de actividad</h3>
             {detail && (
-              <button className="ag-edit" disabled={!can('agenda', 12)} onClick={() => edit(detail)}>
+              <ActionButton action="edit" className="ag-edit" disabled={!can('agenda', 12)} onClick={() => edit(detail)}>
                 Editar actividad
-              </button>
+              </ActionButton>
             )}
           </header>
           {detail ? (
@@ -509,14 +510,14 @@ function Overview({ mode }: { mode: Mode }) {
         </div>
         {mode === 'agenda' ? (
           <>
-            <button className="db-primary" disabled={!can('agenda', 2)} onClick={() => setEditor('new')}>
+            <ActionButton action="create" customIcon className="db-primary" disabled={!can('agenda', 2)} onClick={() => setEditor('new')}>
               <Plus />
               Nueva actividad
-            </button>
-            <button disabled={!data} onClick={() => setFull(true)}>
+            </ActionButton>
+            <ActionButton action="calendar" customIcon disabled={!data} onClick={() => setFull(true)}>
               <CalendarDays />
               Ver agenda completa
-            </button>
+            </ActionButton>
           </>
         ) : (
           <>
@@ -550,13 +551,13 @@ function Overview({ mode }: { mode: Mode }) {
             </select>
           </>
         )}
-        <button aria-label="Actualizar resumen" title="Actualizar" onClick={retry}>
+        <ActionButton action="refresh" customIcon aria-label="Actualizar resumen" title="Actualizar" onClick={retry}>
           <RefreshCw />
-        </button>
+        </ActionButton>
       </header>
       {error ? (
         <div className="db-empty" role="alert">
-          No se pudo cargar el resumen de {title}.<button onClick={retry}>Reintentar</button>
+          No se pudo cargar el resumen de {title}.<ActionButton action="refresh" onClick={retry}>Reintentar</ActionButton>
         </div>
       ) : !data ? (
         <div className="db-empty" role="status">
@@ -649,14 +650,14 @@ export function DashboardPage({ onChangeView }: { onChangeView: (view: ViewKey) 
               <UserRound />
               <span>{session.account.name}</span>
             </b>
-            <button onClick={session.change}>
+            <ActionButton action="key" customIcon onClick={session.change}>
               <KeyRound />
               Contraseña
-            </button>
-            <button onClick={session.logout}>
+            </ActionButton>
+            <ActionButton action="logout" customIcon onClick={session.logout}>
               <LogOut />
               Cerrar sesión
-            </button>
+            </ActionButton>
           </div>
         )}
       </aside>
