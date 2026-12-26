@@ -155,18 +155,33 @@ def automatic(r):
     return mode == "auto" if mode else not r.merma_pct
 
 
+def final_process(r, lines):
+    primary = params(r).get("recipe_primary_process", "Masa final")
+    return (
+        primary
+        if any(x.proceso_nombre == primary for x in lines)
+        else next((x.proceso_nombre for x in lines), primary)
+    )
+
+
 def pack(r, lines):
     s = RecipeService()
     processes = {x.proceso_nombre for x in lines}
     return dict(
         rich=safe_process(params(r).get("proceso_rich_html") or ""),
+        primary=params(r).get("recipe_primary_process", "Masa final"),
+        extras={
+            k: v
+            for k, v in json.loads(r.escandallo_detalle_json or "{}").items()
+            if k.split("::")[-1] in ("costes_fijos", "costes_variables", "otros_costes")
+        },
         automatic=automatic(r),
         nutrition=nutrition(s, lines, r.masa_total_g),
         sheets={
             p: [x.model_dump() for x in s.build_process_cost_sheet(lines, p)]
             for p in processes
         },
-        loss=s.suggest_baking_loss(lines, "Masa final", r.peso_pieza_g),
+        loss=s.suggest_baking_loss(lines, final_process(r, lines), r.peso_pieza_g),
         receta=r.model_dump(
             exclude={"parametros_elaboracion_json", "escandallo_detalle_json"}
         ),
@@ -195,6 +210,19 @@ def calculate(s: RecipeService, body, key=None, save=False):
             if field in raw:
                 values[field] = raw[field]
         r = Receta.model_validate(dict(values, id=key))
+        if original and original.es_base != r.es_base:
+            raise ValueError("Utilice Adaptar a cliente para crear una variante")
+        if original:
+            r.codigo_receta = original.codigo_receta
+        elif save:
+            prefix = "B" if r.es_base else "C"
+            numbers = [
+                int(x.codigo_receta[1:])
+                for x in s.list_recipes()
+                if x.codigo_receta.startswith(prefix)
+                and x.codigo_receta[1:].isdecimal()
+            ]
+            r.codigo_receta = f"{prefix}{max(numbers, default=0) + 1:03d}"
         if save:
             if not r.nombre.strip():
                 raise ValueError("Indique el nombre")
@@ -244,7 +272,8 @@ def calculate(s: RecipeService, body, key=None, save=False):
         lines = s.sync_line_categories(lines)
         if auto:
             r.merma_pct = (
-                s.suggest_baking_loss(lines, "Masa final", r.peso_pieza_g) or 0
+                s.suggest_baking_loss(lines, final_process(r, lines), r.peso_pieza_g)
+                or 0
             )
         if not 0 <= r.merma_pct < 100 or r.peso_pieza_g < 0 or r.numero_piezas < 0:
             raise ValueError("Revise peso, piezas y merma")

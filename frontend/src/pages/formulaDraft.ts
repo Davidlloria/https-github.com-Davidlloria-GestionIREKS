@@ -45,7 +45,9 @@ export type Draft = {
   order: string[]
   source?: number
   sheets?: Record<string, Line[]>
-  rich?:string
+  rich?: string
+  primary?: string
+  extras?: Record<string, string>
   automatic?: boolean
   nutrition?: Record<string, number>
   loss?: number

@@ -50,3 +50,13 @@ it('autoguarda la ficha abierta', async () => {
     { timeout: 3200 },
   )
 })
+
+it('permite introducir peso con el teclado de la ficha', async () => {
+  await open()
+  fireEvent.click(screen.getByText('Teclado numérico'))
+  const peso = screen.getByLabelText(/Peso por pieza/)
+  fireEvent.focus(peso)
+  fireEvent.click(screen.getByText('5'))
+  fireEvent.click(screen.getByText('Aceptar'))
+  expect(peso).toHaveValue('5,00')
+})

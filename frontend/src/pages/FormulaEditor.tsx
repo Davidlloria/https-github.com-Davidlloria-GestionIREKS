@@ -217,9 +217,50 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
     }
   }, [dirty, busy])
   const displayed = cost && d.sheets?.[p] && !dirty ? d.sheets[p] : lines
+  const [pad, toggle] = useState(false)
+  const sheet = d.sheets?.[p] || []
+  const mass = (items: Line[]) => items.reduce((sum, x) => sum + x.cantidad_base_g, 0)
+  const weight = r.peso_pieza_g
+  const count = weight ? mass(d.sheets?.[d.primary || 'Masa final'] || sheet) / weight : 0
+  const sum = sheet.reduce((n, x) => n + (x.coste_linea || 0), 0)
+  const extra = ['costes_fijos', 'costes_variables', 'otros_costes'].reduce(
+    (n, k) =>
+      n + (Number(String(d.extras?.['proceso::' + p + '::' + k] || d.extras?.[k] || 0).replace(',', '.')) || 0),
+    0,
+  )
+  const results = cost
+    ? [
+        ['Masa · proceso', fmt(mass(sheet)) + ' g'],
+        ['Peso en crudo', fmt(weight) + ' g'],
+        [
+          'Tras merma',
+          weight && (!d.automatic || d.loss != null)
+            ? fmt(weight * (1 - (d.automatic ? d.loss || 0 : r.merma_pct) / 100)) + ' g'
+            : '—',
+        ],
+        ['Piezas', fmt(count)],
+        ['Coste / pieza', count ? fmt((sum + extra) / count) + ' €' : '—'],
+        ['Total', fmt(sum) + ' €'],
+        ['Coste / kg', fmt(r.coste_kg) + ' €'],
+      ]
+    : [
+        ['Masa', fmt(r.masa_total_g) + ' g'],
+        ['Harina', fmt(r.total_harinas_g) + ' g'],
+        ['Líquidos', fmt(r.total_liquidos_g) + ' g'],
+        ['Hidratación', fmt(r.hidratacion_pct) + ' %'],
+      ]
   return (
-    <fieldset disabled={busy} className="formula-edit">
+    <fieldset
+      onFocusCapture={(e) => {
+        if (e.target instanceof HTMLInputElement && e.target.type === 'text') e.target.select()
+      }}
+      disabled={busy}
+      className="formula-edit"
+    >
       <div className="fe-tools">
+        <B action="keyboard" aria-pressed={pad} onClick={() => toggle(!pad)}>
+          {pad ? 'Teclado activo' : 'Teclado numérico'}
+        </B>
         <B action="create" disabled={dirty || !can('recipes', 2)} onClick={() => start(blank())}>
           Nueva
         </B>
@@ -289,32 +330,43 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
           <fieldset className="fe-fields" disabled={!edit}>
             <label>
               Código
-              <input value={r.codigo_receta} onChange={(e) => field({ codigo_receta: e.target.value })} />
+              <input readOnly value={r.codigo_receta || 'Automático'} />
             </label>
             <label>
               Fórmula
               <input value={r.nombre} onChange={(e) => field({ nombre: e.target.value })} />
             </label>
             <label>
-              Cliente
-              <select
-                value={r.cliente_id || ''}
-                onChange={(e) => {
-                  if (!key || confirm('¿Cambiar el titular de esta fórmula?'))
-                    field({
-                      cliente_id: e.target.value || null,
-                      es_base: !e.target.value,
-                      receta_base_id: e.target.value ? base : null,
-                    })
-                }}
-              >
-                <option value="">IREKS</option>
-                {Array.from(names, ([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
+              {key && r.es_base ? 'Origen' : 'Cliente'}
+              {key && r.es_base ? (
+                <input
+                  readOnly
+                  value={r.cliente_id ? 'Base IREKS · ' + (names.get(r.cliente_id) || r.cliente_id) : 'Base IREKS'}
+                />
+              ) : (
+                <select
+                  value={r.cliente_id || ''}
+                  onChange={(e) => {
+                    if (!key || confirm('¿Cambiar el titular de la fórmula?'))
+                      field({
+                        cliente_id: e.target.value || null,
+                        es_base: !e.target.value,
+                        receta_base_id: e.target.value ? base : null,
+                      })
+                  }}
+                >
+                  {!key && (
+                    <option value="" disabled={!!d.source && !r.es_base}>
+                      {d.source && !r.es_base ? 'Seleccionar cliente' : 'Sin cliente · Base'}
+                    </option>
+                  )}
+                  {Array.from(names, ([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
             <label>
               Versión
@@ -346,16 +398,18 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
             </label>
             <label>
               Peso por pieza · g
-              <input
-                type="number"
+              <Decimal
+                pad={pad}
+
                 value={r.peso_pieza_g}
                 onChange={(e) => field({ peso_pieza_g: +e.target.value })}
               />
             </label>
             <label>
               Piezas
-              <input
-                type="number"
+              <Decimal
+                pad={pad}
+
                 value={r.numero_piezas}
                 onChange={(e) => field({ numero_piezas: +e.target.value })}
               />
@@ -380,36 +434,49 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
           {tab < 2 && (
             <>
               <div className="fe-tools">
-                <select
-                  aria-label="Proceso"
-                  value={p}
-                  onChange={(e) => {
-                    S(e.target.value)
-                    I(-1)
-                  }}
-                >
-                  {processes.map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
+                <label className="fe-process">
+                  Procesos · {processes.length}
+                  <select
+                    title={p}
+                    aria-label="Proceso"
+                    value={p}
+                    onChange={(e) => {
+                      S(e.target.value)
+                      I(-1)
+                    }}
+                  >
+                    {processes.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
                 {cost ? (
                   <>
                     <label>
-                      Merma %{' '}
-                      <input
-                        type="number"
+                      Merma{' '}
+                      <select
                         disabled={!edit}
-                        value={r.merma_pct}
-                        onChange={(e) => change({ automatic: false, receta: { ...r, merma_pct: +e.target.value } })}
-                      />
+                        value={d.automatic ? 'auto' : String(r.merma_pct)}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (v === 'auto')
+                            return change({ automatic: true, receta: { ...r, merma_pct: d.loss || 0 } })
+                          const n = v === 'other' ? prompt('Merma personalizada (%)', String(r.merma_pct)) : v
+                          if (!n?.trim()) return
+                          const value = Number(n.replace(',', '.'))
+                          if (!(value >= 0 && value < 100)) return err('Merma entre 0 y menos de 100 %')
+                          change({ automatic: false, receta: { ...r, merma_pct: value } })
+                        }}
+                      >
+                        <option value="auto">Auto · {d.loss == null ? '—' : fmt(d.loss) + ' %'}</option>
+                        {Array.from(new Set([...Array.from({ length: 36 }, (_, i) => i), r.merma_pct]), (n) => (
+                          <option key={n} value={n}>
+                            {fmt(n)} %
+                          </option>
+                        ))}
+                        <option value="other">Otro…</option>
+                      </select>
                     </label>
-                    <B
-                      action="unit"
-                      disabled={!edit || d.loss == null}
-                      onClick={() => change({ automatic: true, receta: { ...r, merma_pct: d.loss || 0 } })}
-                    >
-                      {d.automatic ? '✓ Automática' : 'Sugerida'} {fmt(d.loss ?? 0)} %
-                    </B>
                     <B action="list" disabled={!r.cliente_id || dirty} onClick={() => P('promo')}>
                       Promociones
                     </B>
@@ -464,6 +531,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                     <tr>
                       <th>Ref.</th>
                       <th>Ingrediente</th>
+                      {!cost && <th>Nota</th>}
                       <th>Cantidad · {unit}</th>
                       <th>% panadero</th>
                       {cost ? (
@@ -473,12 +541,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                           <th>Neto/kg</th>
                           <th>Importe</th>
                         </>
-                      ) : (
-                        <>
-                          <th>Proceso</th>
-                          <th>Notas</th>
-                        </>
-                      )}
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -487,15 +550,26 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                         <tr key={i} aria-selected={idx === i} onClick={() => I(i)} onFocus={() => I(i)}>
                           <td>{a.codigo_ingrediente}</td>
                           <td>{a.nombre_mostrado}</td>
+                          {!cost && (
+                            <td>
+                              <input
+                                className="fe-note"
+                                aria-label={'Nota ' + a.nombre_mostrado}
+                                disabled={!edit}
+                                value={a.notas || ''}
+                                onChange={(e) => patch(i, { notas: e.target.value })}
+                              />
+                            </td>
+                          )}
                           <td>
                             {cost ? (
                               fmt(a.cantidad_base_g / factor)
                             ) : (
-                              <input
+                              <Decimal
+                                pad={pad}
                                 aria-label={'Cantidad ' + a.nombre_mostrado}
                                 disabled={!edit}
-                                type="number"
-                                step="any"
+
                                 value={a.cantidad_base_g / factor}
                                 onChange={(e) =>
                                   patch(i, {
@@ -508,14 +582,14 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                               />
                             )}
                           </td>
-                          <td>{fmt(a.porcentaje_panadero)}</td>
+                          <td>{fmt(a.porcentaje_panadero)} %</td>
                           {cost ? (
                             <>
                               <td>
-                                <input
+                                <Decimal
+                                  pad={pad}
                                   aria-label={'Precio ' + a.nombre_mostrado}
-                                  type="number"
-                                  step="any"
+
                                   disabled={
                                     !edit || !lines.some((x) => x.codigo_ingrediente === a.codigo_ingrediente)
                                   }
@@ -540,30 +614,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                               <td>{fmt(a.precio_kg_efectivo_snapshot)}</td>
                               <td>{fmt(a.coste_linea)} €</td>
                             </>
-                          ) : (
-                            <>
-                              <td>
-                                <select
-                                  disabled={!edit}
-                                  value={a.proceso_nombre}
-                                  onChange={(e) => patch(i, { proceso_nombre: e.target.value })}
-                                >
-                                  {processes
-                                    .filter((x) => x !== a.proceso_origen_nombre)
-                                    .map((x) => (
-                                      <option key={x}>{x}</option>
-                                    ))}
-                                </select>
-                              </td>
-                              <td>
-                                <input
-                                  disabled={!edit}
-                                  value={a.notas || ''}
-                                  onChange={(e) => patch(i, { notas: e.target.value })}
-                                />
-                              </td>
-                            </>
-                          )}
+                          ) : null}
                         </tr>
                       ),
                     )}
@@ -571,6 +622,26 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                 </table>
               </div>
               <div className="fe-tools">
+                {!cost && processes.length > 1 && (
+                  <select
+                    aria-label="Mover línea"
+                    value=""
+                    disabled={!edit || !l}
+                    onChange={(e) => {
+                      patch(idx, { proceso_nombre: e.target.value })
+                      I(-1)
+                    }}
+                  >
+                    <option disabled value="">
+                      Mover a…
+                    </option>
+                    {processes
+                      .filter((x) => x !== p && x !== l?.proceso_origen_nombre)
+                      .map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                  </select>
+                )}
                 {!cost && (
                   <>
                     <button disabled={!edit || !l} onClick={() => order(-1)}>
@@ -617,23 +688,13 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   Histórico de precios
                 </B>
               </div>
-              <div className="fe-total">
-                Masa {fmt(r.masa_total_g)} g ·
-                {cost
-                  ? 'Total ' +
-                    fmt(r.coste_total) +
-                    ' € · ' +
-                    fmt(r.coste_kg) +
-                    ' €/kg · ' +
-                    fmt(r.coste_pieza) +
-                    ' €/pieza'
-                  : 'Harina ' +
-                    fmt(r.total_harinas_g) +
-                    ' g · Líquidos ' +
-                    fmt(r.total_liquidos_g) +
-                    ' g · Hidratación ' +
-                    fmt(r.hidratacion_pct) +
-                    ' %'}
+              <div className="fe-results">
+                {results.map(([title, value]) => (
+                  <div key={title}>
+                    {title}
+                    <strong>{value}</strong>
+                  </div>
+                ))}
               </div>
             </>
           )}
@@ -782,8 +843,9 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                     <option value="flour">Harina · g</option>
                     <option value="pieces">Piezas</option>
                   </select>
-                  <input
-                    type="number"
+                  <Decimal
+                    pad={pad}
+
                     value={target}
                     onChange={(e) => {
                       V(+e.target.value)
@@ -919,6 +981,107 @@ function ProcessText({
         }}
         onInput={update}
       />
+    </>
+  )
+}
+
+function Decimal({
+  pad,
+  value,
+  onChange,
+  ...props
+}: {
+  pad: boolean
+  value: number
+  onChange: (e: { target: { value: string } }) => void
+  disabled?: boolean
+}) {
+  const [text, setText] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  function finish() {
+    if (text !== null && text !== '' && Number.isFinite(+text.replace(',', '.')))
+      onChange({ target: { value: text.replace(',', '.') } })
+    setOpen(false)
+    setText(null)
+  }
+  return (
+    <>
+      <input
+        {...props}
+        ref={input}
+        className="fe-num"
+        inputMode={pad ? 'none' : 'decimal'}
+        value={text ?? fmt(value)}
+        onFocus={(e) => {
+          e.target.select()
+          if (pad) setOpen(true)
+        }}
+        onChange={(e) => {
+          if (/^\d*[.,]?\d*$/.test(e.target.value)) setText(e.target.value)
+        }}
+        onBlur={() => {
+          if (!open) finish()
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            finish()
+            input.current?.blur()
+          }
+          if (e.key === 'Escape') {
+            setOpen(false)
+            setText(null)
+          }
+        }}
+      />
+      {open && (
+        <div
+          className="fe-shade"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (e.target === e.currentTarget) {
+              setOpen(false)
+              setText(null)
+              input.current?.blur()
+            }
+          }}
+        >
+          <div className="fe-pad">
+            <strong>{text ?? fmt(value)}</strong>
+            {['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', '⌫', 'Cancelar', 'C', 'Aceptar'].map((k) => (
+              <button
+                type="button"
+                key={k}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (k === 'Aceptar' || k === 'Cancelar') {
+                    if (k === 'Aceptar') finish()
+                    else {
+                      setOpen(false)
+                      setText(null)
+                    }
+                    input.current?.blur()
+                    return
+                  }
+                  setText((t) =>
+                    k === 'C'
+                      ? ''
+                      : k === '⌫'
+                        ? (t ?? String(value)).slice(0, -1)
+                        : k === ',' && /[.,]/.test(t || '')
+                          ? t
+                          : (t || '') + k,
+                  )
+                }}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   )
 }

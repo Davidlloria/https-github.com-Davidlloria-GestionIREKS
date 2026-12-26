@@ -159,6 +159,7 @@ def test_formula_workspace(api_client, monkeypatch, tmp_path):
     assert api_client.get("/recipes").json()["items"][0]["cliente_id"] == ""
     assert api_client.get("/recipes/1").json()["cliente_id"] == ""
     base = response.json()
+    assert base["receta"]["codigo_receta"] == "B001"
     assert api_client.get(url + "/1").json() == base
     assert api_client.put(url + "/1", json=base).is_success
     assert api_client.put(url + "/1", json=base).status_code == 422
@@ -169,6 +170,7 @@ def test_formula_workspace(api_client, monkeypatch, tmp_path):
     response = api_client.post(url, json=draft)
     assert response.is_success, response.text
     assert api_client.get(url + "/1").json()["lineas"][0]["cantidad_base_g"] == 1000
+    assert response.json()["receta"]["codigo_receta"] == "C001"
     assert api_client.delete(url + "/1").status_code == 422
     assert api_client.put("/recipes/workspace/version/2", json={}).is_success
     import base64
