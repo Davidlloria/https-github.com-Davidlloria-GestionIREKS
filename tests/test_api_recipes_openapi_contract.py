@@ -4,6 +4,19 @@ from app.api.main import create_app
 
 
 EXPECTED_PATHS = {
+    "/recipes/workspace/record/{key}",
+    "/recipes/workspace/record",
+    "/recipes/workspace/version/{key}",
+    "/recipes/workspace/calculate",
+    "/recipes/workspace/ingredients",
+    "/recipes/workspace/prices",
+    "/recipes/workspace/promotions",
+    "/recipes/workspace/promotions/{key}",
+    "/recipes/workspace/gallery/{key}",
+    "/recipes/workspace/docs/{key}",
+    "/recipes/workspace/pdf/{key}",
+    "/recipes/workspace/library",
+    "/recipes/workspace/process/{key}",
     "/recipes",
     "/recipes/{recipe_id}",
     "/recipes/{recipe_id}/items",

@@ -45,3 +45,192 @@
   padding: 4px 10px;
   cursor: pointer;
 }
+.recipes-saas-page .recipes-saas-workspace {
+  grid-template-columns: minmax(285px, 28%) minmax(0, 1fr);
+  gap: 12px;
+}
+.recipes-saas-page .recipes-saas-workspace.wide {
+  grid-template-columns: 1fr;
+}
+.wide .recipes-list-panel {
+  display: none;
+}
+.recipes-saas-workspace .recipes-list-panel {
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+}
+.formula-edit,
+.fe-fields {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.formula-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: white;
+  border: 1px solid #d9e0ed;
+  border-radius: 10px;
+  padding: 10px;
+  overflow: hidden;
+  color: #263654;
+  font-size: 13px;
+}
+.formula-edit :is(input:not([type='checkbox']), button, select, textarea) {
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.formula-edit :is(input, select, textarea, button:not([class])) {
+  border: 1px solid #cfd9e7;
+  background: white;
+  color: inherit;
+}
+.formula-edit button {
+  cursor: pointer;
+}
+.formula-edit button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.formula-edit [role='alert'] {
+  color: #a62c42;
+  background: #fff2f2;
+  padding: 6px;
+}
+.fe-fields {
+  display: grid;
+  grid-template-columns: 1fr 2.2fr 2fr 0.85fr;
+  gap: 7px 10px;
+}
+.fe-fields label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-weight: 600;
+}
+.fe-fields :is(input, select) {
+  width: 100%;
+  font-weight: 400;
+}
+.fe-tools,
+.fe-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.fe-tools > select {
+  max-width: 160px;
+}
+.fe-tools input[type='number'] {
+  width: 78px;
+}
+.fe-tabs {
+  border-bottom: 1px solid #dce3eb;
+}
+.fe-tabs button:not([class]) {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  font-weight: 600;
+}
+.fe-tabs button[aria-pressed='true'] {
+  border-color: #405eab;
+  color: #405eab;
+}
+.fe-list,
+.formula-edit textarea {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  resize: none;
+}
+.fe-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.fe-list :is(th, td) {
+  padding: 6px;
+  border-right: 1px solid #dae2ed;
+  text-align: right;
+}
+.fe-list :is(th, td):nth-child(-n + 2) {
+  text-align: left;
+}
+.fe-list th {
+  position: sticky;
+  top: 0;
+  background: #40567f;
+  color: white;
+}
+.fe-list tr:nth-child(even) {
+  background: #f2f6fc;
+}
+.fe-list tr[aria-selected='true'] {
+  background: #e4edff;
+  box-shadow: inset 3px 0 #405eab;
+}
+.fe-list td :is(input, select) {
+  width: 100px;
+}
+.fe-total {
+  background: #e9f0fc;
+  color: #324e91;
+  font-weight: bold;
+  border-top: 2px solid #405eab;
+  padding: 9px;
+}
+.fe-shade {
+  position: fixed;
+  inset: 0;
+  background: #16233e55;
+  display: grid;
+  place-items: center;
+  z-index: 100;
+}
+.fe-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(840px, 90vw);
+  height: min(540px, 85vh);
+  background: white;
+  border-radius: 12px;
+  padding: 18px;
+}
+.fe-box > .fe-tools:first-child {
+  justify-content: space-between;
+  color: #395592;
+}
+.fe-box .fe-list > button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+}
+.fe-box .fe-list > button:hover {
+  background: #e8efff;
+}
+@media (max-height: 800px), (max-width: 1300px) {
+  .formula-edit {
+    font-size: 12px;
+    gap: 4px;
+    padding: 6px;
+  }
+  .formula-edit button {
+    padding: 4px !important;
+    min-height: 26px !important;
+  }
+  .fe-fields {
+    gap: 3px;
+  }
+  .fe-tools {
+    gap: 3px;
+  }
+}

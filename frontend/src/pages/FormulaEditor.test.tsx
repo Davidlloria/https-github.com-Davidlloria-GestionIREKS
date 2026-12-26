@@ -1,0 +1,52 @@
+import { expect, it, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { FormulaEditor } from './FormulaEditor'
+import { apiGet, apiPost, apiPut } from '../api/http'
+import { blank } from './formulaDraft'
+vi.mock('../api/http', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn() }))
+async function open() {
+  const draft = blank()
+  Object.assign(draft.receta, { id: 5, nombre: 'Brioche', codigo_receta: 'B' })
+  vi.mocked(apiGet).mockResolvedValue(draft)
+  vi.mocked(apiPut).mockResolvedValue(draft)
+  vi.mocked(apiPost).mockResolvedValue({ ...draft, receta: { ...draft.receta, id: 9 } })
+  render(
+    <FormulaEditor
+      id={5}
+      rows={[]}
+      names={new Map([['c', 'Demo']])}
+      navigate={vi.fn()}
+      refresh={vi.fn()}
+      block={vi.fn()}
+      wide={false}
+      expand={vi.fn()}
+    />,
+  )
+  await screen.findByDisplayValue('Brioche')
+}
+it('crea una adaptación sin sobrescribir el origen', async () => {
+  await open()
+  fireEvent.click(screen.getByText('Adaptar a cliente'))
+  fireEvent.change(screen.getByLabelText('Cliente'), { target: { value: 'c' } })
+  fireEvent.click(screen.getByText('Guardar'))
+  await waitFor(() =>
+    expect(apiPost).toHaveBeenCalledWith(
+      '/recipes/workspace/record',
+      expect.objectContaining({
+        receta: expect.objectContaining({ id: null, cliente_id: 'c', receta_base_id: 5, es_base: false }),
+      }),
+    ),
+  )
+})
+it('autoguarda la ficha abierta', async () => {
+  await open()
+  fireEvent.change(screen.getByDisplayValue('Brioche'), { target: { value: 'Pan' } })
+  await waitFor(
+    () =>
+      expect(apiPut).toHaveBeenCalledWith(
+        '/recipes/workspace/record/5',
+        expect.objectContaining({ receta: expect.objectContaining({ nombre: 'Pan' }) }),
+      ),
+    { timeout: 3200 },
+  )
+})

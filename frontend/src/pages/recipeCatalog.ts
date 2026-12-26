@@ -12,17 +12,30 @@ async function collect<T>(
     if (rows.length >= p.total || !p.items.length) return rows
   }
 }
+export async function ingredientMatches(term: string) {
+  if (!term.trim()) return new Set<number | null>()
+  const matches = await collect<R>((_, limit, offset) => listRecipes(term.trim(), limit, offset))
+  return new Set(matches.map((x) => x.id))
+}
 export async function catalog() {
   const [rows, customers] = await Promise.all([collect(listRecipes), collect(listCustomers).catch(() => [])])
   return { rows, names: new Map(customers.map((c) => [c.cliente_id, c.cliente_nombre_comercial || c.cliente_id])) }
 }
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-export function groupRecipes(rows: R[], names: Map<string, string>, clients: boolean, q: string, filter: string) {
+export function groupRecipes(
+  rows: R[],
+  names: Map<string, string>,
+  clients: boolean,
+  q: string,
+  filter: string,
+  matches?: Set<number | null>,
+) {
   const bases = new Map(rows.filter((r) => r.es_base).map((r) => [r.id, r]))
   const groups = new Map<string, R[]>()
   const owner = (r: R) => names.get(r.cliente_id) || r.cliente_id || 'Sin cliente'
   const parent = (r: R) => (r.receta_base_id ? bases.get(r.receta_base_id) : undefined)
-  const match = (r: R) => fold([r.nombre, r.codigo_receta, r.proceso, owner(r)].join(' ')).includes(fold(q.trim()))
+  const match = (r: R) =>
+    matches?.has(r.id) || fold([r.nombre, r.codigo_receta, r.proceso, owner(r)].join(' ')).includes(fold(q.trim()))
   for (const r of rows) {
     if (clients && !r.cliente_id) continue
     const base = parent(r)

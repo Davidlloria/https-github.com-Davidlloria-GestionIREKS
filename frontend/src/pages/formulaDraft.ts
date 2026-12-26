@@ -1,0 +1,100 @@
+import type { RecipeListItem as Recipe } from '../types/api'
+export const url = '/recipes/workspace/'
+export type Ingredient = {
+  nombre: string
+  codigo: string
+  ingrediente_id: number
+  precio_kg: number
+  tipo_origen: string
+  familia: string
+  subfamilia: string
+  es_harina: boolean
+  es_liquido: boolean
+}
+export type Line = {
+  nombre_mostrado: string
+  codigo_ingrediente: string
+  ingrediente_id?: number
+  tipo_origen: string
+  proceso_nombre: string
+  cantidad_base_g: number
+  precio_kg_snapshot: number
+  porcentaje_panadero?: number
+  coste_linea?: number
+  precio_kg_efectivo_snapshot?: number
+  promocion_compra_snapshot?: number
+  promocion_sin_cargo_snapshot?: number
+  notas?: string
+  tipo_linea?: string
+  proceso_origen_nombre?: string
+  cantidad_origen_g?: number
+}
+export type Draft = {
+  receta: Omit<Recipe, 'cliente_id'> & {
+    cliente_id: string | null
+    merma_pct: number
+    masa_total_g?: number
+    coste_total?: number
+    coste_kg?: number
+    coste_pieza?: number
+    total_harinas_g?: number
+    total_liquidos_g?: number
+    hidratacion_pct?: number
+  }
+  lineas: Line[]
+  order: string[]
+  source?: number
+  sheets?: Record<string, Line[]>
+  rich?:string
+  automatic?: boolean
+  nutrition?: Record<string, number>
+  loss?: number
+}
+export const fmt = (v = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export function ingredient(x: Ingredient, p: string, n: number): Line {
+  return {
+    ...x,
+    nombre_mostrado: x.nombre,
+    codigo_ingrediente: x.codigo,
+    precio_kg_snapshot: x.precio_kg,
+    proceso_nombre: p,
+    cantidad_base_g: n,
+  }
+}
+export function processLine(name: string, p: string, n: number): Line {
+  return {
+    tipo_linea: 'proceso',
+    tipo_origen: 'process',
+    proceso_nombre: p,
+    proceso_origen_nombre: name,
+    cantidad_origen_g: n,
+    cantidad_base_g: n,
+    nombre_mostrado: 'Proceso: ' + name,
+    codigo_ingrediente: 'PROC:' + name,
+    precio_kg_snapshot: 0,
+  }
+}
+export function blank(): Draft {
+  return {
+    receta: {
+      nombre: '',
+      codigo_receta: '',
+      id: null,
+      version: '1.0',
+      proceso: '',
+      observaciones: '',
+      estado: 'borrador',
+      numero_piezas: 1,
+      peso_pieza_g: 0,
+      masa_final_deseada_g: 0,
+      merma_pct: 0,
+      cliente_id: null,
+      es_base: true,
+      receta_base_id: null,
+      created_at: null,
+      updated_at: null,
+    },
+    order: ['Masa final'],
+    lineas: [],
+  }
+}

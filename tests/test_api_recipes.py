@@ -137,3 +137,95 @@ def test_recipes_list_empty_and_detail_not_found(api_client: TestClient) -> None
 
     missing_items = api_client.get("/recipes/999/items")
     assert missing_items.status_code == 404
+
+
+def test_formula_workspace(api_client, monkeypatch, tmp_path):
+    from app.models.entities import Cliente
+    import app.services.customer_product_promotion_service as promos
+
+    monkeypatch.setattr(promos, "engine", recipe_service_module.engine)
+    with Session(recipe_service_module.engine) as db:
+        db.add(Cliente(cliente_id="abc", cliente_nombre_comercial="Demo"))
+        db.commit()
+    url = "/recipes/workspace/record"
+    draft = {
+        "receta": {"codigo_receta": "A", "nombre": "Base", "es_base": True},
+        "lineas": [
+            {"nombre_mostrado": "Harina", "cantidad_base_g": 1000, "es_harina": True}
+        ],
+    }
+    response = api_client.post(url, json=draft)
+    assert response.is_success, response.text
+    assert api_client.get("/recipes").json()["items"][0]["cliente_id"] == ""
+    assert api_client.get("/recipes/1").json()["cliente_id"] == ""
+    base = response.json()
+    assert api_client.get(url + "/1").json() == base
+    assert api_client.put(url + "/1", json=base).is_success
+    assert api_client.put(url + "/1", json=base).status_code == 422
+    draft["receta"].update(
+        es_base=False, cliente_id="abc", receta_base_id=1, codigo_receta="B"
+    )
+    draft["lineas"][0]["cantidad_base_g"] = 2000
+    response = api_client.post(url, json=draft)
+    assert response.is_success, response.text
+    assert api_client.get(url + "/1").json()["lineas"][0]["cantidad_base_g"] == 1000
+    assert api_client.delete(url + "/1").status_code == 422
+    assert api_client.put("/recipes/workspace/version/2", json={}).is_success
+    import base64
+    import io
+    from PIL import Image
+    from app.services import recipe_image_storage_service as storage, pdf_service
+    from app.services.recipe_mail_service import RecipeMailService
+    from app.services.openai_process_service import OpenAIProcessService
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(storage, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(pdf_service, "engine", recipe_service_module.engine)
+    monkeypatch.setattr(
+        OpenAIProcessService,
+        "generate_process",
+        lambda self, prompt: SimpleNamespace(ok=True, text="Amasar"),
+    )
+    drafts = []
+    monkeypatch.setattr(
+        RecipeMailService, "open_draft", lambda self, **kw: drafts.append(kw)
+    )
+    root = "/recipes/workspace/"
+    assert api_client.put(root + "process/2", json={}).json() == "Amasar"
+    data = api_client.get(url + "/2").json()
+    scaled = api_client.post(
+        root + "calculate", json={**data, "mode": "dough", "target": 3000}
+    )
+    assert scaled.is_success, scaled.text
+    assert scaled.json()["lineas"][0]["cantidad_base_g"] == 3000
+    buf = io.BytesIO()
+    Image.new("RGB", (15, 15)).save(buf, format="PNG")
+    image = {
+        "index": -1,
+        "content": base64.b64encode(buf.getvalue()).decode(),
+        "stamp": data["receta"]["updated_at"],
+    }
+    response = api_client.put(root + "gallery/2", json=image)
+    assert response.is_success, response.text
+    assert api_client.get(root + "gallery/2").json()[0]["main"]
+    assert api_client.put(root + "gallery/2", json=image).status_code == 422
+    options = dict(
+        layout="minimal",
+        cost=False,
+        percent=True,
+        images=False,
+        nutrition=False,
+        ids=[],
+        mail="demo@example.invalid",
+    )
+    result = api_client.put(root + "pdf/2", json=options)
+    assert result.is_success, result.text
+    assert drafts[0]["pdf_content"].startswith(b"%PDF")
+    assert api_client.delete(url + "/2").is_success
+    assert api_client.delete(url + "/1").is_success
+
+
+def test_process_format():
+    from app.services.recipe_workspace import safe_process
+
+    assert safe_process('<b onclick="alert()">Pan</b><img src="demo">') == "<b>Pan</b>"

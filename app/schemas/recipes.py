@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from pydantic import field_validator
 from sqlmodel import Field
 
 from .base import AppSchema, PaginatedResponse
@@ -89,6 +90,12 @@ class RecipeListItem(AppSchema):
     estado: str = "borrador"
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+    @field_validator("cliente_id", mode="before")
+    @classmethod
+    def normalize_unassigned_customer(cls, value):
+        return "" if value is None else value
 
 
 class RecipeDetail(RecipeListItem):

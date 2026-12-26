@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.api.routers.recipe_workspace import router as workspace
 from app.api.deps import get_recipe_service
 from app.api.errors import not_found
 from app.api.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, MAX_PAGE_OFFSET
@@ -14,6 +15,8 @@ from app.services.recipe_service import RecipeService
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
 
+
+router.include_router(workspace)
 
 @router.get("", response_model=RecipeListResponse)
 def list_recipes(
