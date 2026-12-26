@@ -409,3 +409,27 @@ it('amplía BMP y respeta la cancelación de la eliminación múltiple', async (
     ask.mockRestore()
   }
 })
+
+it('previsualiza la escala, redondea y cancela sin guardar', async () => {
+  await open(true)
+  vi.mocked(apiPut).mockClear()
+  fireEvent.click(screen.getByText('Escalar'))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.click(dialog.querySelector('button[aria-expanded]')!)
+  for (const k of ['1', '2', '3', ',', '5'])
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === k)!)
+  const check = (keepDecimals: boolean) =>
+    waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/recipes/workspace/calculate',
+        expect.objectContaining({ mode: 'dough', target: 123.5, keepDecimals }),
+      ),
+    )
+  await check(true)
+  fireEvent.click(screen.getByText('Redondear'))
+  await check(false)
+  fireEvent.click(screen.getByText('Deshacer redondeo'))
+  fireEvent.click(screen.getByText('Cancelar'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(apiPut).not.toHaveBeenCalled()
+})

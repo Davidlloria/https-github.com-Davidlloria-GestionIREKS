@@ -1,0 +1,144 @@
+#root .fe-box.fs-dialog {
+  width: min(940px, 97vw);
+  height: min(630px, 96vh);
+  padding: 14px;
+  gap: 8px;
+}
+.fs-grid {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.fs-grid section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #d6dfeb;
+  border-radius: 10px;
+}
+.fs-grid h3 {
+  display: flex;
+  justify-content: space-between;
+  text-transform: uppercase;
+  margin: 0;
+  padding: 11px;
+  background: #eaf0fb;
+  color: #39599b;
+  font-size: 13px;
+}
+.fs-grid section + section h3,
+.fs-summary {
+  background: #e9f4ef;
+  color: #28654e;
+}
+.fs-controls {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  min-height: 0;
+}
+#root .fs-dialog :is(.fs-controls, .fs-actions) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #355294;
+  background: #eff4ff;
+  border: 1px solid #cbd8ec;
+  border-radius: 7px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-weight: 600;
+}
+#root .fs-dialog .fs-controls button[aria-pressed='true'] {
+  background: #405fa6;
+  color: white;
+}
+#root .fs-dialog .fs-controls input {
+  width: 100%;
+  text-align: right;
+  font-size: 21px;
+  font-weight: 700;
+  color: #375497;
+  height: 40px;
+}
+.fs-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.fs-pad button:last-child {
+  grid-column: 1/-1;
+}
+#root .fs-dialog .fe-list table {
+  min-width: 0;
+  table-layout: fixed;
+  width: 100%;
+}
+#root .fs-dialog .fe-list :is(td, th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#root .fs-dialog .fe-list :is(td, th):not(:first-child) {
+  text-align: right;
+  width: 19%;
+}
+#root .fs-dialog .fe-list th {
+  color: white;
+  background: #445b85;
+}
+.fs-dialog td:nth-child(3) {
+  font-weight: bold;
+  color: #28654e;
+}
+.fs-summary,
+.fs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fs-summary {
+  padding: 12px;
+  justify-content: space-around;
+  overflow-wrap: anywhere;
+}
+.fs-summary strong {
+  display: block;
+  font-size: 16px;
+}
+.fs-status {
+  font-size: 13px;
+  color: #465983;
+}
+#root .fs-dialog .fs-actions button:first-child {
+  margin-right: auto;
+  background: #f2ecfc;
+  color: #664597;
+}
+#root .fs-dialog .fs-actions button:last-child {
+  background: #347359;
+  color: white;
+}
+@media (max-height: 630px) {
+  #root .fe-box.fs-dialog {
+    padding: 7px;
+    gap: 4px;
+  }
+  .fs-controls {
+    gap: 3px;
+    padding: 5px;
+  }
+  .fs-pad {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .fs-grid h3 {
+    padding: 6px;
+  }
+  #root .fs-dialog .fs-controls button {
+    min-height: 26px;
+    padding: 2px;
+  }
+}

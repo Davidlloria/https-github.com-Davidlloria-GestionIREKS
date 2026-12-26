@@ -1,3 +1,4 @@
+import { FormulaScale } from './FormulaScale'
 import { AppTableTotals } from '../components/AppTableTotals'
 import { Yeast } from './Yeast'
 import { yeastType } from './formulaDraft'
@@ -45,9 +46,6 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
   >([])
   const [selection, selectSheets] = useState<{ key: number; ids: string[] }>()
   const [processQty, setProcessQty] = useState(0)
-  const [scaled, preview] = useState<Draft | null>(null)
-  const [mode, M] = useState('dough'),
-    [target, V] = useState(1000)
   const [ready, R] = useState(!id)
   const { receta: r, lineas: lines } = d
   const key = r.id,
@@ -662,7 +660,6 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                       action="unit"
                       disabled={!edit || !lines.length}
                       onClick={() => {
-                        preview(null)
                         P('scale')
                       }}
                     >
@@ -948,7 +945,15 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
       {panel && panel !== 'context' && (
         <div className="fe-shade">
           <div
-            className={panel === 'import' ? 'fe-box fi-box' : panel === 'pdf' ? 'fe-box fp-dialog' : 'fe-box'}
+            className={
+              panel === 'scale'
+                ? 'fe-box fs-dialog'
+                : panel === 'import'
+                  ? 'fe-box fi-box'
+                  : panel === 'pdf'
+                    ? 'fe-box fp-dialog'
+                    : 'fe-box'
+            }
             role="dialog"
           >
             <div className="fe-tools">
@@ -957,7 +962,7 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
                   {
                     yeast: 'Convertir levadura · Todos los procesos',
                     ingredient: 'Seleccionar ingrediente o proceso',
-                    scale: 'Escalar fórmula',
+                    scale: 'Escalar fórmula · ' + r.nombre,
                     prices: 'Precios registrados',
                     import: 'Importar desde documentación IREKS',
                     pdf: 'Generar PDF · ' + r.nombre,
@@ -1051,58 +1056,15 @@ export function FormulaEditor({ id, rows, names, navigate, refresh, block, wide,
               </>
             )}
             {panel === 'scale' && (
-              <>
-                <div className="fe-total">
-                  Masa actual · {fmt(mass(lines))} g · Harina · {fmt(mass(lines.filter((x) => x.es_harina)))} g ·
-                  Piezas · {fmt(weight ? mass(lines) / weight : r.numero_piezas)}
-                </div>
-                <div className="fe-tools">
-                  <select
-                    value={mode}
-                    onChange={(e) => {
-                      M(e.target.value)
-                      preview(null)
-                    }}
-                  >
-                    <option value="dough">Masa · g</option>
-                    <option value="flour">Harina · g</option>
-                    <option value="pieces">Piezas</option>
-                  </select>
-                  <Decimal
-                    pad={pad}
-
-                    value={target}
-                    onChange={(e) => {
-                      V(+e.target.value)
-                      preview(null)
-                    }}
-                  />
-                  <B
-                    action="review"
-                    onClick={() =>
-                      run(async () => preview(await apiPost<Draft>(url + 'calculate', { ...d, mode, target })))
-                    }
-                  >
-                    Vista previa
-                  </B>
-                </div>
-                {scaled && (
-                  <>
-                    <div className="fe-list">
-                      <Compare a={d} b={scaled} />
-                    </div>
-                    <B
-                      action="save"
-                      onClick={() => {
-                        change(scaled)
-                        P('')
-                      }}
-                    >
-                      Aplicar escala
-                    </B>
-                  </>
-                )}
-              </>
+              <FormulaScale
+                draft={d}
+                keyboard={pad}
+                close={() => P('')}
+                apply={(result) => {
+                  change(result)
+                  P('')
+                }}
+              />
             )}
             {panel === 'pdf' && key && (
               <Files

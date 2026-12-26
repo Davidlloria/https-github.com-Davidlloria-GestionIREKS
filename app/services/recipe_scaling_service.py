@@ -20,7 +20,7 @@ class ScalingResult:
 
 
 class RecipeScalingService:
-    def scale(self, receta: Receta, lineas: list[RecetaLinea], mode: ScaleMode, target_value_g: float) -> ScalingResult:
+    def scale(self, receta: Receta, lineas: list[RecetaLinea], mode: ScaleMode, target_value_g: float, *, keep_decimals: bool = False) -> ScalingResult:
         if target_value_g <= 0:
             raise ValueError("El valor objetivo debe ser mayor que 0.")
         if mode not in {"flour", "dough", "pieces"}:
@@ -49,7 +49,7 @@ class RecipeScalingService:
 
         for linea in scaled_lineas:
             quantity = Decimal(str(linea.cantidad_base_g or 0.0)) * Decimal(str(target_value_g)) / Decimal(str(source_value))
-            linea.cantidad_base_g = float(quantity.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            linea.cantidad_base_g = float(quantity.quantize(Decimal("0.01" if keep_decimals else "1"), rounding=ROUND_HALF_UP))
             if str(getattr(linea, "tipo_linea", "") or "").strip().lower() == "proceso":
                 linea.cantidad_origen_g = linea.cantidad_base_g
 

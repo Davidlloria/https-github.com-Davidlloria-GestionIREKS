@@ -209,6 +209,13 @@ def test_formula_workspace(api_client, monkeypatch, tmp_path):
     )
     assert scaled.is_success, scaled.text
     assert scaled.json()["lineas"][0]["cantidad_base_g"] == 3000
+    for decimals, expected in [(True, 123.56), (False, 124)]:
+        result = api_client.post(
+            root + "calculate",
+            json={**data, "mode": "dough", "target": 123.56, "keepDecimals": decimals},
+        )
+        assert result.json()["lineas"][0]["cantidad_base_g"] == expected
+    assert api_client.get(url + "/2").json()["lineas"] == data["lineas"]
     buf = io.BytesIO()
     Image.new("RGB", (15, 15)).save(buf, format="PNG")
     image = {

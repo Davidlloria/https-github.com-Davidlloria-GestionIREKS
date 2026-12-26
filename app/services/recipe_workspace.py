@@ -359,7 +359,15 @@ def calculate(s: RecipeService, body, key=None, save=False):
         if any(x.cantidad_base_g < 0 or x.precio_kg_snapshot < 0 for x in lines):
             raise ValueError("Valores negativos")
         if body.get("mode"):
-            scaled = s.scale_recipe(r, lines, body["mode"], float(body["target"]))
+            from app.services.recipe_scaling_service import RecipeScalingService
+
+            scaled = RecipeScalingService().scale(
+                r,
+                lines,
+                body["mode"],
+                float(body["target"]),
+                keep_decimals=body.get("keepDecimals") is True,
+            )
             r, lines = scaled.receta, scaled.lineas
         data = json.loads(r.escandallo_detalle_json or "{}")
         auto = body.get("automatic", automatic(r))
